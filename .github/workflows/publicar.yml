@@ -82,7 +82,7 @@ jobs:
           foreach ($url in $urls) {
             for ($tentativa = 1; $tentativa -le 3; $tentativa++) {
               try {
-                Write-Host "Tentativa $tentativa: $url"
+                Write-Host "Tentativa ${tentativa}: $url"
                 Invoke-WebRequest $url -OutFile ffmpeg.zip -TimeoutSec 300
                 if ((Get-Item ffmpeg.zip).Length -lt 1000000) {
                   throw "Arquivo baixado muito pequeno."
