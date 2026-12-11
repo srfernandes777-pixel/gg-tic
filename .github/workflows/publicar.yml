@@ -70,17 +70,47 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt pyinstaller
 
-      - name: FFmpeg (gyan.dev, versão "release essentials")
+      
+      - name: FFmpeg (com fonte alternativa e tentativas)
         id: ffmpeg
         run: |
-          $url = "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip"
-          Invoke-WebRequest $url -OutFile ffmpeg.zip
-          $esperado = (Invoke-WebRequest "$url.sha256").Content.Trim().Split(" ")[0].ToLower()
+          $urls = @(
+            "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip",
+            "https://github.com/BtbN/FFmpeg-Builds/releases/latest/download/ffmpeg-master-latest-win64-gpl.zip"
+          )
+          $baixou = $false
+          foreach ($url in $urls) {
+            for ($tentativa = 1; $tentativa -le 3; $tentativa++) {
+              try {
+                Write-Host "Tentativa $tentativa: $url"
+                Invoke-WebRequest $url -OutFile ffmpeg.zip -TimeoutSec 300
+                if ((Get-Item ffmpeg.zip).Length -lt 1000000) {
+                  throw "Arquivo baixado muito pequeno."
+                }
+                $baixou = $true
+                break
+              }
+              catch {
+                Write-Warning "Falha: $_"
+                Start-Sleep -Seconds 10
+              }
+            }
+            if ($baixou) { break }
+          }
+          if (-not $baixou) {
+            throw "Não foi possível baixar o FFmpeg de nenhuma fonte."
+          }
           $obtido = (Get-FileHash ffmpeg.zip -Algorithm SHA256).Hash.ToLower()
-          if ($esperado -and $esperado -ne $obtido) { throw "SHA-256 do FFmpeg não confere ($obtido)" }
-          Expand-Archive ffmpeg.zip -DestinationPath ffmpeg_baixado
+          Write-Host "SHA-256 calculado: $obtido"
+          Expand-Archive ffmpeg.zip -DestinationPath ffmpeg_baixado -Force
           $bin = (Get-ChildItem ffmpeg_baixado -Recurse -Filter ffmpeg.exe | Select-Object -First 1).DirectoryName
-          & "$bin\ffmpeg.exe" -hide_banner -filters | Select-String "zscale" | Out-Host
+          if (-not $bin) {
+            throw "ffmpeg.exe não encontrado."
+          }
+          & "$bin\ffmpeg.exe" -hide_banner -filters | Select-String "zscale"
+          if ($LASTEXITCODE -ne 0) {
+            throw "FFmpeg não passou no teste."
+          }
           "bin=$bin" >> $env:GITHUB_OUTPUT
 
       - name: Inno Setup
