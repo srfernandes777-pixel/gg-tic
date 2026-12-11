@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SignPath · configuração de artefato "programa" (slug: programa)
+  Cole este conteúdo no SignPath: Projeto gg-tic > Artifact configurations > New > "programa".
+  O artefato é a pasta dist/GG-TIC (o GitHub entrega como .zip). Só o GG-TIC.exe é nosso e é assinado;
+  as DLLs de terceiros (Python, FFmpeg...) vão sem assinar, como a SignPath Foundation permite.
+  As restrições de metadados (exigência da SignPath Foundation) conferem o nome do produto.
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <pe-file path="GG-TIC.exe" product-name="GG-TIC">
+      <authenticode-sign />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>

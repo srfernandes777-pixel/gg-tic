@@ -1,0 +1,6 @@
+customtkinter
+faster-whisper>=1.1   # 1.1+ tem "hotwords" (a caixa de vocabulário)
+srt
+numpy
+pywebview
+psutil         # indicador de CPU e RAM (opcional: sem ele o Windows responde)

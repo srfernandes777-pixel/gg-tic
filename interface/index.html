@@ -1,0 +1,1051 @@
+<!DOCTYPE html>
+<!--
+  A ESTRUTURA da tela. Aqui só dizemos O QUE existe (títulos, botões, caixas).
+  COMO cada coisa aparece fica no estilo.css.
+  O QUE acontece ao clicar fica no app.js.
+
+  Dica: abra este arquivo direto no Chrome/Edge para ver a tela no "modo de ensaio".
+  Acrescente  ?vertical  no fim do endereço para ensaiar com um vídeo em pé.
+-->
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GG-TIC</title>
+  <link rel="icon" href="imagens/logo.png">
+
+  <!-- Fontes guardadas na pasta "fontes": funcionam sem internet. -->
+  <link rel="stylesheet" href="fontes/fontes.css">
+  <link rel="stylesheet" href="estilo.css">
+  <link rel="stylesheet" href="video.css">
+</head>
+<!-- A classe do <body> diz em que fase estamos: preparar, transcrevendo, revisar, finalizando -->
+<body class="fase-preparar">
+  <div class="grao" aria-hidden="true"></div>
+
+  <!-- ============ TELA DE ABERTURA ============ -->
+  <div id="abertura" class="abertura" aria-hidden="true">
+    <img class="abertura-logo" src="imagens/logo.png" alt="">
+    <p class="abertura-nome">GG-TIC</p>
+    <p class="abertura-sub">Ateliê de legendas e vídeo</p>
+    <div class="abertura-trilho"><span></span></div>
+  </div>
+
+
+  <!-- =====================================================================
+       MENU DE ATELIÊS — aparece depois da logo.
+       Para criar um ateliê novo: copie um <button class="cartao-modo">, troque
+       o data-modo (ex.: "audio"), o numeral, o título, o texto e a ilustração,
+       e crie uma <section id="secao-audio" class="secao-atelie"> lá embaixo.
+       O app.js cuida do resto sozinho.
+       ===================================================================== -->
+  <div id="menu" class="menu" aria-label="Escolha o ateliê">
+    <div class="menu-luz" aria-hidden="true"></div>
+    <div id="menu-poeira" class="menu-poeira" aria-hidden="true"></div>
+
+    <header class="menu-topo">
+      <img class="menu-logo" src="imagens/logo.png" alt="">
+      <p class="menu-marca">GG-TIC</p>
+      <h1 class="menu-titulo">Escolha o seu ateliê</h1>
+      <p class="menu-epigrafe">Onde a palavra encontra a imagem.</p>
+      <div class="ornamento" aria-hidden="true"><span></span><i>◆</i><span></span></div>
+    </header>
+
+    <div class="cartoes-modo">
+
+      <!-- ================= ATELIÊ I · LEGENDAS ================= -->
+      <button class="cartao-modo" data-modo="legendas" type="button">
+        <span class="modo-numeral">I</span>
+        <span class="modo-arte" aria-hidden="true">
+          <svg viewBox="0 0 400 230" class="arte arte-legendas">
+            <defs>
+              <linearGradient id="ceu-l" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#4a3826"/><stop offset=".55" stop-color="#2a2620"/><stop offset="1" stop-color="#1b2633"/>
+              </linearGradient>
+              <radialGradient id="sol-l" cx=".72" cy=".3" r=".5">
+                <stop offset="0" stop-color="#E0C28A" stop-opacity=".55"/><stop offset="1" stop-color="#E0C28A" stop-opacity="0"/>
+              </radialGradient>
+              <clipPath id="tela-l"><rect x="46" y="18" width="268" height="152" rx="9"/></clipPath>
+              <clipPath id="escrita-l"><rect class="revela" x="70" y="118" width="220" height="40"/></clipPath>
+            </defs>
+            <!-- a tela -->
+            <rect x="46" y="18" width="268" height="152" rx="9" fill="url(#ceu-l)"/>
+            <g clip-path="url(#tela-l)">
+              <rect x="46" y="18" width="268" height="152" fill="url(#sol-l)"/>
+              <path d="M46 135 C 95 112 130 128 170 118 S 250 100 314 122 L314 170 L46 170 Z" fill="#14110F" opacity=".55"/>
+              <path d="M46 150 C 110 135 170 152 230 140 S 290 132 314 140 L314 170 L46 170 Z" fill="#14110F" opacity=".8"/>
+            </g>
+            <rect x="46" y="18" width="268" height="152" rx="9" fill="none" stroke="#9A8052" stroke-opacity=".6"/>
+            <!-- a legenda sendo escrita (a última palavra acesa, como no karaokê) -->
+            <g clip-path="url(#escrita-l)">
+              <text x="180" y="146" text-anchor="middle" class="legenda-arte">o que foi <tspan class="acesa">dito</tspan></text>
+            </g>
+            <!-- a pena -->
+            <g class="pena">
+              <path d="M0 0 C 14 -26 40 -58 74 -84 C 62 -56 40 -26 8 2 Z" fill="#E0C28A" opacity=".92"/>
+              <path d="M2 -1 C 24 -30 46 -55 70 -80" stroke="#7A6440" stroke-width="1.2" fill="none"/>
+              <path d="M0 0 L -6 8" stroke="#2BA59A" stroke-width="3" stroke-linecap="round"/>
+            </g>
+            <!-- a onda da voz -->
+            <g class="onda" fill="#C9A66B">
+              <rect x="70" y="196" width="4" height="16" rx="2"/><rect x="80" y="192" width="4" height="24" rx="2"/>
+              <rect x="90" y="198" width="4" height="12" rx="2"/><rect x="100" y="188" width="4" height="32" rx="2"/>
+              <rect x="110" y="194" width="4" height="20" rx="2"/><rect x="120" y="190" width="4" height="28" rx="2"/>
+              <rect x="130" y="197" width="4" height="14" rx="2"/><rect x="140" y="186" width="4" height="36" rx="2"/>
+              <rect x="150" y="193" width="4" height="22" rx="2"/><rect x="160" y="196" width="4" height="16" rx="2"/>
+              <rect x="170" y="189" width="4" height="30" rx="2"/><rect x="180" y="194" width="4" height="20" rx="2"/>
+              <rect x="190" y="198" width="4" height="12" rx="2"/><rect x="200" y="187" width="4" height="34" rx="2"/>
+              <rect x="210" y="193" width="4" height="22" rx="2"/><rect x="220" y="190" width="4" height="28" rx="2"/>
+              <rect x="230" y="196" width="4" height="16" rx="2"/><rect x="240" y="191" width="4" height="26" rx="2"/>
+              <rect x="250" y="197" width="4" height="14" rx="2"/><rect x="260" y="193" width="4" height="22" rx="2"/>
+              <rect x="270" y="198" width="4" height="12" rx="2"/><rect x="280" y="195" width="4" height="18" rx="2"/>
+            </g>
+          </svg>
+        </span>
+        <span class="modo-texto">
+          <span class="modo-nome">Legendas</span>
+          <span class="modo-desc">Transcrever, revisar e dar estilo às palavras ditas, de vídeos, músicas e leituras.</span>
+          <span class="modo-tags"><span>Whisper</span><span>Karaokê</span><span>Lote</span><span>Estilos</span></span>
+        </span>
+        <span class="modo-entrar">Entrar <i>→</i></span>
+      </button>
+
+      <!-- ================= ATELIÊ II · VÍDEO ================= -->
+      <button class="cartao-modo" data-modo="video" type="button">
+        <span class="modo-numeral">II</span>
+        <span class="modo-arte" aria-hidden="true">
+          <svg viewBox="0 0 400 230" class="arte arte-video">
+            <defs>
+              <pattern id="furos-v" width="22" height="10" patternUnits="userSpaceOnUse">
+                <rect x="6" y="2" width="10" height="6" rx="1.5" fill="#0B0908"/>
+              </pattern>
+              <linearGradient id="q1-v" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5a4128"/><stop offset="1" stop-color="#2a2018"/></linearGradient>
+              <linearGradient id="q2-v" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b3d52"/><stop offset="1" stop-color="#161e29"/></linearGradient>
+              <linearGradient id="q3-v" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a2c36"/><stop offset="1" stop-color="#1f151a"/></linearGradient>
+              <clipPath id="faixa-v"><rect x="20" y="34" width="360" height="118" rx="6"/></clipPath>
+            </defs>
+            <g clip-path="url(#faixa-v)">
+              <g class="pelicula">
+                <!-- duas cópias lado a lado: a película desliza sem emenda -->
+                <g id="tira-v">
+                  <rect x="0" y="34" width="440" height="118" fill="#1a1512"/>
+                  <rect x="0" y="40" width="440" height="10" fill="url(#furos-v)"/>
+                  <rect x="0" y="136" width="440" height="10" fill="url(#furos-v)"/>
+                  <rect x="18" y="56" width="124" height="76" rx="3" fill="url(#q1-v)"/>
+                  <path d="M18 132 L50 100 L72 116 L102 88 L142 132 Z" fill="#14110F" opacity=".6"/>
+                  <circle cx="112" cy="74" r="8" fill="#E0C28A" opacity=".7"/>
+                  <rect x="160" y="56" width="124" height="76" rx="3" fill="url(#q2-v)"/>
+                  <path d="M160 132 C 190 110 210 120 230 108 S 270 104 284 116 L284 132 Z" fill="#0F1620" opacity=".7"/>
+                  <rect x="302" y="56" width="124" height="76" rx="3" fill="url(#q3-v)"/>
+                  <circle cx="364" cy="96" r="18" fill="none" stroke="#E0C28A" stroke-opacity=".5"/>
+                  <path d="M358 88 L374 96 L358 104 Z" fill="#E0C28A" opacity=".75"/>
+                </g>
+                <use href="#tira-v" x="440"/>
+              </g>
+            </g>
+            <rect x="20" y="34" width="360" height="118" rx="6" fill="none" stroke="#9A8052" stroke-opacity=".6"/>
+            <!-- o corte -->
+            <line x1="151" y1="26" x2="151" y2="160" stroke="#E0C28A" stroke-dasharray="4 5" stroke-opacity=".8"/>
+            <g class="tesoura" transform="translate(151 24)">
+              <g class="lamina-a"><path d="M0 0 L-14 -16" stroke="#ECE2CE" stroke-width="2.4" stroke-linecap="round"/><circle cx="-17" cy="-20" r="5" fill="none" stroke="#ECE2CE" stroke-width="2"/></g>
+              <g class="lamina-b"><path d="M0 0 L14 -16" stroke="#ECE2CE" stroke-width="2.4" stroke-linecap="round"/><circle cx="17" cy="-20" r="5" fill="none" stroke="#ECE2CE" stroke-width="2"/></g>
+              <circle r="2" fill="#C9A66B"/>
+            </g>
+            <!-- a linha do tempo -->
+            <g class="linha-arte">
+              <rect x="40" y="182" width="320" height="2" rx="1" fill="#352D25"/>
+              <rect x="40" y="174" width="88" height="18" rx="3" fill="#C9A66B" opacity=".85"/>
+              <rect x="132" y="174" width="60" height="18" rx="3" fill="#7D6743"/>
+              <rect x="196" y="174" width="112" height="18" rx="3" fill="#C9A66B" opacity=".55"/>
+              <rect x="312" y="174" width="48" height="18" rx="3" fill="#A6474F" opacity=".7"/>
+              <rect x="40" y="198" width="140" height="10" rx="3" fill="#2BA59A" opacity=".45"/>
+              <rect x="186" y="198" width="174" height="10" rx="3" fill="#2BA59A" opacity=".3"/>
+              <rect class="cursor-arte" x="40" y="168" width="2" height="46" fill="#ECE2CE"/>
+            </g>
+          </svg>
+        </span>
+        <span class="modo-texto">
+          <span class="modo-nome">Vídeo</span>
+          <span class="modo-desc">Cortar, enquadrar para Shorts e Reels, dar cor e tirar a capa. Depois, legendar.</span>
+          <span class="modo-tags"><span>Cortes</span><span>Formato</span><span>Cor</span><span>Capa</span></span>
+        </span>
+        <span class="modo-entrar">Entrar <i>→</i></span>
+      </button>
+
+    </div>
+
+    <!-- versão nova no site (Fase M) -->
+    <div id="menu-atualizacao" class="menu-atualizacao" hidden>
+      <span class="atu-selo">Nova versão</span>
+      <span class="atu-texto"><b id="atu-versao"></b><small id="atu-notas"></small></span>
+      <button id="atu-baixar" class="botao-pequeno dourado" type="button">Baixar</button>
+      <button id="atu-depois" class="link" type="button">agora não</button>
+      <button id="atu-pular" class="link" type="button">pular esta versão</button>
+    </div>
+
+    <!-- arquivos abertos há pouco: um clique e volta para onde estava -->
+    <section id="menu-recentes" class="menu-recentes" hidden>
+      <p class="menu-recentes-titulo">Recentes</p>
+      <ul id="menu-recentes-lista"></ul>
+    </section>
+
+    <footer class="menu-rodape">
+      <span><kbd>←</kbd> <kbd>→</kbd> escolher · <kbd>Enter</kbd> abrir · <kbd>1</kbd> <kbd>2</kbd> atalho</span>
+      <span id="menu-estado"></span>
+      <span class="menu-links">
+        <button id="btn-apoiar" class="link link-apoiar" type="button" title="Ajude a GGPD a abrir uma super escola">♥ Apoiar</button> ·
+        <button id="btn-sobre" class="link" type="button" title="Licença, privacidade e créditos">Sobre</button> ·
+        <button id="btn-plugins" class="link" type="button">Plugins</button> ·
+        <button id="btn-tutorial-menu" class="link" type="button">Tutorial</button> ·
+        <button id="btn-atualizar" class="link" type="button" title="Procurar uma versão nova no site">versão <b id="menu-versao"></b></button>
+      </span>
+    </footer>
+  </div>
+
+  <!-- ============================================================
+       ATELIÊ II · VÍDEO  (a lógica fica em video.js, o visual em video.css)
+       ============================================================ -->
+  <section id="secao-video" class="secao-atelie atelie-video" hidden>
+    <header class="av-topo">
+      <button id="av-voltar" class="av-voltar" type="button">← Ateliês</button>
+      <div class="av-marca">
+        <img src="imagens/logo.png" alt="" class="av-logo">
+        <div>
+          <p class="av-sobre">Ateliê II</p>
+          <h1 class="av-titulo">Vídeo <em>cortar, enquadrar, dar cor</em></h1>
+        </div>
+      </div>
+      <div class="av-arquivo" id="av-arquivo" hidden>
+        <span class="av-arquivo-nome" id="av-nome"></span>
+        <span class="av-arquivo-info" id="av-info"></span>
+        <button id="av-trocar" class="botao-pequeno" type="button">Trocar vídeo</button>
+      </div>
+      <div class="av-projeto">
+        <span class="av-projeto-nome" id="av-projeto-nome"></span>
+        <button id="av-abrir-projeto" class="botao-pequeno" type="button" title="Abrir um projeto salvo (Ctrl+O)">Abrir projeto</button>
+        <button id="av-versoes" class="botao-pequeno" type="button" title="Versões anteriores deste projeto">⟲ Versões</button>
+        <button id="av-salvar" class="botao-pequeno" type="button" title="Salvar o projeto (Ctrl+S) · Salvar como: Ctrl+Shift+S">Salvar</button>
+        <button id="av-btn-atalhos" class="botao-pequeno" type="button" title="Mudar as teclas de atalho">⌨</button>
+      </div>
+      <span id="av-slot-recursos" class="slot-recursos"></span>
+    </header>
+
+    <!-- antes de abrir um vídeo -->
+    <div class="av-vazio" id="av-vazio">
+      <button class="av-abrir" id="av-abrir" type="button">
+        <svg viewBox="0 0 400 150" aria-hidden="true" class="av-abrir-arte">
+          <defs>
+            <pattern id="furos-av" width="22" height="10" patternUnits="userSpaceOnUse"><rect x="6" y="2" width="10" height="6" rx="1.5" fill="#0B0908"/></pattern>
+            <linearGradient id="g1-av" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5a4128"/><stop offset="1" stop-color="#2a2018"/></linearGradient>
+            <linearGradient id="g2-av" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b3d52"/><stop offset="1" stop-color="#161e29"/></linearGradient>
+            <linearGradient id="g3-av" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a2c36"/><stop offset="1" stop-color="#1f151a"/></linearGradient>
+            <clipPath id="faixa-av"><rect x="20" y="16" width="360" height="104" rx="6"/></clipPath>
+          </defs>
+          <g clip-path="url(#faixa-av)">
+            <g class="av-pelicula">
+              <g id="tira-av">
+                <rect x="0" y="16" width="440" height="104" fill="#1a1512"/>
+                <rect x="0" y="21" width="440" height="10" fill="url(#furos-av)"/>
+                <rect x="0" y="105" width="440" height="10" fill="url(#furos-av)"/>
+                <rect x="18" y="36" width="124" height="64" rx="3" fill="url(#g1-av)"/>
+                <circle cx="112" cy="52" r="7" fill="#E0C28A" opacity=".7"/>
+                <rect x="160" y="36" width="124" height="64" rx="3" fill="url(#g2-av)"/>
+                <rect x="302" y="36" width="124" height="64" rx="3" fill="url(#g3-av)"/>
+              </g>
+              <use href="#tira-av" x="440"/>
+            </g>
+          </g>
+          <rect x="20" y="16" width="360" height="104" rx="6" fill="none" stroke="#9A8052" stroke-opacity=".6"/>
+          <!-- o recorte 9:16 passeando sobre a película -->
+          <rect class="av-moldura" x="170" y="10" width="64" height="116" rx="4" fill="none" stroke="#E0C28A" stroke-width="2"/>
+        </svg>
+        <span class="av-abrir-titulo">Abrir um vídeo para editar</span>
+        <span class="av-abrir-sub">O original nunca é alterado. O resultado sai num arquivo novo.</span>
+      </button>
+      <div class="av-continuar">
+        <div class="av-rascunho" id="av-rascunho" hidden>
+          <span><b>Continuar de onde parou</b><small id="av-rascunho-texto"></small></span>
+          <button id="av-rascunho-abrir" class="botao-pequeno dourado" type="button">Continuar</button>
+        </div>
+        <button id="av-abrir-projeto-2" class="link" type="button">ou abrir um projeto salvo (.ggtic)</button>
+      </div>
+      <ul class="av-recursos">
+        <li><b>Cortar</b><span>tire o começo, o fim e os trechos do meio</span></li>
+        <li><b>Formato</b><span>deitado → em pé para Shorts e Reels, ou quadrado</span></li>
+        <li><b>Cor</b><span>tons prontos e ajustes finos, com prévia ao vivo</span></li>
+        <li><b>Capa</b><span>escolha um quadro e salve a miniatura</span></li>
+      </ul>
+    </div>
+
+    <!-- janela: atalhos do teclado -->
+    <div class="av-modal" id="av-atalhos" hidden>
+      <div class="av-modal-caixa">
+        <p class="av-pop-titulo">Atalhos do teclado <span>clique numa tecla e aperte a nova · Delete limpa · Esc cancela</span></p>
+        <ul class="av-atalhos-lista" id="av-atalhos-lista"></ul>
+        <div class="av-pop-acoes">
+          <button id="av-atalhos-padrao" class="botao-pequeno" type="button">Voltar ao padrão</button>
+          <button id="av-atalhos-fechar" class="botao-pequeno dourado" type="button">Pronto</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- o editor -->
+    <div class="av-editor" id="av-editor" hidden>
+      <div class="av-palco-area" id="av-palco-area">
+        <div class="av-palco" id="av-palco">
+          <!-- as camadas: fundo borrado, Vídeo 1 (um player por fonte) e as sobreposições -->
+          <div class="av-camadas" id="av-camadas">
+            <canvas id="av-fundo" class="av-fundo"></canvas>
+            <div id="av-base"></div>
+            <div id="av-veu" class="av-veu"></div>
+            <div id="av-sobre"></div>
+          </div>
+          <div class="av-fx" id="av-fx"></div>
+          <div class="av-textos" id="av-textos"></div>
+          <img class="av-exato" id="av-exato" alt="" hidden><span class="av-exato-selo" id="av-exato-selo" hidden>prévia exata · FFmpeg</span>
+          <div class="av-caixa" id="av-caixa" hidden><i class="av-alca"></i></div>
+          <div class="av-tinta" id="av-tinta"></div>
+          <div class="av-vinheta" id="av-vinheta"></div>
+          <div class="av-tercos" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+          <div class="av-aviso-palco" id="av-aviso-palco" hidden></div>
+        </div>
+        <p class="av-dica-palco" id="av-dica-palco"></p>
+        <!-- medidores (Fase K) -->
+        <div class="av-monitores" id="av-monitores" hidden>
+          <div class="av-mon-cab"><b>Medidores</b><button type="button" id="av-mon-fechar" aria-label="Fechar">×</button></div>
+          <div class="av-mon-som"><canvas id="av-mon-vu" width="70" height="120"></canvas>
+            <div><span>Som</span><b id="av-mon-db">— dB</b><small id="av-mon-pico">pico —</small></div></div>
+          <p class="av-mon-rot">Histograma</p><canvas id="av-mon-hist" width="256" height="60"></canvas>
+          <p class="av-mon-rot">Forma de onda (brilho)</p><canvas id="av-mon-onda" width="256" height="72"></canvas>
+          <p class="av-mon-rot">Vetorscópio (cor)</p><canvas id="av-mon-vetor" width="112" height="112"></canvas>
+          <p class="av-mon-nota">A cor é a da prévia (ajustes básicos). A prévia exata mostra o final.</p>
+        </div>
+        <button class="av-botao-cheia" id="av-botao-cheia" type="button" title="Prévia em tela cheia (Esc sai)" aria-label="Tela cheia">⛶</button>
+        <!-- controles da tela cheia (somem sozinhos quando o mouse para) -->
+        <div class="av-cheia-controles" id="av-cheia-controles">
+          <button type="button" id="av-cheia-tocar" aria-label="Tocar">▶</button>
+          <button type="button" id="av-cheia-voltar" title="Voltar 5 s">⟲ 5</button>
+          <button type="button" id="av-cheia-avancar" title="Avançar 5 s">5 ⟳</button>
+          <span id="av-cheia-tempo">00:00.0</span>
+          <input type="range" id="av-cheia-barra" min="0" max="1000" value="0" step="1" aria-label="Posição">
+          <span id="av-cheia-total">00:00</span>
+          <button type="button" id="av-cheia-sair" title="Sair da tela cheia (Esc)">✕</button>
+        </div>
+      </div>
+
+      <aside class="av-lateral">
+        <nav class="av-abas" role="tablist">
+          <button class="av-aba" data-aba="midia" role="tab">Mídia</button>
+          <button class="av-aba" data-aba="clipe" role="tab">Clipe</button>
+          <button class="av-aba" data-aba="som" role="tab">Som</button>
+          <button class="av-aba ativa" data-aba="formato" role="tab">Formato</button>
+          <button class="av-aba" data-aba="cor" role="tab">Cor</button>
+          <button class="av-aba" data-aba="capa" role="tab">Capa</button>
+        </nav>
+
+        <div class="av-painel" data-painel="midia" hidden>
+          <button class="botao-pequeno dourado av-importar" id="av-importar" type="button">＋ Adicionar vídeos, fotos, logos ou músicas</button>
+          <button class="botao-pequeno av-importar" id="av-novo-texto" type="button">Ｔ Novo texto na agulha</button>
+          <p class="av-nota-longa">Use <b>no fim</b> para continuar a sequência do Vídeo 1, ou <b>por cima</b> para
+            pôr na faixa de sobreposição, na posição da agulha (logo, foto, outro vídeo pequeno). Músicas (mp3, wav…)
+            vão para a faixa <b>Música</b>.</p>
+          <ul class="av-midias" id="av-midias"></ul>
+        </div>
+
+        <div class="av-painel" data-painel="clipe" hidden>
+          <div id="av-inspetor"></div>
+        </div>
+
+        <div class="av-painel" data-painel="som" hidden>
+          <div id="av-som"></div>
+        </div>
+
+        <div class="av-painel" data-painel="formato">
+          <p class="rotulo">Proporção</p>
+          <div class="av-formatos" id="av-formatos">
+            <button data-formato="original" class="ativo"><i style="--a:1.78"></i><b>Original</b><span>como foi gravado</span></button>
+            <button data-formato="9:16"><i style="--a:.5625"></i><b>9:16</b><span>Shorts · Reels · TikTok</span></button>
+            <button data-formato="1:1"><i style="--a:1"></i><b>1:1</b><span>feed quadrado</span></button>
+            <button data-formato="4:5"><i style="--a:.8"></i><b>4:5</b><span>retrato do feed</span></button>
+            <button data-formato="16:9"><i style="--a:1.78"></i><b>16:9</b><span>YouTube</span></button>
+          </div>
+          <div class="av-bloco" id="av-bloco-enquadrar">
+            <p class="rotulo">Preenchimento</p>
+            <div class="pilulas" id="av-preenchimento">
+              <button class="pilula ativa" data-valor="cortar">Enquadrar</button>
+              <button class="pilula" data-valor="desfocar">Fundo desfocado</button>
+            </div>
+            <div class="av-deslizante" id="av-zoom-linha">
+              <label for="av-zoom">Aproximar</label>
+              <input type="range" id="av-zoom" min="1" max="3" step="0.01" value="1">
+              <output id="av-zoom-valor">1,0×</output>
+            </div>
+            <button class="link" id="av-centralizar" type="button">centralizar</button>
+          </div>
+          <div class="av-bloco">
+            <p class="rotulo">Resolução</p>
+            <div class="pilulas" id="av-resolucao">
+              <button class="pilula ativa" data-valor="auto">Automática</button>
+              <button class="pilula" data-valor="1080">1080p</button>
+              <button class="pilula" data-valor="720">720p</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="av-painel" data-painel="cor" hidden>
+          <p class="rotulo">Tons <span class="av-nota">a prévia é aproximada; o arquivo final usa o FFmpeg</span></p>
+          <div class="av-tons" id="av-tons"></div>
+          <div class="av-ajustes" id="av-ajustes"></div>
+          <details class="av-avancado" id="av-avancado">
+            <summary><span class="rotulo">Avançado</span><span class="av-nota">níveis, curva, matiz e cor por cor</span></summary>
+            <div id="av-cor-avancada"></div>
+          </details>
+          <div class="av-cor-acoes">
+            <button class="botao-pequeno" id="av-comparar" type="button" title="Segure para ver o original">Segure para comparar</button>
+            <button class="link" id="av-zerar" type="button">zerar ajustes</button>
+          </div>
+        </div>
+
+        <div class="av-painel" data-painel="capa" hidden>
+          <p class="rotulo">Miniatura</p>
+          <canvas id="av-capa-previa" class="av-capa-previa"></canvas>
+          <p class="av-nota-longa">Pare o vídeo no quadro que quiser. A capa sai com o formato e a cor escolhidos;
+            em 16:9 ela sai em 1280×720, o tamanho recomendado pelo YouTube.</p>
+          <button class="botao-pequeno dourado" id="av-salvar-capa" type="button">Salvar este quadro como capa</button>
+          <div class="av-capa-salva" id="av-capa-salva" hidden>
+            <img id="av-capa-img" alt="Capa salva">
+            <div><b id="av-capa-nome"></b><button class="link" id="av-capa-pasta" type="button">mostrar na pasta</button></div>
+          </div>
+        </div>
+
+        <div class="av-exportar">
+          <p class="av-resumo" id="av-resumo"></p>
+          <p class="av-destino">Salvar em <b id="av-destino-nome"></b> <button class="link" id="av-destino" type="button">alterar</button></p>
+          <p class="av-destino"><button class="link" id="av-opcoes-exportar" type="button">⚙ Automático</button>
+            <span class="av-estimativa-curta" id="av-estimativa-curta"></span></p>
+          <div class="av-progresso" id="av-progresso" hidden><i id="av-progresso-barra"></i></div>
+          <p class="av-fila" id="av-fila" hidden></p>
+          <p class="av-status" id="av-status"></p>
+          <div class="av-ia" id="av-ia" hidden><span id="av-ia-texto"></span><i><b id="av-ia-barra"></b></i>
+            <button class="link" id="av-ia-cancelar" type="button">cancelar</button></div>
+          <div class="av-botoes">
+            <button class="botao-principal" id="av-exportar" type="button">Exportar vídeo</button>
+            <button class="botao-secundario" id="av-cancelar" type="button" hidden>Cancelar</button>
+          </div>
+          <div class="av-pronto" id="av-pronto" hidden>
+            <p><span>Vídeo pronto</span><b id="av-pronto-nome"></b></p>
+            <div>
+              <button class="botao-pequeno" id="av-pronto-pasta" type="button">Mostrar na pasta</button>
+              <button class="botao-pequeno dourado" id="av-legendar" type="button">Legendar este vídeo →</button>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <div class="av-transporte">
+        <button class="av-tocar" id="av-tocar" type="button" aria-label="Tocar"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button>
+        <span class="av-tempo"><b id="av-agora">00:00.0</b> / <span id="av-total">00:00</span></span>
+        <span class="av-tempo-final" id="av-tempo-final"></span>
+        <div class="av-ferramentas">
+          <button class="av-ferr" id="av-dividir" type="button" title="Dividir na agulha (S)">✂ Dividir <kbd>S</kbd></button>
+          <button class="av-ferr" id="av-remover" type="button" title="Remover os clipes escolhidos (Delete)">Remover <kbd>Del</kbd></button>
+          <button class="av-ferr" id="av-duplicar" type="button" title="Duplicar (Ctrl+D) · copiar Ctrl+C · colar Ctrl+V">Duplicar <kbd>Ctrl D</kbd></button>
+          <button class="av-ferr" id="av-antes" type="button" title="Cortar tudo antes da agulha ([)">⇤ <kbd>[</kbd></button>
+          <button class="av-ferr" id="av-depois" type="button" title="Cortar tudo depois da agulha (])"><kbd>]</kbd> ⇥</button>
+          <button class="av-ferr" id="av-texto" type="button" title="Novo texto na agulha">Ｔ Texto</button>
+          <button class="av-ferr" id="av-desfocar" type="button" title="Desfocar ou pixelar uma região (rosto, placa…)">◌ Desfocar</button>
+          <button class="av-ferr" id="av-congelar" type="button" title="Congelar o quadro da agulha por 2 s (F)">❄ <kbd>F</kbd></button>
+          <button class="av-ferr" id="av-marcador" type="button" title="Marcador na agulha (M) · pular entre marcadores: , e .">◆ <kbd>M</kbd></button>
+          <button class="av-ferr" id="av-narrar" type="button" title="Gravar narração no microfone, a partir da agulha">🎙</button>
+          <button class="av-ferr" id="av-btn-monitores" type="button" title="Medidores de som e de cor (histograma, forma de onda, vetorscópio)">📊</button>
+          <span class="av-sep"></span>
+          <button class="av-ferr" id="av-desfazer" type="button" title="Desfazer (Ctrl+Z)">↶</button>
+          <button class="av-ferr" id="av-refazer" type="button" title="Refazer (Ctrl+Shift+Z)">↷</button>
+        </div>
+        <label class="av-chave" title="Encaixar nas bordas dos clipes, na agulha e nos marcadores (N)"><input type="checkbox" id="av-encaixe" checked><span></span>encaixar</label>
+        <button class="av-ferr av-tam-faixas" id="av-tam-faixas" type="button" title="Tamanho das miniaturas na linha do tempo">▤ <span>M</span></button>
+        <label class="av-zoom-linha" title="Aproximar a linha do tempo">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="M15 15l5 5"/></svg>
+          <input type="range" id="av-escala" min="1" max="20" step="0.1" value="1">
+        </label>
+      </div>
+
+      <div class="av-linha" id="av-linha">
+        <div class="av-trilha" id="av-trilha">
+          <div class="av-faixa av-regua-faixa"><span class="av-nome-faixa"></span><div class="av-regua" id="av-regua"></div></div>
+          <div class="av-faixa" data-faixa="tx"><span class="av-nome-faixa">Texto</span><div class="av-conteudo" id="av-f-tx"></div></div>
+          <div class="av-faixa" data-faixa="v2"><span class="av-nome-faixa">Sobreposição</span><div class="av-conteudo" id="av-f-v2"></div></div>
+          <div class="av-faixa alta" data-faixa="v1"><span class="av-nome-faixa">Vídeo 1</span><div class="av-conteudo" id="av-f-v1"></div></div>
+          <div class="av-faixa baixa" data-faixa="a1"><span class="av-nome-faixa">Áudio</span><div class="av-conteudo" id="av-f-a1"></div></div>
+          <div class="av-faixa" data-faixa="a2"><span class="av-nome-faixa">Música</span><div class="av-conteudo" id="av-f-a2"></div></div>
+          <div class="av-agulha" id="av-agulha"><i></i></div>
+          <div class="av-encaixe-linha" id="av-encaixe-linha" hidden></div>
+          <div class="av-insercao" id="av-insercao" hidden></div>
+          <div class="av-laco" id="av-laco" hidden></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- volta ao menu, de dentro do Ateliê de Legendas -->
+  <button id="btn-menu" class="voltar-menu" type="button" title="Voltar ao menu de ateliês">← Ateliês</button>
+
+  <!-- ============ AVISO DE TAREFA FINALIZADA ============ -->
+  <div id="aviso" class="aviso" role="status" hidden>
+    <img src="imagens/logo.png" alt="">
+    <div class="aviso-textos">
+      <strong id="aviso-titulo"></strong>
+      <span id="aviso-texto"></span>
+      <em id="aviso-dica" class="aviso-dica" hidden></em>
+      <button id="aviso-acao" class="aviso-acao" type="button" hidden>Abrir diagnóstico</button>
+    </div>
+  </div>
+
+  <!-- ============ JANELA: GERENCIADOR DE MODELOS ============ -->
+  <!-- indicador de CPU / GPU / RAM (o ⚙ abre as opções de desempenho) -->
+  <div id="recursos" class="recursos" hidden title="Uso do computador agora">
+    <span data-r="cpu">CPU <b>—</b></span>
+    <span data-r="gpu">GPU <b>—</b></span>
+    <span data-r="ram">RAM <b>—</b></span>
+    <button id="btn-ajuda" type="button" title="Tutorial desta tela" aria-label="Tutorial">?</button>
+    <button id="btn-desempenho" type="button" title="Desempenho (modo leve, proxy)" aria-label="Desempenho">⚙</button>
+  </div>
+
+  <div id="janela-desempenho" class="modal modal-desempenho" hidden>
+    <div class="modal-caixa" role="dialog" aria-labelledby="titulo-desempenho">
+      <h2 id="titulo-desempenho">Desempenho</h2>
+      <p class="sub" id="desempenho-maquina"></p>
+      <p class="rotulo">Modo</p>
+      <div class="pilulas" id="desempenho-modo">
+        <button class="pilula" type="button" data-valor="auto">Automático</button>
+        <button class="pilula" type="button" data-valor="leve">Leve</button>
+        <button class="pilula" type="button" data-valor="normal">Normal</button>
+      </div>
+      <p class="desempenho-nota" id="desempenho-nota-modo"></p>
+      <p class="rotulo">Cópia leve (proxy) dos vídeos pesados</p>
+      <div class="pilulas" id="desempenho-proxy">
+        <button class="pilula" type="button" data-valor="auto">Automático</button>
+        <button class="pilula" type="button" data-valor="sempre">Sempre</button>
+        <button class="pilula" type="button" data-valor="nunca">Nunca</button>
+      </div>
+      <p class="desempenho-nota">No ateliê de Vídeo, vídeos 4K, HEVC (celular) ou de 60 qps ganham uma cópia pequena só para a prévia:
+        a linha do tempo fica leve e o arquivo final continua saindo do <b>original</b>, na qualidade cheia.</p>
+      <label class="av-chave desempenho-chave"><input type="checkbox" id="desempenho-indicador"><span></span>Mostrar o uso de CPU, GPU e RAM</label>
+      <div class="modal-rodape">
+        <span id="desempenho-efetivo"></span>
+        <button id="btn-fechar-desempenho" class="botao-pequeno" type="button">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- editor de estilo (Fase I) -->
+  <div id="janela-estilo" class="modal modal-estilo" hidden>
+    <div class="modal-caixa" role="dialog" aria-labelledby="titulo-estilo">
+      <h2 id="titulo-estilo">Seu estilo</h2>
+      <p class="sub" id="estilo-sub">A prévia ao lado é exatamente o que sai no vídeo.</p>
+      <div class="estilo-corpo">
+        <div class="estilo-previa">
+          <div class="estilo-quadro" id="estilo-quadro">
+            <canvas id="estilo-fundo"></canvas>
+            <div class="legenda-viva" id="estilo-viva"><span class="texto-legenda" id="estilo-texto"></span></div>
+          </div>
+          <div class="pilulas estilo-fundos" id="estilo-fundos">
+            <button class="pilula ativa" type="button" data-valor="video">quadro do vídeo</button>
+            <button class="pilula" type="button" data-valor="claro">fundo claro</button>
+            <button class="pilula" type="button" data-valor="escuro">fundo escuro</button>
+          </div>
+        </div>
+        <div class="estilo-controles" id="estilo-controles"></div>
+      </div>
+      <div class="modal-rodape">
+        <span class="estilo-rodape-esq">
+          <button id="btn-estilo-excluir" class="botao-pequeno perigo" type="button">Excluir</button>
+          <button id="btn-estilo-exportar" class="botao-pequeno" type="button" title="Salvar num arquivo .ggestilo">Exportar…</button>
+        </span>
+        <span class="estilo-rodape-dir">
+          <button id="btn-estilo-cancelar" class="botao-pequeno" type="button">Cancelar</button>
+          <button id="btn-estilo-copia" class="botao-pequeno" type="button">Salvar como novo</button>
+          <button id="btn-estilo-salvar" class="botao-pequeno dourado" type="button">Salvar</button>
+        </span>
+      </div>
+    </div>
+  </div>
+
+  <!-- biblioteca de estilos -->
+  <div id="janela-biblioteca" class="modal modal-biblioteca" hidden>
+    <div class="modal-caixa" role="dialog" aria-labelledby="titulo-biblioteca">
+      <h2 id="titulo-biblioteca">Biblioteca de estilos</h2>
+      <p class="sub">Acrescente um estilo pronto aos seus, ou importe um arquivo <b>.ggestilo</b> que alguém mandou.</p>
+      <p class="rotulo">Seus estilos</p>
+      <div id="bib-meus" class="bib-grade"></div>
+      <p class="rotulo">Prontos para usar</p>
+      <div id="bib-prontos" class="bib-grade"></div>
+      <div class="modal-rodape">
+        <span><button id="btn-bib-importar" class="botao-pequeno" type="button">Importar .ggestilo…</button></span>
+        <button id="btn-fechar-biblioteca" class="botao-pequeno" type="button">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- prévia em outras telas (celular, computador, TV) -->
+  <div id="janela-telas" class="modal modal-telas" hidden>
+    <div class="modal-caixa" role="dialog" aria-labelledby="titulo-telas">
+      <h2 id="titulo-telas">A legenda em outras telas</h2>
+      <p class="sub">Cada tela aparece no tamanho que ela ocupa nos seus olhos: celular a 35 cm, computador de 24″ a 60 cm,
+        TV de 50″ a 2,5 m (como se você estivesse a uns 60 cm deste monitor). O vídeo toca junto.</p>
+      <div id="telas-grade" class="telas-grade"></div>
+      <div class="modal-rodape">
+        <span id="telas-dica"></span>
+        <span class="telas-botoes">
+          <button id="btn-telas-tocar" class="botao-pequeno" type="button">Tocar / pausar</button>
+          <button id="btn-fechar-telas" class="botao-pequeno" type="button">Fechar</button>
+        </span>
+      </div>
+    </div>
+  </div>
+
+  <!-- plugins (Fase M) -->
+  <div id="janela-plugins" class="modal modal-plugins" hidden>
+    <div class="modal-caixa" role="dialog" aria-labelledby="titulo-plugins">
+      <h2 id="titulo-plugins">Plugins</h2>
+      <p class="sub">Pacotes que acrescentam estilos de legenda, tons de cor, presets de exportação e listas de
+        vocabulário. Alguns também trazem código (um "gancho" que roda depois de legendar ou exportar): esse código
+        fica <b>desligado</b> até você permitir.</p>
+      <ol id="plugins-lista" class="plugins-lista"></ol>
+      <div class="modal-rodape">
+        <span class="telas-botoes">
+          <button id="plugins-instalar" class="botao-pequeno dourado" type="button">Instalar plugin (.ggplugin)…</button>
+          <button id="plugins-pasta" class="botao-pequeno" type="button">Abrir a pasta</button>
+          <button id="plugins-exemplo" class="link" type="button">criar um exemplo</button>
+        </span>
+        <button id="plugins-fechar" class="botao-pequeno" type="button">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- sobre: licença, privacidade e apoio ao projeto -->
+  <div id="janela-sobre" class="modal modal-sobre" hidden>
+    <div class="modal-caixa" role="dialog" aria-labelledby="titulo-sobre">
+      <div class="sobre-topo">
+        <img src="imagens/logo.png" alt="" class="sobre-logo">
+        <div>
+          <h2 id="titulo-sobre">GG-TIC <small id="sobre-versao"></small></h2>
+          <p class="sub">Feito por <b id="sobre-autor">Daniel Alves Fernandes · GGPD</b>. Gratuito e de código aberto.</p>
+        </div>
+      </div>
+
+      <section class="sobre-apoio">
+        <p class="sobre-apoio-selo">Apoie o projeto</p>
+        <h3>Uma super escola GGPD</h3>
+        <p>Uma escola que mistura diferentes artes, do domínio corporal das artes marciais à construção
+          digital da arte de programar. O GG-TIC é e sempre será gratuito. Se ele ajudou você, uma doação
+          de qualquer valor ajuda a tirar a escola do papel.</p>
+        <button id="sobre-doar" class="botao-pequeno dourado" type="button">♥ Apoiar pelo Mercado Pago</button>
+      </section>
+
+      <div class="sobre-colunas">
+        <section>
+          <p class="rotulo">Licença</p>
+          <p>Software livre sob a <b>GNU GPL v3</b>: você pode usar, estudar, modificar e compartilhar. Quem
+            redistribuir uma versão modificada precisa manter o código aberto. Vem <b>sem garantia</b>.</p>
+          <p class="sobre-links">
+            <button class="link" type="button" data-documento="licenca">ler a licença</button>
+            <button class="link" type="button" data-documento="terceiros">componentes de terceiros</button>
+            <button id="sobre-codigo" class="link" type="button">código-fonte</button>
+          </p>
+        </section>
+        <section>
+          <p class="rotulo">Privacidade</p>
+          <p>Seus vídeos e legendas <b>nunca saem do computador</b>. Sem conta e sem estatísticas de uso. A internet
+            só é usada para procurar versão nova e para baixar modelos de IA quando você pede.</p>
+          <label class="av-chave sobre-chave"><input type="checkbox" id="sobre-auto"><span></span>Procurar versão nova ao abrir</label>
+          <p class="sobre-links">
+            <button class="link" type="button" data-documento="privacidade">política de privacidade</button>
+            <button id="sobre-site" class="link" type="button">site</button>
+          </p>
+        </section>
+      </div>
+
+      <div class="modal-rodape">
+        <span>Contato: contato@ggpd.com.br</span>
+        <button id="sobre-fechar" class="botao-pequeno" type="button">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- tutorial (Fase M) -->
+  <div id="tutorial" class="tutorial" hidden>
+    <div class="tut-buraco" id="tut-buraco"></div>
+    <div class="tut-cartao" id="tut-cartao" role="dialog" aria-live="polite">
+      <p class="tut-passo" id="tut-passo"></p>
+      <h3 id="tut-titulo"></h3>
+      <p id="tut-texto"></p>
+      <div class="tut-botoes">
+        <button id="tut-pular" class="link" type="button">sair do tutorial</button>
+        <span><button id="tut-voltar" class="botao-pequeno" type="button">← Voltar</button>
+        <button id="tut-proximo" class="botao-pequeno dourado" type="button">Próximo →</button></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Legendas: traduzir (Fase L) -->
+  <div id="janela-traduzir" class="modal modal-traduzir" hidden>
+    <div class="modal-caixa" role="dialog" aria-labelledby="titulo-traduzir">
+      <h2 id="titulo-traduzir">Traduzir a legenda</h2>
+      <p class="sub">A tradução é feita por IA (NLLB-200, da Meta) <b>no seu computador</b>: nada sai daqui. Os tempos de
+        cada fala continuam os mesmos. Revise depois: nomes e gírias às vezes escapam.</p>
+      <label class="narrar-campo">De <select id="trad-origem"></select> para <select id="trad-destino"></select></label>
+      <p class="rotulo" style="margin-top:14px">O que fazer com a tradução</p>
+      <div class="pilulas" id="trad-modo">
+        <button class="pilula ativa" type="button" data-valor="srt">Salvar um .srt a mais (ex.: vídeo.en.srt)</button>
+        <button class="pilula" type="button" data-valor="trocar">Trocar o texto no editor</button>
+      </div>
+      <div class="trilho trilho-mini trad-trilho" id="trad-trilho" hidden><div id="trad-barra" class="barra"></div></div>
+      <p id="trad-estado" class="desempenho-nota"></p>
+      <div class="modal-rodape"><span id="trad-modelo"></span>
+        <span class="telas-botoes"><button id="trad-fechar" class="botao-pequeno" type="button">Fechar</button>
+        <button id="trad-ir" class="botao-pequeno dourado" type="button">Traduzir</button></span></div>
+    </div>
+  </div>
+
+  <!-- ateliê de Vídeo: gravar narração (Fase K) -->
+  <div id="janela-narrar" class="modal modal-narrar" hidden>
+    <div class="modal-caixa" role="dialog" aria-labelledby="titulo-narrar">
+      <h2 id="titulo-narrar">Gravar narração</h2>
+      <p class="sub">A gravação entra na faixa Música, no ponto da agulha (<b id="narrar-onde">00:00</b>).
+        Fale perto do microfone; o medidor deve ficar na faixa dourada.</p>
+      <label class="narrar-campo">Microfone <select id="narrar-mic"></select></label>
+      <div class="narrar-medidor"><i id="narrar-nivel"></i><span class="narrar-alvo"></span></div>
+      <label class="narrar-campo narrar-chave"><input type="checkbox" id="narrar-tocar" checked> Tocar o vídeo enquanto gravo (sem som, para não vazar no microfone)</label>
+      <div class="narrar-centro">
+        <button type="button" id="narrar-gravar" class="narrar-botao" aria-label="Gravar"><i></i></button>
+        <p id="narrar-estado">Pronto para gravar</p>
+      </div>
+      <div class="modal-rodape"><span id="narrar-dica">Espaço também começa e para.</span>
+        <button id="narrar-fechar" class="botao-pequeno" type="button">Fechar</button></div>
+    </div>
+  </div>
+
+  <!-- ateliê de Vídeo: versões do projeto (Fase K) -->
+  <div id="janela-versoes" class="modal modal-versoes" hidden>
+    <div class="modal-caixa" role="dialog" aria-labelledby="titulo-versoes">
+      <h2 id="titulo-versoes">Versões do projeto</h2>
+      <p class="sub">Cada vez que você salva, uma cópia datada fica guardada; enquanto edita, o GG-TIC guarda uma
+        automática a cada 5 minutos. Abrir uma versão não apaga nada: ela vira o projeto aberto (ainda não salvo).</p>
+      <ol id="versoes-lista" class="versoes-lista"></ol>
+      <div class="modal-rodape"><span id="versoes-onde"></span>
+        <button id="versoes-fechar" class="botao-pequeno" type="button">Fechar</button></div>
+    </div>
+  </div>
+
+  <div id="janela-modelos" class="modal" hidden>
+    <div class="modal-caixa" role="dialog" aria-labelledby="titulo-modelos">
+      <h2 id="titulo-modelos">Modelos do Whisper</h2>
+      <p class="sub">Modelos maiores entendem melhor (sotaques, música, termos difíceis), mas demoram mais.
+        As estimativas viram <b>medidas</b> depois que você transcreve com o modelo neste PC.</p>
+      <ol id="lista-modelos" class="lista-modelos"></ol>
+      <div class="modal-rodape">
+        <span id="modelos-memoria"></span>
+        <button id="btn-fechar-modelos" class="botao-pequeno" type="button">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <main class="pagina">
+
+    <!-- ============ CABEÇALHO ============ -->
+    <header class="cabecalho">
+      <p class="sobretitulo"><img class="marca-logo" src="imagens/logo.png" alt="">GG-TIC</p>
+      <h1>Gerador de Legendas</h1>
+      <p class="epigrafe">Dar forma escrita ao que foi dito.</p>
+      <div class="ornamento" aria-hidden="true"><span></span><i>◆</i><span></span></div>
+
+      <!-- Resumo compacto: aparece no lugar dos capítulos I e II fora da preparação -->
+      <div class="resumo">
+        <span class="resumo-texto" id="resumo-texto"></span>
+        <!-- etapas do trabalho: feitas ✓, a atual pulsando, as próximas apagadas -->
+        <ol id="etapas" class="etapas" aria-label="Etapas">
+          <li data-etapa="audio">Áudio</li>
+          <li data-etapa="modelo">Modelo</li>
+          <li data-etapa="escuta">Transcrição</li>
+          <li data-etapa="revisao">Revisão</li>
+          <li data-etapa="final">Finalização</li>
+        </ol>
+        <button id="btn-novo" class="botao-fantasma" type="button">Novo vídeo</button>
+        <span id="leg-slot-recursos" class="slot-recursos"></span>
+      </div>
+    </header>
+
+    <!-- ============ I · O VÍDEO ============ -->
+    <section class="capitulo capitulo-video so-preparar">
+      <h2><span class="numeral">I</span> O vídeo</h2>
+      <!-- o programa fechou no meio da revisão? continua de onde parou -->
+      <p id="rec-legendas" class="legenda-achada rec-legendas" hidden>
+        <span class="legenda-icone" aria-hidden="true">↺</span>
+        <span><b>Continuar a revisão</b> <small id="rec-legendas-texto"></small></span>
+        <button id="rec-legendas-abrir" class="botao-pequeno dourado" type="button">Continuar</button>
+        <button id="rec-legendas-descartar" class="rec-fechar" type="button" title="Descartar este rascunho" aria-label="Descartar">×</button>
+      </p>
+      <div class="botoes-video">
+        <button id="btn-video" class="escolher-video" type="button">
+          <span class="escolher-icone" aria-hidden="true">＋</span>
+          <span class="escolher-textos">
+            <span id="video-nome" class="video-nome">Escolher um vídeo</span>
+            <span id="video-caminho" class="video-caminho">.mp4 · .mkv · .mov · .avi · .webm</span>
+          </span>
+        </button>
+        <button id="btn-lote" class="botao-lote" type="button" title="Escolha vários vídeos: o programa transcreve e finaliza um depois do outro">
+          <b>Vários vídeos</b>em lote
+        </button>
+      </div>
+
+      <!-- legenda pronta: retomar uma transcrição anterior ou corrigir um .srt de fora -->
+      <div id="legenda-pronta" class="legenda-pronta" hidden>
+        <p id="legenda-achada" class="legenda-achada" hidden>
+          <span class="legenda-icone" aria-hidden="true">❡</span>
+          <span>Já existe <b id="legenda-achada-nome"></b> ao lado deste vídeo.</span>
+          <button id="btn-legenda-achada" class="botao-pequeno dourado" type="button">Abrir no editor</button>
+        </p>
+        <button id="btn-abrir-legenda" class="link" type="button"
+                title="Revisar, dar estilo e queimar uma legenda que você já tem, sem transcrever de novo">
+          Já tenho a legenda (.srt ou .vtt): abrir sem transcrever
+        </button>
+      </div>
+
+      <!-- fila do lote: aparece no lugar dos botões acima -->
+      <div class="fila">
+        <div class="fila-topo">
+          <span id="fila-resumo"></span>
+          <span>
+            <button id="btn-lote-mais" class="link" type="button">+ adicionar</button>
+            <button id="btn-lote-sair" class="link" type="button">voltar a um vídeo só</button>
+          </span>
+        </div>
+        <ol id="fila"></ol>
+        <div class="fila-opcoes">
+          <label class="fila-op"><input type="checkbox" id="lote-pular"> Pular vídeos que já têm legenda (.srt)</label>
+          <label class="fila-op">Traduzir também para <select id="lote-traduzir"><option value="">não traduzir</option></select></label>
+          <label class="fila-op">Ao terminar <select id="lote-fim">
+            <option value="avisar">só avisar</option><option value="desligar">desligar o computador</option></select></label>
+        </div>
+        <div class="fila-fim" id="fila-fim" hidden>
+          <button id="btn-lote-relatorio" class="link" type="button">abrir o relatório (.csv)</button>
+          <button id="btn-lote-repetir" class="botao-pequeno" type="button" hidden>Tentar de novo os que deram erro</button>
+          <span id="lote-desligando" hidden>O computador desliga em 2 minutos. <button id="btn-nao-desligar" class="botao-pequeno dourado" type="button">Não desligar</button></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ II · A ESCUTA ============ -->
+    <section class="capitulo capitulo-escuta so-preparar">
+      <h2><span class="numeral">II</span> A escuta</h2>
+      <div class="linha-escolhas">
+        <div class="campo">
+          <span class="rotulo">Modelo <button id="btn-modelos" class="link link-gerenciar" type="button">gerenciar</button></span>
+          <div id="grupo-modelo" class="pilulas" role="radiogroup"></div>
+        </div>
+        <div class="campo">
+          <span class="rotulo">Idioma da fala</span>
+          <div id="grupo-idioma" class="pilulas" role="radiogroup"></div>
+        </div>
+      </div>
+
+      <!-- vocabulário: nomes e termos que o Whisper costuma errar -->
+      <details id="vocabulario" class="vocabulario">
+        <summary>
+          <span class="rotulo">Vocabulário</span>
+          <span id="vocab-resumo" class="vocab-resumo">nomes e termos que ele costuma errar</span>
+        </summary>
+        <div class="vocab-corpo">
+          <textarea id="vocab-texto" rows="4" spellcheck="false"
+                    placeholder="Um por linha ou separados por vírgula:&#10;Kratos, Atreus, Hyrule&#10;Nietzsche, Schopenhauer&#10;Dark Souls"></textarea>
+          <div class="vocab-barra">
+            <select id="vocab-listas" title="Listas salvas"><option value="">Listas salvas…</option></select>
+            <button id="btn-vocab-salvar" class="botao-pequeno" type="button">Salvar como lista</button>
+            <button id="btn-vocab-excluir" class="botao-pequeno perigo" type="button" hidden>Excluir lista</button>
+            <button id="btn-vocab-limpar" class="link" type="button">limpar</button>
+          </div>
+          <p class="vocab-dica">O Whisper passa a preferir essas grafias, e depois o GG-TIC corrige
+            as parecidas (<i>Cratos → Kratos</i>). Use para nomes próprios, termos de jogos e palavras inventadas.</p>
+          <form id="vocab-form" class="vocab-form" hidden>
+            <input id="vocab-nome" type="text" maxlength="60" placeholder="Nome da lista (ex.: God of War)">
+            <button class="botao-pequeno dourado" type="submit">Salvar</button>
+            <button id="btn-vocab-cancelar" class="link" type="button">cancelar</button>
+          </form>
+        </div>
+      </details>
+    </section>
+
+    <!-- ============ PRÉVIA (player + legenda ao vivo) ============ -->
+    <section class="capitulo capitulo-previa">
+      <div id="palco" class="palco">
+        <!-- O "quadro" tem a proporção exata do vídeo; a legenda é desenhada por cima -->
+        <div id="quadro" class="quadro">
+          <video id="video" playsinline preload="auto"></video>
+          <!-- arquivo só de áudio: a onda grande no lugar da imagem -->
+          <div id="palco-audio" class="palco-audio" hidden>
+            <p class="palco-audio-selo">só áudio</p>
+            <div class="palco-audio-faixa"><img id="palco-audio-onda" alt=""><i id="palco-audio-cabeca"></i></div>
+            <p id="palco-audio-nome" class="palco-audio-nome"></p>
+          </div>
+          <div id="areas-seguras" class="areas-seguras" hidden></div>
+          <div id="legenda-viva" class="legenda-viva"><span id="legenda-texto" class="texto-legenda"></span></div>
+        </div>
+        <div id="palco-aviso" class="palco-aviso" hidden>
+          <p id="palco-aviso-texto"></p>
+          <div class="trilho trilho-mini"><div id="palco-barra" class="barra"></div></div>
+        </div>
+      </div>
+
+      <div class="transporte">
+        <button id="btn-play" class="botao-play" type="button" title="Tocar / pausar (Ctrl+Espaço)"></button>
+        <span class="tempo"><span id="tempo-atual">00:00.000</span> <i>/</i> <span id="tempo-total">00:00</span></span>
+        <!-- linha do tempo: cada fala é um tracinho dourado; clique para pular -->
+        <div id="linha-tempo" class="linha-tempo">
+          <img id="onda-linha" class="onda-linha" alt="" hidden>
+          <div id="segmentos" class="segmentos"></div>
+          <div id="cabeca" class="cabeca"></div>
+        </div>
+        <button id="btn-guias" class="botao-alternar" type="button" aria-pressed="false"
+                title="Mostra as áreas que as redes sociais cobrem">Áreas seguras</button>
+        <button id="btn-telas" class="botao-alternar" type="button"
+                title="Como a legenda fica no celular, no computador e na TV (no tamanho que seus olhos veem)">Telas</button>
+      </div>
+    </section>
+
+    <!-- ============ III · A OBRA ============ -->
+    <section class="capitulo capitulo-obra">
+      <h2><span class="numeral">III</span> A obra</h2>
+
+      <!-- a aparência (no editor largo: coluna da esquerda) -->
+      <div class="obra-aparencia">
+      <div class="campo campo-plataformas">
+        <span class="rotulo">Modelo pronto <em class="nota-sempre">um clique ajusta estilo, altura, karaokê e saída</em></span>
+        <div id="grupo-plataforma" class="pilulas plataformas">
+          <button class="pilula" type="button" data-valor="youtube" title="Vídeo deitado: .srt para enviar ao YouTube (quem assiste liga e desliga), legenda embaixo"><i class="forma-tela deitada" aria-hidden="true"></i>YouTube</button>
+          <button class="pilula" type="button" data-valor="shorts" title="Em pé: legenda queimada, acima do título e longe dos botões"><i class="forma-tela em-pe" aria-hidden="true"></i>Shorts</button>
+          <button class="pilula" type="button" data-valor="tiktok" title="Em pé: legenda queimada, mais alta (a descrição do TikTok é maior)"><i class="forma-tela em-pe" aria-hidden="true"></i>TikTok</button>
+          <button class="pilula" type="button" data-valor="reels" title="Em pé: legenda queimada, acima da descrição e da música"><i class="forma-tela em-pe" aria-hidden="true"></i>Reels</button>
+        </div>
+      </div>
+
+      <div class="campo campo-estilo">
+        <span class="rotulo">Estilo da legenda <em class="nota">vale para o vídeo queimado e o .ass</em>
+          <span class="estilos-acoes">
+            <button id="btn-estilo-editar" class="link" type="button" title="Mudar cores, tamanho, contorno, caixa…">✎ personalizar</button>
+            <button id="btn-estilo-novo" class="link" type="button">+ novo</button>
+            <button id="btn-biblioteca" class="link" type="button" title="Estilos prontos, os seus, importar e exportar">biblioteca</button>
+          </span>
+        </span>
+        <div id="grupo-estilo" class="cartoes-estilo" role="radiogroup"></div>
+      </div>
+
+      <div class="linha-ajustes linha-karaoke so-revisao">
+        <div class="campo">
+          <span class="rotulo">Karaokê <em class="nota-sempre">a palavra dita acende</em></span>
+          <div class="karaoke-linha">
+            <div id="grupo-karaoke" class="pilulas" role="radiogroup"></div>
+            <label class="seletor-cor" id="seletor-cor" title="Cor do destaque">
+              <input id="cor-destaque" type="color" value="#F2B84B"><span></span>
+            </label>
+          </div>
+        </div>
+        <div class="campo">
+          <span class="rotulo">Altura <em id="altura-valor" class="valor">9%</em></span>
+          <input id="altura" class="deslizante" type="range" min="2" max="85" step="0.5" value="9">
+        </div>
+      </div>
+      <p id="aviso-altura" class="aviso-altura" hidden></p>
+      </div>
+
+      <!-- o movimento e a saída (no editor largo: coluna da direita) -->
+      <div class="obra-saida">
+
+      <div class="campo campo-animacao">
+        <span class="rotulo">Animação <em class="nota-sempre">como cada legenda entra e sai</em></span>
+        <div id="grupo-animacao" class="pilulas" role="radiogroup"></div>
+      </div>
+
+      <div class="linha-ajustes linha-saida">
+        <div class="campo">
+          <span class="rotulo">Arquivos</span>
+          <div id="grupo-arquivos" class="pilulas" role="group"></div>
+        </div>
+        <div class="campo">
+          <span class="rotulo">Queimar no vídeo</span>
+          <div id="grupo-saida" class="pilulas" role="radiogroup"></div>
+        </div>
+      </div>
+
+      </div>
+
+      <!-- rodapé fixo: o botão Finalizar fica sempre à vista -->
+      <div class="rodape-obra">
+        <div class="linha-status">
+          <p id="status" class="status">Preparando…</p>
+          <p id="destino" class="destino" hidden>
+            Salvar em <b id="destino-pasta"></b>
+            <button id="btn-destino" class="link" type="button">alterar</button>
+            <button id="btn-destino-video" class="link" type="button" hidden title="Voltar a salvar na mesma pasta do vídeo original">pasta do vídeo</button>
+          </p>
+        </div>
+        <div class="trilho"><div id="barra" class="barra"></div></div>
+        <div class="acoes">
+          <button id="btn-principal" class="botao-principal" type="button">Transcrever</button>
+          <button id="btn-pasta" class="botao-pasta" type="button" hidden title="Abre a pasta com os arquivos salvos">Abrir pasta</button>
+          <button id="btn-cancelar" class="botao-secundario" type="button" disabled>Cancelar</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ IV · REVISÃO / REGISTRO ============ -->
+    <section class="capitulo capitulo-revisao">
+      <div class="abas" role="tablist">
+        <h2><span class="numeral">IV</span></h2>
+        <button class="aba ativa" data-aba="revisao" role="tab" type="button">Revisão <small id="contagem"></small></button>
+        <button class="aba" data-aba="registro" role="tab" type="button">Registro</button>
+        <button id="btn-diagnostico" class="botao-fantasma botao-diag" type="button" hidden
+                title="Mostra o arquivo gg-tic.log, com os detalhes técnicos de cada uso">Abrir diagnóstico</button>
+        <button id="btn-dividir-longas" class="botao-fantasma botao-longas" type="button" hidden
+                title="Divide todas as falas que não cabem em 2 linhas, nos melhores pontos"></button>
+      </div>
+
+      <div class="barra-sincronia" id="barra-sincronia">
+        <span class="rotulo-inline" title="Adianta ou atrasa TODAS as legendas de uma vez (ex.: quando entram cedo ou tarde demais)">Sincronia geral</span>
+        <button class="passo" type="button" data-delta="-0.5" title="Todas as legendas meio segundo mais cedo">−0,5 s</button>
+        <button class="passo" type="button" data-delta="-0.1" title="Todas as legendas 0,1 s mais cedo">−0,1</button>
+        <button class="passo" type="button" data-delta="0.1" title="Todas as legendas 0,1 s mais tarde">+0,1</button>
+        <button class="passo" type="button" data-delta="0.5" title="Todas as legendas meio segundo mais tarde">+0,5 s</button>
+        <button id="btn-traduzir" class="botao-fantasma botao-traduzir" type="button"
+                title="Traduzir a legenda com IA, no seu computador">🌐 Traduzir</button>
+        <button id="btn-ortografia" class="botao-fantasma botao-orto" type="button" hidden
+                title="Palavras que não estão no dicionário: clique para ir até a próxima"></button>
+        <span id="deslocamento" class="deslocamento"></span>
+      </div>
+
+      <div id="painel-revisao" class="painel">
+        <p id="revisao-vazia" class="vazio">As falas aparecerão aqui enquanto o Whisper escuta.<br>
+          Você pode corrigir qualquer uma assim que surgir.</p>
+        <ol id="falas" class="falas"></ol>
+      </div>
+      <ol id="registro" class="painel registro" hidden></ol>
+
+      <p class="atalhos">
+        <kbd>Ctrl</kbd>+<kbd>Espaço</kbd> tocar ·
+        <kbd>Ctrl</kbd>+<kbd>Enter</kbd> dividir ·
+        <kbd>Alt</kbd>+<kbd>↑</kbd> juntar ·
+        <kbd>Alt</kbd>+<kbd>←</kbd><kbd>→</kbd> andar 1 s ·
+        <kbd>Esc</kbd> desfaz a fala ·
+        <kbd>Ctrl</kbd>+<kbd>Z</kbd> desfaz divisão/junção
+      </p>
+    </section>
+
+  </main>
+
+  <div id="selo-ensaio" class="selo-ensaio" hidden>modo de ensaio</div>
+
+  <script src="app.js"></script>
+  <script src="video.js"></script>
+  <script src="tutorial.js"></script>
+</body>
+</html>

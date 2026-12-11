@@ -1,0 +1,194 @@
+# GG-TIC · build e publicação automáticos (GitHub Actions, num Windows do próprio GitHub)
+#
+# Como lançar uma versão:
+#   1. Mude VERSAO em legendas/config.py (ex.: "2.0.1") e faça commit.
+#   2. Crie a tag com o MESMO número e envie:   git tag v2.0.1   e   git push origin v2.0.1
+#   3. Em ~20 minutos a versão aparece em "Releases", com o instalador, o .zip, o SHA-256 e o versao.json.
+#   4. Copie o versao.json para o site (downloads/gg-tic/versao.json) e publique o site.
+#
+# Assinatura digital (SignPath Foundation, grátis para código aberto):
+#   fica desligada até você criar, em Settings > Secrets and variables > Actions:
+#     variável  SIGNPATH_ORGANIZATION_ID   (o ID da organização no SignPath)
+#     segredo   SIGNPATH_API_TOKEN         (o token do usuário de CI no SignPath)
+#   Os nomes do projeto, da política e das configurações de artefato estão em "env" abaixo
+#   (iguais aos que você criar no SignPath; veja PUBLICAR.md).
+#
+# "Rodar sem lançar": aba Actions > "Publicar GG-TIC" > Run workflow (gera os arquivos para baixar e testar).
+
+name: Publicar GG-TIC
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      notas:
+        description: "Notas da versão (aparecem no aviso de atualização)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write        # criar a Release
+  actions: read          # o SignPath lê o artefato do build
+
+env:
+  SIGNPATH_PROJETO: gg-tic
+  SIGNPATH_POLITICA: release-signing
+  SIGNPATH_CFG_PROGRAMA: programa
+  SIGNPATH_CFG_INSTALADOR: instalador
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  publicar:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+
+      - name: Conferir a versão
+        id: versao
+        run: |
+          $v = (Select-String -Path legendas\config.py -Pattern '^VERSAO\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
+          "numero=$v" >> $env:GITHUB_OUTPUT
+          if ("${{ github.ref_type }}" -eq "tag" -and "${{ github.ref_name }}" -ne "v$v") {
+            throw "A tag ${{ github.ref_name }} não bate com VERSAO = $v em legendas/config.py"
+          }
+          Write-Host "GG-TIC $v"
+
+      - name: Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+
+      - name: Bibliotecas
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pyinstaller
+
+      - name: FFmpeg (gyan.dev, versão "release essentials")
+        id: ffmpeg
+        run: |
+          $url = "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip"
+          Invoke-WebRequest $url -OutFile ffmpeg.zip
+          $esperado = (Invoke-WebRequest "$url.sha256").Content.Trim().Split(" ")[0].ToLower()
+          $obtido = (Get-FileHash ffmpeg.zip -Algorithm SHA256).Hash.ToLower()
+          if ($esperado -and $esperado -ne $obtido) { throw "SHA-256 do FFmpeg não confere ($obtido)" }
+          Expand-Archive ffmpeg.zip -DestinationPath ffmpeg_baixado
+          $bin = (Get-ChildItem ffmpeg_baixado -Recurse -Filter ffmpeg.exe | Select-Object -First 1).DirectoryName
+          & "$bin\ffmpeg.exe" -hide_banner -filters | Select-String "zscale" | Out-Host
+          "bin=$bin" >> $env:GITHUB_OUTPUT
+
+      - name: Inno Setup
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup --no-progress -y }
+
+      - name: 1 · Gerar e conferir o programa
+        run: ./construir_tudo.ps1 -Etapa programa -FfmpegPasta "${{ steps.ffmpeg.outputs.bin }}" -Python python
+
+      # ---------------- assinatura do programa (só com o SignPath configurado)
+      - name: Enviar o programa para assinar
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        id: programa-sem-assinatura
+        uses: actions/upload-artifact@v4
+        with:
+          name: programa-sem-assinatura
+          path: dist/GG-TIC/
+          if-no-files-found: error
+
+      - name: Assinar o GG-TIC.exe (SignPath)
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ env.SIGNPATH_PROJETO }}
+          signing-policy-slug: ${{ env.SIGNPATH_POLITICA }}
+          artifact-configuration-slug: ${{ env.SIGNPATH_CFG_PROGRAMA }}
+          github-artifact-id: ${{ steps.programa-sem-assinatura.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: dist/GG-TIC-assinado
+
+      - name: Usar o programa assinado
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        run: |
+          Copy-Item dist\GG-TIC-assinado\* dist\GG-TIC\ -Recurse -Force
+          Remove-Item dist\GG-TIC-assinado -Recurse -Force
+          Get-AuthenticodeSignature dist\GG-TIC\GG-TIC.exe | Format-List Status, SignerCertificate
+
+      - name: 2 · Gerar o instalador
+        run: ./construir_tudo.ps1 -Etapa instalador
+
+      # ---------------- assinatura do instalador
+      - name: Enviar o instalador para assinar
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        id: instalador-sem-assinatura
+        uses: actions/upload-artifact@v4
+        with:
+          name: instalador-sem-assinatura
+          path: instalador/Saida/GG-TIC-Instalador.exe
+          if-no-files-found: error
+
+      - name: Assinar o instalador (SignPath)
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ env.SIGNPATH_PROJETO }}
+          signing-policy-slug: ${{ env.SIGNPATH_POLITICA }}
+          artifact-configuration-slug: ${{ env.SIGNPATH_CFG_INSTALADOR }}
+          github-artifact-id: ${{ steps.instalador-sem-assinatura.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: instalador/Saida/assinado
+
+      - name: Usar o instalador assinado
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        run: |
+          Move-Item instalador\Saida\assinado\GG-TIC-Instalador.exe instalador\Saida\GG-TIC-Instalador.exe -Force
+          Remove-Item instalador\Saida\assinado -Recurse -Force
+          Get-AuthenticodeSignature instalador\Saida\GG-TIC-Instalador.exe | Format-List Status, SignerCertificate
+
+      - name: 3 · Zip portátil, SHA-256 e versao.json
+        env:
+          NOTAS: ${{ github.event.inputs.notas }}
+        run: ./construir_tudo.ps1 -Etapa final -Notas "$env:NOTAS"
+
+      - name: Guardar os arquivos (aba Actions, por 14 dias)
+        uses: actions/upload-artifact@v4
+        with:
+          name: GG-TIC-${{ steps.versao.outputs.numero }}
+          path: |
+            instalador/Saida/GG-TIC-Instalador.exe
+            instalador/Saida/GG-TIC-Portatil.zip
+            instalador/Saida/SHA256SUMS.txt
+            instalador/Saida/versao.json
+          retention-days: 14
+
+      - name: Publicar a Release
+        if: ${{ github.ref_type == 'tag' }}
+        uses: softprops/action-gh-release@v2
+        with:
+          name: GG-TIC ${{ steps.versao.outputs.numero }}
+          body: |
+            **Baixar:** `GG-TIC-Instalador.exe` (recomendado) ou `GG-TIC-Portatil.zip` (sem instalar).
+            Windows 10 e 11, 64 bits. Página: https://ggpd.com.br/gg-tic
+
+            Confira o download com o SHA-256 em `SHA256SUMS.txt`
+            (PowerShell: `Get-FileHash .\GG-TIC-Instalador.exe`).
+
+            GG-TIC é software livre (GPL-3.0). [Política de privacidade](https://github.com/${{ github.repository }}/blob/main/PRIVACIDADE.md) ·
+            [Code signing policy / Política de assinatura de código](https://github.com/${{ github.repository }}/blob/main/CODE_SIGNING_POLICY.md) ·
+            [♥ Apoie a Super Escola GGPD](https://link.mercadopago.com.br/apoieggpdeducacao)
+          files: |
+            instalador/Saida/GG-TIC-Instalador.exe
+            instalador/Saida/GG-TIC-Portatil.zip
+            instalador/Saida/SHA256SUMS.txt
+            instalador/Saida/versao.json
+          fail_on_unmatched_files: true

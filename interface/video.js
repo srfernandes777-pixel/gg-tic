@@ -1,0 +1,4179 @@
+/* =====================================================================
+   ATELIÊ II · VÍDEO  —  linha do tempo com faixas
+   ---------------------------------------------------------------------
+   Faixas:
+     Sobreposição (v2) → fotos, logos, outro vídeo pequeno, em qualquer momento
+     Vídeo 1     (v1) → a sequência principal: um clipe depois do outro (sem buracos)
+     Áudio       (a1) → o som de cada clipe do Vídeo 1 (anda junto com ele)
+
+   Um clipe é um trecho de uma fonte (arquivo):  {id, fonte, ini, fim}
+   Na sobreposição ele também tem: inicio (na sequência), x, y, escala, opacidade.
+
+   O palco mostra o RESULTADO ao vivo, só com a página (um player por fonte).
+   Ao exportar, o projeto vai para o Python (legendas/edicao.py), que monta
+   o comando do FFmpeg com as mesmas contas.
+
+   Usa de app.js: $, api, estado, avisar(), entrarNoAtelie(), mostrarMenu().
+   ===================================================================== */
+(() => {
+  "use strict";
+
+  const PROPORCOES = { "9:16": 9 / 16, "1:1": 1, "4:5": 4 / 5, "16:9": 16 / 9 };
+  const DURACAO_FOTO = 5;
+  const MINIMO = 0.1;                 // menor clipe possível (s)
+  const TONS = [
+    { nome: "Natural",   cor: {} },
+    { nome: "Quente",    cor: { temperatura: 45, saturacao: 10 } },
+    { nome: "Frio",      cor: { temperatura: -45, saturacao: -5, contraste: 5 } },
+    { nome: "Cinema",    cor: { contraste: 22, saturacao: -18, temperatura: 12, vinheta: 45 } },
+    { nome: "P&B",       cor: { saturacao: -100, contraste: 18 } },
+    { nome: "Desbotado", cor: { contraste: -25, brilho: 8, saturacao: -35 } },
+    { nome: "Vívido",    cor: { saturacao: 40, contraste: 12 } },
+    { nome: "Noturno",   cor: { brilho: -12, temperatura: -30, saturacao: -20, vinheta: 55 } },
+  ];
+  const AJUSTES = [
+    ["brilho", "Brilho", -100, 100], ["contraste", "Contraste", -100, 100],
+    ["saturacao", "Saturação", -100, 100], ["temperatura", "Temperatura", -100, 100],
+    ["vinheta", "Vinheta", 0, 100],
+  ];
+  // transições: [nome no FFmpeg (xfade), nome na tela, ícone]
+  const TRANSICOES = [
+    ["fade", "Dissolver", "◐"], ["fadeblack", "Preto", "●"], ["fadewhite", "Branco", "○"], ["dissolve", "Grão", "⁘"],
+    ["slideleft", "Deslizar ←", "⇠"], ["slideright", "Deslizar →", "⇢"], ["slideup", "Subir", "⇡"], ["slidedown", "Descer", "⇣"],
+    ["zoomin", "Zoom", "⊕"], ["wipeleft", "Cortina ←", "◧"], ["wiperight", "Cortina →", "◨"], ["radial", "Relógio", "◔"],
+    ["circleopen", "Círculo abre", "◎"], ["circleclose", "Círculo fecha", "◉"], ["pixelize", "Pixels", "▦"], ["hblur", "Borrão", "≋"],
+    // Fase J: mais transições
+    ["wipeup", "Cortina ↑", "⬒"], ["wipedown", "Cortina ↓", "⬓"], ["smoothleft", "Suave ←", "⇜"], ["smoothright", "Suave →", "⇝"],
+    ["smoothup", "Suave ↑", "⤒"], ["smoothdown", "Suave ↓", "⤓"], ["vertopen", "Porta abre", "▯"], ["vertclose", "Porta fecha", "▮"],
+    ["horzopen", "Persiana abre", "▭"], ["horzclose", "Persiana fecha", "▬"], ["circlecrop", "Íris", "◌"], ["rectcrop", "Quadro", "▢"],
+    ["diagtl", "Diagonal ↖", "◤"], ["diagtr", "Diagonal ↗", "◥"], ["diagbl", "Diagonal ↙", "◣"], ["diagbr", "Diagonal ↘", "◢"],
+    ["hlslice", "Fatias ←", "⫷"], ["hrslice", "Fatias →", "⫸"], ["vuslice", "Fatias ↑", "⩚"], ["vdslice", "Fatias ↓", "⩛"],
+    ["fadegrays", "Cinza", "◑"], ["squeezeh", "Espremer ↔", "⇔"], ["squeezev", "Espremer ↕", "⇕"], ["distance", "Distância", "◇"],
+    ["wipetl", "Canto ↖", "◸"], ["wipebr", "Canto ↘", "◿"],
+  ];
+  const nomeTransicao = (t) => (TRANSICOES.find((x) => x[0] === t) || [t, t])[1];
+  const iconeTransicao = (t) => (TRANSICOES.find((x) => x[0] === t) || [t, t, "◇"])[2];
+  const VELOCIDADES = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4];
+  const corZerada = () => ({ brilho: 0, contraste: 0, saturacao: 0, temperatura: 0, vinheta: 0,
+    niveis: { preto: 0, branco: 1, gama: 1 }, curva: [0.25, 0.5, 0.75], matiz: 0,
+    hsl: { r: { h: 0, s: 0 }, y: { h: 0, s: 0 }, g: { h: 0, s: 0 }, c: { h: 0, s: 0 }, b: { h: 0, s: 0 }, m: { h: 0, s: 0 } } });
+
+  const palco = $("av-palco");
+  const ev = {
+    fontes: {},                      // id → {id, nome, url, info, tira, onda, pasta}
+    principal: null,                 // id da fonte aberta primeiro (nome do arquivo final)
+    v1: [], v2: [], tx: [], a2: [], fx: [], marcadores: [],
+    // volumes gerais (aba Som): 1 = 100%
+    som: { original: 1, mudo: false, musica: 1, sobre: 1, abaixar: false, quanto: 0.6 },
+    sel: new Set(),                  // ids dos clipes escolhidos
+    ultimoClicado: null,
+    T: 0,                            // a agulha (segundos da sequência)
+    tocando: false,
+    historico: [], refazer: [],
+    area: null,                      // copiar/colar: {v1: [...], v2: [...]}
+    formato: "original", preenchimento: "cortar",
+    enq: { x: 0.5, y: 0.5, zoom: 1 },
+    cor: corZerada(),
+    resolucao: "auto",
+    destino: null,
+    exportando: false, exportado: null, mudou: false,
+    escala: 1,
+  };
+  let proximoId = 1;
+  // narração (Fase K): fica aqui em cima porque o renderizar() consulta "silencio"
+  const narr = { stream: null, rec: null, partes: [], ctx: null, an: null, raf: 0, inicioT: 0, gravando: false, silencio: false, relogio: 0, contagem: 0 };
+  const novoId = () => `c${proximoId++}`;
+
+  /* ------------------------------------------------------- utilidades */
+  const relogio = (s, decimos = true) => {
+    s = Math.max(0, s || 0);
+    const m = Math.floor(s / 60), r = s - m * 60;
+    const seg = decimos ? r.toFixed(1).padStart(4, "0") : String(Math.floor(r)).padStart(2, "0");
+    return `${String(m).padStart(2, "0")}:${seg}`;
+  };
+  // "1:05.3", "65.3", "65,3" → segundos
+  function lerTempo(txt) {
+    txt = String(txt).trim().replace(",", ".");
+    if (!txt) return NaN;
+    const partes = txt.split(":").map(Number);
+    if (partes.some(isNaN)) return NaN;
+    return partes.reduce((acc, p) => acc * 60 + p, 0);
+  }
+  const limitar = (x, a, b) => Math.max(a, Math.min(b, x));
+  const par = (n) => Math.max(2, Math.round(n / 2) * 2);
+  // quanto o clipe ocupa NA SEQUÊNCIA (velocidade e quadro congelado mudam isso)
+  const dur = (c) => c.congelado ? c.congelado : (c.fim - c.ini) / (c.vel || 1);
+  const vel = (c) => c.vel || 1;
+  const fonte = (c) => ev.fontes[c.fonte];
+  const ehTexto = (c) => c.texto != null;
+  const ehFoto = (c) => ehTexto(c) || c.regiao === true || !!fonte(c)?.info?.imagem;      // texto se comporta como foto (sem fonte)
+  const limiteFonte = (c) => ehFoto(c) ? 3600 : fonte(c).info.duracao;
+  const escapar = (t) => String(t).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
+  function status(texto, erro = false) {
+    $("av-status").textContent = texto || "";
+    $("av-status").classList.toggle("erro", erro);
+  }
+
+  // onde cada clipe do Vídeo 1 começa na sequência. Uma transição faz o clipe
+  // começar ANTES do fim do anterior (os dois se misturam). Mesmas contas de edicao.posicoes().
+  const durTransicao = (i) => (i > 0 && ev.v1[i].transicao) ? ev.v1[i].transicao.dur : 0;
+  function posicoes() {
+    let fim = 0;
+    return ev.v1.map((c, i) => { const a = fim - durTransicao(i); const p = { c, i, a, b: a + dur(c) }; fim = p.b; return p; });
+  }
+  const total = () => { const ps = posicoes(); return ps.length ? ps[ps.length - 1].b : 0; };
+  function clipeEm(t) {                     // numa transição, o clipe que está ENTRANDO
+    const ps = posicoes();
+    let achado = null;
+    ps.forEach((p) => { if (t >= p.a && t < p.b) achado = p; });
+    return achado || ps[ps.length - 1] || null;
+  }
+  const ativosEm = (t) => posicoes().filter((p) => t >= p.a && t < p.b);
+  // segundo da FONTE que aparece no segundo t da sequência
+  const tempoFonte = (c, inicio, t) => c.congelado ? c.ini : c.ini + (t - inicio) * vel(c);
+  // nenhuma transição pode ser maior que os clipes que ela junta
+  function ajustarTransicoes() {
+    ev.v1.forEach((c, i) => {
+      if (!c.transicao) return;
+      if (i === 0) return;
+      const d = Math.min(c.transicao.dur, dur(ev.v1[i - 1]) - 0.05, dur(c) - 0.05);
+      if (d < 0.1) c.transicao = null; else c.transicao.dur = +d.toFixed(3);
+    });
+  }
+  const ativoV2 = (o, t) => t >= o.inicio && t < o.inicio + dur(o);
+  const todos = () => [...ev.v1, ...ev.v2, ...ev.tx, ...ev.a2, ...ev.fx];
+  const achar = (id) => todos().find((c) => c.id === id);
+  const faixaDe = (id) => ev.v1.some((c) => c.id === id) ? "v1" : ev.v2.some((c) => c.id === id) ? "v2"
+    : ev.tx.some((c) => c.id === id) ? "tx" : ev.fx.some((c) => c.id === id) ? "fx" : "a2";
+  const camada = (f) => ({ v1: ev.v1, v2: ev.v2, tx: ev.tx, a2: ev.a2, fx: ev.fx })[f];
+  const livres = () => [...ev.v2, ...ev.tx, ...ev.a2, ...ev.fx];   // as faixas "soltas" (com início próprio)
+  const ehFx = (c) => c.regiao === true;              // região de desfoque/pixelado
+  const temSom = (c) => !!fonte(c)?.info?.tem_audio && !fonte(c)?.info?.imagem;
+
+  /* ============================================= abrir e importar */
+  function registrarFonte(f) {
+    ev.fontes[f.id] = { ...f, tira: ev.fontes[f.id]?.tira || null, onda: ev.fontes[f.id]?.onda || null };
+    desenharMidias();
+  }
+
+  async function abrir() {
+    if (!api?.edicao_abrir) return;
+    if (ev.naoSalvo && !confirm("Abrir outro vídeo? As mudanças que não foram salvas no projeto serão perdidas.")) return;
+    const f = await api.edicao_abrir();
+    aplicarAbertura(f);
+  }
+  function aplicarAbertura(f) {
+    if (!f) return;
+    setTimeout(() => { if ($("selo-ensaio").hidden || location.search.includes("tutorial")) window.ggTutorial?.primeiraVez(); }, 1200);
+    if (f.problema) return avisar(f.problema.titulo, f.problema.mensagem, true, f.problema.dica);
+    pausar();
+    limparPlayers();
+    ev.fontes = {};
+    registrarFonte(f);
+    ev.principal = f.id;
+    ev.v1 = [{ id: novoId(), fonte: f.id, ini: 0, fim: f.info.duracao }];
+    ev.v2 = []; ev.tx = []; ev.a2 = []; ev.fx = []; ev.marcadores = []; ev.sel.clear();
+    ev.historico = []; ev.refazer = [];
+    ev.enq = { x: 0.5, y: 0.5, zoom: 1 };
+    ev.T = 0; ev.exportado = null; ev.mudou = false; ev.destino = null;
+    nomeProjeto = null; marcarNaoSalvo(false);
+    $("av-pronto").hidden = true; $("av-capa-salva").hidden = true;
+    $("av-nome").textContent = f.nome;
+    const { largura, altura, duracao: d } = f.info;
+    $("av-info").textContent = `${largura}×${altura} · ${relogio(d, false)}${altura > largura ? " · em pé" : ""}`;
+    $("av-destino-nome").textContent = f.pasta;
+    $("av-arquivo").hidden = false;
+    $("av-vazio").hidden = true;
+    $("av-editor").hidden = false;
+    escolherFormato("original", false);
+    status("");
+    aviso(null);
+    tudo();
+    irPara(0);
+  }
+  $("av-abrir").addEventListener("click", abrir);
+  $("av-trocar").addEventListener("click", abrir);
+
+  $("av-importar").addEventListener("click", async () => {
+    if (!api?.edicao_importar) return;
+    let novas = [];
+    try { novas = await api.edicao_importar(); }
+    catch (erro) { return avisar("Não consegui abrir a janela de arquivos", String(erro?.message || erro), true); }
+    novas.forEach(registrarFonte);
+    if (novas.length) status(`${novas.length === 1 ? "1 arquivo adicionado" : `${novas.length} arquivos adicionados`} à Mídia.`);
+  });
+
+  function desenharMidias() {
+    const lista = $("av-midias");
+    lista.innerHTML = "";
+    Object.values(ev.fontes).forEach((f) => {
+      const li = document.createElement("li");
+      li.className = "av-midia";
+      li.dataset.fonte = f.id;
+      const i = f.info;
+      const desc = i.so_audio ? `música · ${relogio(i.duracao, false)}`
+        : i.imagem ? `foto · ${i.largura}×${i.altura}` : `${relogio(i.duracao, false)} · ${i.largura}×${i.altura}${i.tem_audio ? "" : " · sem áudio"}`;
+      li.innerHTML = i.so_audio
+        ? `<span class="av-midia-mini som">♪</span><span><b></b><small>${desc}</small></span>
+           <span class="av-midia-acoes"><button class="botao-pequeno" data-acao="musica">＋ música na agulha</button></span>`
+        : `<span class="av-midia-mini"></span><span><b></b><small>${desc}</small></span>
+        <span class="av-midia-acoes"><button class="botao-pequeno" data-acao="fim">＋ no fim</button>
+        <button class="botao-pequeno" data-acao="cima">＋ por cima</button>
+        ${i.imagem ? '<button class="botao-pequeno" data-acao="marca" title="No canto, discreta, do começo ao fim">marca d\'água</button>' : ""}
+        ${!i.imagem && i.tem_audio ? '<button class="botao-pequeno" data-acao="musica" title="Usar só o som deste vídeo, na faixa Música">♪ só o som</button>' : ""}</span>`;
+      li.querySelector("b").textContent = f.nome;
+      li.title = f.caminho || f.nome;
+      const mini = f.info.imagem ? f.url : f.info.so_audio ? f.onda : f.tira;
+      if (mini) li.querySelector(".av-midia-mini").style.backgroundImage = `url("${mini}")`;
+      li.querySelector('[data-acao="fim"]')?.addEventListener("click", () => adicionarNoFim(f.id));
+      li.querySelector('[data-acao="cima"]')?.addEventListener("click", () => adicionarPorCima(f.id));
+      li.querySelector('[data-acao="musica"]')?.addEventListener("click", () => adicionarMusica(f.id));
+      li.querySelector('[data-acao="marca"]')?.addEventListener("click", () => marcaDagua(f.id));
+      lista.appendChild(li);
+      if (f.proxy != null) marcarProxy(f);
+    });
+  }
+
+  function clipeNovo(fid) {
+    const f = ev.fontes[fid];
+    return { id: novoId(), fonte: fid, ini: 0, fim: f.info.imagem ? DURACAO_FOTO : f.info.duracao };
+  }
+  function adicionarNoFim(fid) {
+    guardar();
+    const c = clipeNovo(fid);
+    ev.v1.push(c);
+    selecionar([c.id]);
+    depoisDeMudar();
+    status(`“${ev.fontes[fid].nome}” entrou no fim do Vídeo 1.`);
+  }
+  function adicionarPorCima(fid) {
+    if (!ev.v1.length) return adicionarNoFim(fid);
+    guardar();
+    const c = clipeNovo(fid);
+    const sobra = Math.max(MINIMO, total() - ev.T);
+    c.fim = Math.min(c.fim, c.ini + Math.min(sobra, ev.fontes[fid].info.imagem ? DURACAO_FOTO : sobra));
+    Object.assign(c, { inicio: ev.T >= total() - MINIMO ? 0 : ev.T, x: 0.5, y: 0.5, opacidade: 1,
+                       escala: ev.fontes[fid].info.imagem ? 0.3 : 0.4 });
+    ev.v2.push(c);
+    selecionar([c.id]);
+    depoisDeMudar();
+    abrirAba("clipe");
+    status(`“${ev.fontes[fid].nome}” entrou na sobreposição. Arraste no palco para posicionar.`);
+  }
+
+  /* ============================================= players (prévia) */
+  // Vídeo 1: DOIS players por fonte, alternados (clipes vizinhos nunca usam o mesmo),
+  // assim uma transição entre dois trechos do mesmo vídeo mostra os dois ao mesmo tempo.
+  // Sobreposição: um elemento por clipe.
+  const base = new Map(), sobre = new Map();
+  const chave = (c, i) => `${c.fonte}|${i % 2}`;
+  function playerBase(c, i) {
+    const k = chave(c, i);
+    if (base.has(k)) return base.get(k);
+    const f = ev.fontes[c.fonte];
+    let el;
+    if (f.info.imagem) { el = new Image(); el.src = f.url; el.draggable = false; }
+    else {
+      el = document.createElement("video");
+      if (/^https?:/.test(f.url)) el.crossOrigin = "anonymous";   // o medidor de som e os de cor leem o áudio/imagem
+      el.preload = "auto"; el.playsInline = true; el.src = f.url;
+      el.addEventListener("error", () => pedirPrevia(c.fonte));
+      el.addEventListener("loadeddata", () => { if (!ev.tocando) mostrarQuadro(); desenharTons(); }, { once: true });
+    }
+    el.dataset.fonte = c.fonte;
+    el.className = "av-oculto";
+    $("av-base").appendChild(el);
+    base.set(k, el);
+    desenharPalco();
+    return el;
+  }
+  function playerSobre(c) {
+    let el = sobre.get(c.id);
+    const f0 = fonte(c), url = c.sem_fundo && f0.info.previa_alfa ? f0.info.previa_alfa : f0.url;
+    if (el && el.dataset.fonte === c.fonte && el.dataset.url === url) return el;
+    el?.remove();
+    const f = { ...f0, url };
+    const cruzado = /^https?:/.test(f.url);            // vídeos do servidor local: permite ler os pixels
+    if (f.info.imagem) { el = new Image(); if (cruzado) el.crossOrigin = "anonymous"; el.src = f.url; el.draggable = false; }
+    else {
+      el = document.createElement("video");
+      if (cruzado) el.crossOrigin = "anonymous";
+      el.preload = "auto"; el.muted = true; el.playsInline = true; el.src = f.url;
+      el.addEventListener("error", () => pedirPrevia(c.fonte));
+    }
+    el.dataset.fonte = c.fonte;
+    el.dataset.url = url;
+    el.dataset.clipe = c.id;
+    el.className = "av-oculto";
+    el.addEventListener("pointerdown", (e) => moverSobreposicao(e, c.id));
+    $("av-sobre").appendChild(el);
+    sobre.set(c.id, el);
+    return el;
+  }
+  function limparPlayers() {
+    base.forEach((el) => el.remove()); sobre.forEach((el) => el.remove());
+    base.clear(); sobre.clear();
+  }
+  const ehVideo = (el) => el instanceof HTMLVideoElement;
+  function ajustarTempo(el, t, tolerancia = 0.04) {
+    if (ehVideo(el) && el.readyState >= 1 && !el.seeking && Math.abs(el.currentTime - t) > tolerancia) el.currentTime = t;
+  }
+
+  let pedindoPrevia = false;
+  async function pedirPrevia(fid) {
+    if (pedindoPrevia || ev.fontes[fid]?.previa) return;
+    pedindoPrevia = true;
+    aviso("Este formato não abre no player da janela.<br>Criando uma cópia leve só para a prévia…");
+    if (!(await api?.edicao_previa?.(fid))) { pedindoPrevia = false; aviso("Não foi possível mostrar este vídeo aqui.<br>Exportar continua funcionando."); }
+  }
+  function aviso(html, fracao) {
+    const a = $("av-aviso-palco");
+    a.hidden = !html;
+    if (html) a.innerHTML = html + (fracao != null ? `<br><b>${Math.round(fracao * 100)}%</b>` : "");
+  }
+
+  /* ----------------------------------------------- o quadro do instante ev.T */
+  // Mostra os clipes ativos (1, ou 2 durante uma transição), sincroniza os players
+  // e desenha o efeito da transição só com CSS. Serve parado e tocando.
+  function renderizar(tocando) {
+    const ativos = ativosEm(ev.T);
+    if (!ativos.length && ev.v1.length) ativos.push(posicoes()[ev.v1.length - 1]);
+    const usados = new Map();                       // elemento → {p}
+    ativos.forEach((p) => usados.set(playerBase(p.c, p.i), p));
+    base.forEach((el) => {
+      const p = usados.get(el);
+      el.classList.toggle("av-oculto", !p);
+      limparEfeito(el);
+      if (!p) { if (ehVideo(el) && !el.paused) el.pause(); return; }
+      movimentoBase(el, p);
+      if (!ehVideo(el)) return;
+      const alvo = tempoFonte(p.c, p.a, ev.T);
+      if (tocando && !p.c.congelado) {
+        el.playbackRate = vel(p.c);
+        if (el.paused) { ajustarTempo(el, alvo, 0.02); el.play().catch(() => {}); }
+        else ajustarTempo(el, alvo, 0.25);          // só corrige se escorregou
+      } else {
+        if (!el.paused) el.pause();
+        ajustarTempo(el, alvo);
+      }
+      // volume: o do clipe × o geral × aparecer/sumir suave (a prévia não passa de 100%)
+      el.muted = ev.som.mudo || !!p.c.mudo;
+      el.volume = limitar((p.c.vol ?? 1) * ev.som.original * fadeSom(p, ev.T), 0, 1);
+    });
+    if (ativos.length === 2) efeitoTransicao(ativos[0], ativos[1]);
+    else $("av-veu").style.opacity = 0;
+    sincronizarSobre(tocando);
+    desenharFundo();
+    agulha();
+    if (narr.silencio) [...base.values(), ...sobre.values(), ...sons.values()].forEach((m) => { if (ehVideo(m) || m.tagName === "AUDIO") m.muted = true; });
+  }
+  const mostrarQuadro = () => renderizar(false);
+
+  function limparEfeito(el) {
+    el.style.opacity = ""; el.style.transform = ""; el.style.clipPath = ""; el.style.filter = "";
+    el.style.webkitMaskImage = ""; el.style.zIndex = ""; el.style.transformOrigin = "";
+  }
+  // as transições na prévia (aproximadas; o arquivo final usa o "xfade" do FFmpeg)
+  function efeitoTransicao(pSai, pEntra) {
+    const t = pEntra.c.transicao;
+    const k = limitar((ev.T - pEntra.a) / t.dur, 0, 1);
+    const sai = playerBase(pSai.c, pSai.i), entra = playerBase(pEntra.c, pEntra.i);
+    const pw = palco.clientWidth, ph = palco.clientHeight;
+    const em = (el) => ({ x: -parseFloat(el.style.left || 0), y: -parseFloat(el.style.top || 0) });   // onde o palco está dentro do elemento
+    sai.style.zIndex = 1; entra.style.zIndex = 2;
+    if (ehVideo(sai)) sai.volume *= 1 - k;            // o som também se mistura
+    if (ehVideo(entra)) entra.volume *= k;
+    const veu = $("av-veu");
+    veu.style.opacity = 0;
+    switch (t.tipo) {
+      case "fadeblack": case "fadewhite":
+        veu.style.background = t.tipo === "fadeblack" ? "#000" : "#fff";
+        veu.style.opacity = 1 - Math.abs(2 * k - 1);
+        entra.style.opacity = k < 0.5 ? 0 : 1;
+        break;
+      case "slideleft": case "slideright": {
+        const s = t.tipo === "slideleft" ? 1 : -1;
+        entra.style.transform = `translateX(${s * (1 - k) * pw}px)`;
+        sai.style.transform = `translateX(${-s * k * pw}px)`;
+        break;
+      }
+      case "slideup": case "slidedown": {
+        const s = t.tipo === "slideup" ? 1 : -1;
+        entra.style.transform = `translateY(${s * (1 - k) * ph}px)`;
+        sai.style.transform = `translateY(${-s * k * ph}px)`;
+        break;
+      }
+      case "zoomin": {
+        const o = em(sai);
+        sai.style.zIndex = 3;
+        sai.style.transformOrigin = `${o.x + pw / 2}px ${o.y + ph / 2}px`;
+        sai.style.transform = `scale(${1 + k * 1.2})`;
+        sai.style.opacity = 1 - k;
+        break;
+      }
+      case "wipeleft": case "wiperight": {
+        const o = em(entra);
+        const visivel = k * pw;
+        entra.style.clipPath = t.tipo === "wipeleft"
+          ? `inset(0 0 0 ${o.x + pw - visivel}px)`
+          : `inset(0 calc(100% - ${o.x + visivel}px) 0 0)`;
+        break;
+      }
+      case "circleopen": case "circleclose": {
+        const r = Math.hypot(pw, ph) / 2;
+        const alvo = t.tipo === "circleopen" ? entra : sai;
+        const o = em(alvo);
+        if (t.tipo === "circleclose") sai.style.zIndex = 3;
+        alvo.style.clipPath = `circle(${(t.tipo === "circleopen" ? k : 1 - k) * r}px at ${o.x + pw / 2}px ${o.y + ph / 2}px)`;
+        break;
+      }
+      case "radial": {
+        const o = em(entra);
+        entra.style.webkitMaskImage = `conic-gradient(from 0deg at ${o.x + pw / 2}px ${o.y + ph / 2}px, #000 ${k * 360}deg, transparent 0)`;
+        break;
+      }
+      case "pixelize": case "hblur": {
+        const borrao = Math.sin(Math.PI * k) * (t.tipo === "hblur" ? 10 : 6);
+        sai.style.filter = entra.style.filter = `blur(${borrao}px)`;
+        entra.style.opacity = k;
+        break;
+      }
+      case "wipeup": case "wipedown": case "smoothup": case "smoothdown": case "vuslice": case "vdslice": {
+        const o = em(entra), cima = ["wipeup", "smoothup", "vuslice"].includes(t.tipo);
+        entra.style.clipPath = cima ? `inset(${o.y + ph * (1 - k)}px 0 0 0)` : `inset(0 0 calc(100% - ${o.y + ph * k}px) 0)`;
+        break;
+      }
+      case "smoothleft": case "smoothright": case "hlslice": case "hrslice": {
+        const o = em(entra), esq = t.tipo === "smoothleft" || t.tipo === "hlslice";
+        entra.style.clipPath = esq ? `inset(0 0 0 ${o.x + pw * (1 - k)}px)` : `inset(0 calc(100% - ${o.x + pw * k}px) 0 0)`;
+        break;
+      }
+      case "vertopen": case "vertclose": case "horzopen": case "horzclose": {
+        const abre = t.tipo.endsWith("open"), vert = t.tipo.startsWith("vert");
+        const alvo = abre ? entra : sai, o = em(alvo), f = abre ? k : 1 - k;
+        if (!abre) sai.style.zIndex = 3;
+        alvo.style.clipPath = vert
+          ? `inset(0 calc(100% - ${o.x + pw / 2 + f * pw / 2}px) 0 ${o.x + pw / 2 - f * pw / 2}px)`
+          : `inset(${o.y + ph / 2 - f * ph / 2}px 0 calc(100% - ${o.y + ph / 2 + f * ph / 2}px) 0)`;
+        break;
+      }
+      case "circlecrop": case "rectcrop": {
+        const alvo = k < 0.5 ? sai : entra, o = em(alvo), f = k < 0.5 ? 1 - 2 * k : 2 * k - 1;
+        if (k < 0.5) { sai.style.zIndex = 3; entra.style.opacity = 0; }
+        alvo.style.clipPath = t.tipo === "circlecrop"
+          ? `circle(${f * Math.hypot(pw, ph) / 2}px at ${o.x + pw / 2}px ${o.y + ph / 2}px)`
+          : `inset(${o.y + ph / 2 * (1 - f)}px calc(100% - ${o.x + pw / 2 * (1 + f)}px) calc(100% - ${o.y + ph / 2 * (1 + f)}px) ${o.x + pw / 2 * (1 - f)}px)`;
+        break;
+      }
+      case "diagtl": case "diagtr": case "diagbl": case "diagbr": case "wipetl": case "wipebr": {
+        const o = em(entra), f = k * 2;
+        const c = { diagtl: [0, 0], wipetl: [0, 0], diagtr: [1, 0], diagbl: [0, 1], diagbr: [1, 1], wipebr: [1, 1] }[t.tipo];
+        const X = (u) => `${o.x + (c[0] ? pw - u * pw : u * pw)}px`, Y = (u) => `${o.y + (c[1] ? ph - u * ph : u * ph)}px`;
+        entra.style.clipPath = `polygon(${X(0)} ${Y(0)}, ${X(f)} ${Y(0)}, ${X(0)} ${Y(f)})`;
+        break;
+      }
+      case "fadegrays": {
+        sai.style.filter = `grayscale(${Math.min(1, k * 2)})`;
+        entra.style.filter = `grayscale(${Math.min(1, 2 - k * 2)})`;
+        entra.style.opacity = limitar(k * 2 - 0.5, 0, 1);
+        break;
+      }
+      case "squeezeh": case "squeezev": {
+        const o = em(sai);
+        sai.style.zIndex = 3;
+        sai.style.transformOrigin = `${o.x + pw / 2}px ${o.y + ph / 2}px`;
+        sai.style.transform = t.tipo === "squeezeh" ? `scaleX(${1 - k})` : `scaleY(${1 - k})`;
+        break;
+      }
+      default:                                      // dissolver e as demais
+        entra.style.opacity = k;
+    }
+  }
+
+  /* ----------------------------------------------- movimento (Fase J): zoom, giro e keyframes */
+  const CAMPOS_MOV = ["x", "y", "escala", "opacidade", "rot"];
+  // o mesmo cálculo de legendas/movimento.py (valor_em): linha reta ou "suave" entre dois pontos
+  function valorEm(kf, campo, u) {
+    if (!kf.length) return 0;
+    if (u <= kf[0].t) return kf[0][campo];
+    for (let i = 0; i + 1 < kf.length; i++) {
+      const a = kf[i], b = kf[i + 1];
+      if (u < b.t) {
+        let f = (u - a.t) / Math.max(1e-6, b.t - a.t);
+        if (b.suave !== false) f = f * f * (3 - 2 * f);
+        return a[campo] + (b[campo] - a[campo]) * f;
+      }
+    }
+    return kf[kf.length - 1][campo];
+  }
+  // com pontos de animação: os valores "soltos" (x, y, escala…) seguem a agulha; se você mexer
+  // num deles, o valor novo vira (ou atualiza) o ponto daquele instante
+  function sincronizarMovimento(o) {
+    if (!o.kf?.length) return;
+    const u = limitar(ev.T - o.inicio, 0, dur(o));
+    const mexeu = o._ultimo && CAMPOS_MOV.some((k) => Math.abs((o[k] ?? 0) - o._ultimo[k]) > 1e-6);
+    if (mexeu) gravarPonto(o, u);
+    else CAMPOS_MOV.forEach((k) => (o[k] = valorEm(o.kf, k, u)));
+    o._ultimo = Object.fromEntries(CAMPOS_MOV.map((k) => [k, o[k] ?? 0]));
+  }
+  function gravarPonto(o, u) {
+    o.kf = o.kf || [];
+    const novo = { t: +u.toFixed(3), suave: o.kf.length ? o.kf[o.kf.length - 1].suave !== false : true };
+    CAMPOS_MOV.forEach((k) => (novo[k] = o[k] ?? (k === "rot" ? 0 : 0)));
+    const i = o.kf.findIndex((p) => Math.abs(p.t - u) < 0.04);
+    if (i >= 0) o.kf[i] = { ...o.kf[i], ...novo, t: o.kf[i].t };
+    else { o.kf.push(novo); o.kf.sort((a, b) => a.t - b.t); pedirLinha(); }
+  }
+  let linhaPedida = false;
+  function pedirLinha() {                           // redesenha a linha do tempo uma vez (losangos novos)
+    if (linhaPedida) return;
+    linhaPedida = true;
+    requestAnimationFrame(() => { linhaPedida = false; desenharLinha(); });
+  }
+  // zoom dinâmico + giro de um clipe do Vídeo 1, em CSS (as mesmas contas de movimento.filtros_v1)
+  function cobertura(graus, W, H) {
+    const a = (Math.abs(graus) % 180) * Math.PI / 180, s = Math.abs(Math.sin(a)), c = Math.abs(Math.cos(a));
+    return Math.max((W * c + H * s) / W, (W * s + H * c) / H);
+  }
+  function zoomEm(c, u, d) {
+    const z = c.zoom;
+    if (!z) return 1;
+    let f = limitar(u / Math.max(0.05, d), 0, 1);
+    if (z.suave !== false) f = f * f * (3 - 2 * f);
+    return z.de + (z.para - z.de) * f;
+  }
+  function movimentoBase(el, p) {
+    const c = p.c, z = zoomEm(c, ev.T - p.a, p.b - p.a), r = c.rot || 0;
+    if (Math.abs(z - 1) < 1e-4 && Math.abs(r) < 0.01) return;
+    const w = parseFloat(el.style.width) || 0, h = parseFloat(el.style.height) || 0;
+    const fx = c.zoom?.x ?? 0.5, fy = c.zoom?.y ?? 0.5;
+    const px = (fx - 0.5) * w, py = (fy - 0.5) * h;
+    const info = fonte(c).info, k = Math.abs(r) > 0.01 ? cobertura(r, info.largura, info.altura) : 1;
+    el.style.transformOrigin = "50% 50%";
+    el.style.transform = `rotate(${r}deg) scale(${k}) translate(${px}px, ${py}px) scale(${z}) translate(${-px}px, ${-py}px)`;
+  }
+
+
+  // aparecer/sumir suave do som de um clipe do Vídeo 1
+  function fadeSom(p, t) {
+    const u = t - p.a, d = p.b - p.a;
+    let k = 1;
+    if (p.c.afade_in) k = Math.min(k, u / p.c.afade_in);
+    if (p.c.afade_out) k = Math.min(k, (d - u) / p.c.afade_out);
+    return limitar(k, 0, 1);
+  }
+  // Música: um elemento <audio> por clipe, sincronizado com a agulha
+  const sons = new Map();
+  function sincronizarMusica(tocando) {
+    const vivos = new Set(ev.a2.map((m) => m.id));
+    sons.forEach((el, id) => { if (!vivos.has(id)) { el.pause(); el.remove(); sons.delete(id); } });
+    // abaixar na fala (aproximado na prévia): se há som original tocando agora, a música desce
+    const p = clipeEm(ev.T);
+    const fala = ev.som.abaixar && p && temSom(p.c) && !p.c.mudo && !p.c.congelado && !ev.som.mudo;
+    ev.a2.forEach((m) => {
+      let el = sons.get(m.id);
+      if (!el || el.dataset.fonte !== m.fonte) {
+        el?.remove();
+        el = document.createElement(fonte(m).info.so_audio ? "audio" : "video");
+        if (/^https?:/.test(fonte(m).url)) el.crossOrigin = "anonymous";
+        el.preload = "auto"; el.src = fonte(m).url; el.dataset.fonte = m.fonte;
+        el.style.display = "none";
+        document.body.appendChild(el);
+        sons.set(m.id, el);
+      }
+      const ativo = ativoV2(m, ev.T);
+      if (!ativo) { if (!el.paused) el.pause(); return; }
+      el.volume = limitar(m.vol * ev.som.musica * fadeDe(m, ev.T) * (fala ? 1 - ev.som.quanto : 1), 0, 1);
+      const esperado = m.ini + (ev.T - m.inicio);
+      if (tocando) {
+        if (el.paused) { ajustarTempo(el, esperado, 0.01); el.play().catch(() => {}); }
+        else ajustarTempo(el, esperado, 0.25);
+      } else { if (!el.paused) el.pause(); ajustarTempo(el, esperado); }
+    });
+  }
+
+  function sincronizarSobre(tocando) {
+    sincronizarMusica(tocando);
+    const vivos = new Set(ev.v2.map((o) => o.id));
+    sobre.forEach((el, id) => { if (!vivos.has(id)) { el.remove(); sobre.delete(id); } });
+    ev.v2.forEach((o) => {
+      const el = playerSobre(o);
+      const ativo = ativoV2(o, ev.T);
+      el.classList.toggle("av-oculto", !ativo);
+      if (!ehVideo(el)) return;
+      if (!ativo) { if (!el.paused) el.pause(); return; }
+      const esperado = tempoFonte(o, o.inicio, ev.T);
+      el.muted = !(o.som > 0 && ev.som.sobre > 0);
+      el.volume = limitar((o.som || 0) * ev.som.sobre * fadeDe(o, ev.T), 0, 1);
+      if (tocando) {
+        el.playbackRate = vel(o);
+        if (el.paused) { ajustarTempo(el, esperado, 0.01); el.play().catch(() => {}); }
+        else ajustarTempo(el, esperado, 0.25);
+      } else {
+        if (!el.paused) el.pause();
+        ajustarTempo(el, esperado);
+      }
+    });
+    posicionarSobre();
+  }
+
+  /* ----------------------------------------------- tocar */
+  // O relógio é o próprio vídeo que está tocando (som e imagem ficam juntos);
+  // em foto, quadro congelado ou troca de clipe, o relógio do computador assume.
+  let ultimoQuadro = 0;
+  function tocar() {
+    if (!ev.v1.length) return;
+    esconderExato();
+    if (ev.T >= total() - 0.03) ev.T = 0;
+    ev.tocando = true;
+    iconeTocar(true);
+    renderizar(true);
+    ultimoQuadro = performance.now();
+    requestAnimationFrame(laco);
+  }
+  function pausar() {
+    ev.tocando = false;
+    iconeTocar(false);
+    base.forEach((el) => ehVideo(el) && el.pause());
+    sobre.forEach((el) => ehVideo(el) && el.pause());
+    sons.forEach((el) => el.pause());
+  }
+  function alternarTocar() { ev.tocando ? pausar() : tocar(); }
+
+  function laco(agora) {
+    if (!ev.tocando) return;
+    const dt = Math.min(0.25, (agora - ultimoQuadro) / 1000);
+    ultimoQuadro = agora;
+    const ativos = ativosEm(ev.T);
+    const relogioP = ativos.find((p) => !p.c.congelado && !ehFoto(p.c));
+    const el = relogioP && playerBase(relogioP.c, relogioP.i);
+    if (el && !el.paused && !el.seeking && !el.ended && el.readyState >= 3) {
+      const t = relogioP.a + (el.currentTime - relogioP.c.ini) / vel(relogioP.c);
+      ev.T = Math.abs(t - ev.T) < 0.5 ? Math.max(ev.T, t) : ev.T + dt;
+    } else ev.T += dt;
+    if (ev.T >= total()) { ev.T = total(); pausar(); mostrarQuadro(); return; }
+    // deixa pronto o próximo clipe um pouco antes (troca sem engasgo)
+    posicoes().forEach((p) => {
+      if (p.a > ev.T && p.a - ev.T < 0.8) {
+        const prox = playerBase(p.c, p.i);
+        if (ehVideo(prox) && prox.paused) ajustarTempo(prox, p.c.ini, 0.05);
+      }
+    });
+    renderizar(true);
+    seguirAgulha();
+    requestAnimationFrame(laco);
+  }
+
+  function irPara(t) {
+    esconderExato();
+    ev.T = limitar(t, 0, total());
+    renderizar(ev.tocando);
+    desenharPalco();
+    if (!ev.tocando && [...ev.sel].some((id) => achar(id)?.kf?.length)) desenharInspetor();
+    if (abaAtual === "capa") desenharCapa();
+  }
+
+  const iconeTocar = (tocando) => $("av-tocar").innerHTML = tocando
+    ? '<svg viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>'
+    : '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>';
+  $("av-tocar").addEventListener("click", alternarTocar);
+
+  /* ============================================= palco: formato e encaixe */
+  function referencia() {
+    const c = ev.v1[0];
+    return (c ? fonte(c) : ev.fontes[ev.principal])?.info || { largura: 16, altura: 9 };
+  }
+  function proporcaoFinal() {
+    const r = referencia();
+    return ev.formato === "original" ? r.largura / r.altura : PROPORCOES[ev.formato];
+  }
+  // as mesmas contas de edicao.recorte()
+  function recorte(w, h, alvo) {
+    let cw, ch;
+    if (w / h > alvo) { ch = h; cw = h * alvo; } else { cw = w; ch = w / alvo; }
+    cw = Math.min(par(cw / ev.enq.zoom), w - (w % 2));
+    ch = Math.min(par(ch / ev.enq.zoom), h - (h % 2));
+    return { x: Math.round(limitar(ev.enq.x * w - cw / 2, 0, w - cw)),
+             y: Math.round(limitar(ev.enq.y * h - ch / 2, 0, h - ch)), w: cw, h: ch };
+  }
+  function precisaDesfocar(info) {
+    const alvo = proporcaoFinal();
+    const mesma = Math.abs(info.largura / info.altura - alvo) < 0.01;
+    return (ev.formato !== "original" && ev.preenchimento === "desfocar") || (ev.formato === "original" && !mesma);
+  }
+  function tamanhoFinal() {
+    const r = referencia(), a = proporcaoFinal();
+    let menor;
+    if (ev.formato === "original") {
+      if (ev.resolucao === "auto") return [par(r.largura), par(r.altura)];
+      menor = Number(ev.resolucao);
+    } else if (ev.resolucao !== "auto") menor = Number(ev.resolucao);
+    else if (ev.preenchimento === "cortar") {
+      const rc = recorte(r.largura, r.altura, a);
+      menor = Math.max(720, Math.min(1080, Math.min(rc.w, rc.h)));
+    } else menor = Math.max(720, Math.min(1080, Math.min(r.largura, r.altura)));
+    return a >= 1 ? [par(menor * a), par(menor)] : [par(menor), par(menor / a)];
+  }
+
+  function desenharPalco() {
+    if (!ev.principal) return;
+    const area = $("av-palco-area");
+    const maxW = area.clientWidth - 40, maxH = area.clientHeight - 46;
+    const a = proporcaoFinal();
+    let pw = maxW, ph = pw / a;
+    if (ph > maxH) { ph = maxH; pw = ph * a; }
+    palco.style.width = `${pw}px`;
+    palco.style.height = `${ph}px`;
+    base.forEach((el) => {
+      const info = ev.fontes[el.dataset.fonte].info, W = info.largura, H = info.altura;
+      if (precisaDesfocar(info)) {
+        const s = Math.min(pw / W, ph / H);
+        Object.assign(el.style, { width: `${W * s}px`, height: `${H * s}px`, left: `${(pw - W * s) / 2}px`, top: `${(ph - H * s) / 2}px` });
+      } else {
+        const r = recorte(W, H, a), s = pw / r.w;
+        Object.assign(el.style, { width: `${W * s}px`, height: `${H * s}px`, left: `${-r.x * s}px`, top: `${-r.y * s}px` });
+      }
+    });
+    const p = clipeEm(ev.T);
+    const arrastavel = ev.formato !== "original" && ev.preenchimento === "cortar" && p && !precisaDesfocar(fonte(p.c).info);
+    palco.classList.toggle("arrastavel", !!arrastavel);
+    $("av-dica-palco").textContent = livres().some((o) => ev.sel.has(o.id))
+      ? "Arraste no palco para mover · a bolinha muda o tamanho · duplo clique num texto para editar"
+      : arrastavel ? "Arraste a imagem para enquadrar · roda do mouse aproxima" : "";
+    posicionarSobre();
+    desenharFundo();
+  }
+  new ResizeObserver(() => desenharPalco()).observe($("av-palco-area"));
+
+  // fundo desfocado: o clipe ativo, ampliado, num canvas atrás
+  const fundo = $("av-fundo");
+  function desenharFundo() {
+    const p = clipeEm(ev.T);
+    const el = p && base.get(chave(p.c, p.i));
+    const ligado = !!(el && precisaDesfocar(fonte(p.c).info));
+    fundo.classList.toggle("ligado", ligado);
+    if (!ligado) return;
+    const w0 = ehVideo(el) ? el.videoWidth : el.naturalWidth, h0 = ehVideo(el) ? el.videoHeight : el.naturalHeight;
+    if (!w0) return;
+    const cw = fundo.clientWidth, ch = fundo.clientHeight;
+    if (fundo.width !== cw) fundo.width = cw;
+    if (fundo.height !== ch) fundo.height = ch;
+    const s = Math.max(cw / w0, ch / h0);
+    fundo.getContext("2d").drawImage(el, (cw - w0 * s) / 2, (ch - h0 * s) / 2, w0 * s, h0 * s);
+  }
+
+  // sobreposições: posição, tamanho e opacidade no palco
+  // quanto do "aparecer/sumir suave" já passou (0 a 1)
+  function fadeDe(o, t) {
+    const u = t - o.inicio, d = dur(o);
+    let k = 1;
+    if (o.fade_in) k = Math.min(k, u / o.fade_in);
+    if (o.fade_out) k = Math.min(k, (d - u) / o.fade_out);
+    return limitar(k, 0, 1);
+  }
+  function posicionarSobre() {
+    const pw = palco.clientWidth, ph = palco.clientHeight;
+    ev.v2.forEach((o) => {
+      sincronizarMovimento(o);
+      const el = sobre.get(o.id);
+      if (!el) return;
+      el.style.transform = o.rot ? `rotate(${o.rot}deg)` : "";
+      const info = fonte(o).info;
+      const w = o.escala * pw, h = w * info.altura / info.largura;
+      const b = (o.borda?.largura || 0) * w;          // moldura: por fora, como o "pad" do FFmpeg
+      Object.assign(el.style, { width: `${w}px`, height: `${h}px`, left: `${o.x * pw - w / 2}px`,
+                                top: `${o.y * ph - h / 2}px`, opacity: o.opacidade * fadeDe(o, ev.T),
+                                boxShadow: b && !o.mascara?.forma ? `0 0 0 ${b}px ${o.borda.cor}` : "" });
+      el.style.webkitMaskImage = mascaraCss(o);
+      el.style.webkitMaskSize = "100% 100%";
+      if (!o.chroma?.ligado) el.style.visibility = "";
+    });
+    atualizarTelasVerdes();
+    desenharTextos();
+    desenharFx();
+    desenharCaixa();
+  }
+  // a caixa lilás em volta do item escolhido no palco (sobreposição ou texto)
+  function desenharCaixa() {
+    const cx = $("av-caixa");
+    const id = ev.sel.size === 1 ? [...ev.sel][0] : null;
+    const c = id && achar(id);
+    let el = null;
+    if (c && faixaDe(id) === "v2" && ativoV2(c, ev.T)) el = sobre.get(id);
+    if (c && faixaDe(id) === "tx" && ativoV2(c, ev.T)) el = textosEl.get(id);
+    if (c && faixaDe(id) === "fx" && ativoV2(c, ev.T)) el = fxEl.get(id);
+    cx.hidden = !el;
+    if (!el) return;
+    const r = el.getBoundingClientRect(), pr = palco.getBoundingClientRect();
+    const b = faixaDe(id) === "v2" ? (c.borda?.largura || 0) * c.escala * pr.width : 0;
+    Object.assign(cx.style, { left: `${r.left - pr.left - b}px`, top: `${r.top - pr.top - b}px`,
+                              width: `${r.width + 2 * b}px`, height: `${r.height + 2 * b}px` });
+  }
+
+  /* ----------------------------------------------- textos no palco */
+  // Mesmas contas de legendas/textos.py: tamanho = altura da linha ÷ altura do vídeo, etc.
+  const textosEl = new Map();
+  function infoFonte(id) {
+    const e = estado.estilos?.[id] || {};
+    return { familia: e.fonte || "Inter", peso: e.peso || 600, italico: !!e.italico, em: e.em || 0.82 };
+  }
+  const rgba = (hex, a) => {
+    const h = (hex || "#000000").replace("#", "");
+    return `rgba(${parseInt(h.slice(0, 2), 16)},${parseInt(h.slice(2, 4), 16)},${parseInt(h.slice(4, 6), 16)},${a})`;
+  };
+  // o efeito de entrada/saída no instante u (segundos desde o começo do texto)
+  function animacaoTexto(t, u, pw, ph, H) {
+    const r = { op: 1, dx: 0, dy: 0, esc: 1, blur: 0, letras: null };
+    const d = dur(t), din = t.entrada.dur, dout = t.saida.dur;
+    let tipo = null, k = 1, entrando = true;
+    if (t.entrada.tipo !== "nenhuma" && din > 0.01 && u < din) { tipo = t.entrada.tipo; k = u / din; }
+    else if (t.saida.tipo !== "nenhuma" && dout > 0.01 && u > d - dout) { tipo = t.saida.tipo; k = (d - u) / dout; entrando = false; }
+    if (!tipo) return r;
+    k = limitar(k, 0, 1);
+    const fade = () => (r.op = k);
+    switch (tipo) {
+      case "suave": fade(); break;
+      case "subir": case "descer": case "esquerda": case "direita": {
+        fade();
+        const dx = { esquerda: -0.08 * pw, direita: 0.08 * pw }[tipo] || 0;
+        const dy = { subir: 0.06 * ph, descer: -0.06 * ph }[tipo] || 0;
+        r.dx = entrando ? dx * (1 - k) : -dx * (1 - k);
+        r.dy = entrando ? dy * (1 - k) : -dy * (1 - k);
+        break;
+      }
+      case "zoom": fade(); r.esc = entrando ? 0.7 + 0.3 * Math.pow(k, 0.6) : 1 + 0.3 * Math.pow(1 - k, 1.6); break;
+      case "desfoque": fade(); r.blur = 18 * (1 - k) * (ph / H) * 0.6; break;
+      case "maquina": r.letras = Math.floor(k * t.texto.replace(/\n/g, "").length); break;
+    }
+    return r;
+  }
+  function desenharTextos() {
+    const camadaT = $("av-textos");
+    const pw = palco.clientWidth, ph = palco.clientHeight;
+    const [, H] = ev.v1.length ? tamanhoFinal() : [0, 1080];
+    const vivos = new Set(ev.tx.map((t) => t.id));
+    textosEl.forEach((el, id) => { if (!vivos.has(id)) { el.remove(); textosEl.delete(id); } });
+    ev.tx.forEach((t, ordem) => {
+      let el = textosEl.get(t.id);
+      if (!el) {
+        el = document.createElement("div");
+        el.className = "av-texto";
+        el.dataset.clipe = t.id;
+        el.addEventListener("pointerdown", (e) => moverSobreposicao(e, t.id));
+        el.addEventListener("dblclick", () => { selecionar([t.id]); abrirAba("clipe"); setTimeout(() => $("av-campo-texto")?.focus(), 30); });
+        camadaT.appendChild(el);
+        textosEl.set(t.id, el);
+      }
+      const ativo = ativoV2(t, ev.T);
+      el.hidden = !ativo;
+      if (!ativo) return;
+      const f = infoFonte(t.fonte);
+      const fs = t.tamanho * ph;                       // altura da linha na tela
+      const a = animacaoTexto(t, ev.T - t.inicio, pw, ph, H);
+      // texto (com máquina de escrever: as letras que faltam ficam invisíveis, sem mexer no lugar das outras)
+      let resta = a.letras == null ? Infinity : a.letras;
+      const linhas = t.texto.split("\n").map((linha) => {
+        const vis = linha.slice(0, Math.max(0, resta)), inv = linha.slice(Math.max(0, resta));
+        resta -= linha.length;
+        return `<div><span>${escapar(vis)}${inv ? `<i>${escapar(inv)}</i>` : ""}${linha ? "" : "&nbsp;"}</span></div>`;
+      }).join("");
+      if (el.dataset.html !== linhas) { el.innerHTML = linhas; el.dataset.html = linhas; }
+      const caixa = t.caixa.ligada;
+      const bord = caixa ? fs * 0.22 : t.contorno.largura * fs;
+      const translado = { esquerda: "0%", centro: "-50%", direita: "-100%" }[t.alinhamento];
+      Object.assign(el.style, {
+        left: `${t.x * pw}px`, top: `${t.y * ph}px`, zIndex: 10 + ordem,
+        transform: `translate(${translado}, -50%) translate(${a.dx}px, ${a.dy}px) scale(${a.esc})`,
+        transformOrigin: { esquerda: "0% 50%", centro: "50% 50%", direita: "100% 50%" }[t.alinhamento],
+        textAlign: { esquerda: "left", centro: "center", direita: "right" }[t.alinhamento],
+        fontFamily: `"${f.familia}"`, fontWeight: f.peso, fontStyle: f.italico ? "italic" : "normal",
+        fontSize: `${fs * f.em}px`, lineHeight: `${fs}px`, color: t.cor,
+        opacity: a.op, filter: a.blur ? `blur(${a.blur}px)` : "",
+      });
+      el.style.setProperty("--borda", caixa ? "0px" : `${2 * bord}px`);
+      el.style.setProperty("--cor-borda", t.contorno.cor);
+      el.style.setProperty("--sombra", caixa || !t.sombra.dist ? "none"
+        : `${t.sombra.dist * fs}px ${t.sombra.dist * fs}px 0 ${rgba(t.sombra.cor, t.sombra.opac)}`);
+      el.style.setProperty("--caixa", caixa ? rgba(t.caixa.cor, t.caixa.opac) : "transparent");
+      el.style.setProperty("--folga", caixa ? `${bord}px` : "0px");
+    });
+  }
+
+  // arrastar uma sobreposição no palco
+  function moverSobreposicao(e, id) {
+    e.stopPropagation();
+    e.preventDefault();
+    const o = achar(id);
+    if (!o) return;
+    if (!ev.sel.has(id) || ev.sel.size !== 1) selecionar([id]);
+    guardar();
+    pausar();
+    const x0 = e.clientX, y0 = e.clientY, ox = o.x, oy = o.y;
+    const alvo = e.currentTarget;
+    alvo.setPointerCapture(e.pointerId);
+    const mover = (m) => {
+      o.x = limitar(ox + (m.clientX - x0) / palco.clientWidth, -0.2, 1.2);
+      o.y = limitar(oy + (m.clientY - y0) / palco.clientHeight, -0.2, 1.2);
+      // ímã no centro e nas margens de 5%
+      [[0.5, "x"], [0.5, "y"]].forEach(([v, k]) => { if (Math.abs(o[k] - v) < 0.012) o[k] = v; });
+      posicionarSobre();
+      desenharInspetor(true);
+    };
+    alvo.addEventListener("pointermove", mover);
+    alvo.addEventListener("pointerup", () => { alvo.removeEventListener("pointermove", mover); marcarMudanca(); desenharInspetor(); }, { once: true });
+  }
+  // a bolinha da caixa: muda o tamanho
+  $("av-caixa").querySelector(".av-alca").addEventListener("pointerdown", (e) => {
+    e.stopPropagation();
+    e.preventDefault();
+    const id = [...ev.sel][0], o = achar(id);
+    if (!o || faixaDe(id) === "v1") return;
+    guardar();
+    const r = palco.getBoundingClientRect();
+    const cx = r.left + o.x * r.width, cy = r.top + o.y * r.height;
+    const texto = faixaDe(id) === "tx", regiao = faixaDe(id) === "fx";
+    const d0 = Math.hypot(e.clientX - cx, e.clientY - cy), e0 = texto ? o.tamanho : regiao ? 1 : o.escala;
+    const w0 = o.w, h0 = o.h;
+    const alca = e.currentTarget;
+    alca.setPointerCapture(e.pointerId);
+    const mover = (m) => {
+      const fator = Math.hypot(m.clientX - cx, m.clientY - cy) / Math.max(d0, 1);
+      if (texto) o.tamanho = limitar(e0 * fator, 0.015, 0.5);
+      else if (regiao) { o.w = limitar(w0 * fator, 0.02, 1); o.h = limitar(h0 * fator, 0.02, 1); }
+      else o.escala = limitar(e0 * fator, 0.03, 1.5);
+      posicionarSobre();
+      desenharInspetor(true);
+    };
+    alca.addEventListener("pointermove", mover);
+    alca.addEventListener("pointerup", () => { alca.removeEventListener("pointermove", mover); marcarMudanca(); desenharInspetor(); }, { once: true });
+  });
+
+  // arrastar o fundo do palco = enquadrar o Vídeo 1 / roda do mouse = aproximar
+  let arraste = null;
+  palco.addEventListener("pointerdown", (e) => {
+    if (!palco.classList.contains("arrastavel")) {
+      if (livres().some((o) => ev.sel.has(o.id))) { ev.sel.clear(); depoisDeSelecionar(); }
+      return;
+    }
+    const p = clipeEm(ev.T);
+    arraste = { x: e.clientX, y: e.clientY, enq: { ...ev.enq }, info: fonte(p.c).info };
+    palco.setPointerCapture(e.pointerId);
+    palco.classList.add("arrastando");
+  });
+  palco.addEventListener("pointermove", (e) => {
+    if (!arraste) return;
+    const { largura: W, altura: H } = arraste.info;
+    const r = recorte(W, H, proporcaoFinal()), s = palco.clientWidth / r.w;
+    ev.enq.x = limitar(arraste.enq.x - (e.clientX - arraste.x) / s / W, 0, 1);
+    ev.enq.y = limitar(arraste.enq.y - (e.clientY - arraste.y) / s / H, 0, 1);
+    prenderCentro();
+    desenharPalco();
+  });
+  const soltar = () => { if (arraste) { arraste = null; palco.classList.remove("arrastando"); marcarMudanca(); } };
+  palco.addEventListener("pointerup", soltar);
+  palco.addEventListener("pointercancel", soltar);
+  palco.addEventListener("wheel", (e) => {
+    if (!palco.classList.contains("arrastavel")) return;
+    e.preventDefault();
+    definirZoom(ev.enq.zoom * (e.deltaY < 0 ? 1.08 : 1 / 1.08));
+  }, { passive: false });
+
+  function prenderCentro() {
+    const info = referencia(), r = recorte(info.largura, info.altura, proporcaoFinal());
+    ev.enq.x = limitar(ev.enq.x, r.w / 2 / info.largura, 1 - r.w / 2 / info.largura);
+    ev.enq.y = limitar(ev.enq.y, r.h / 2 / info.altura, 1 - r.h / 2 / info.altura);
+  }
+  function definirZoom(z) {
+    ev.enq.zoom = limitar(z, 1, 3);
+    $("av-zoom").value = ev.enq.zoom;
+    $("av-zoom-valor").textContent = `${ev.enq.zoom.toFixed(1).replace(".", ",")}×`;
+    prenderCentro();
+    desenharPalco();
+    marcarMudanca();
+  }
+  $("av-zoom").addEventListener("input", (e) => definirZoom(Number(e.target.value)));
+  $("av-centralizar").addEventListener("click", () => { ev.enq.x = ev.enq.y = 0.5; definirZoom(1); });
+
+  /* ============================================= formato */
+  function escolherFormato(f, mudar = true) {
+    ev.formato = f;
+    document.querySelectorAll("#av-formatos button").forEach((b) => b.classList.toggle("ativo", b.dataset.formato === f));
+    $("av-bloco-enquadrar").hidden = f === "original";
+    $("av-zoom-linha").hidden = ev.preenchimento === "desfocar";
+    $("av-centralizar").hidden = ev.preenchimento === "desfocar";
+    prenderCentro();
+    desenharPalco();
+    if (mudar) marcarMudanca();
+  }
+  document.querySelectorAll("#av-formatos button").forEach((b) =>
+    b.addEventListener("click", () => escolherFormato(b.dataset.formato)));
+  const iconeOriginal = () => {
+    const r = referencia();
+    $("av-formatos").querySelector('[data-formato="original"] i').style.setProperty("--a", (r.largura / r.altura).toFixed(3));
+  };
+  function grupoPilulas(id, aoEscolher) {
+    $(id).querySelectorAll(".pilula").forEach((b) => b.addEventListener("click", () => {
+      $(id).querySelectorAll(".pilula").forEach((x) => x.classList.toggle("ativa", x === b));
+      aoEscolher(b.dataset.valor);
+    }));
+  }
+  grupoPilulas("av-preenchimento", (val) => { ev.preenchimento = val; escolherFormato(ev.formato); });
+  grupoPilulas("av-resolucao", (val) => { ev.resolucao = val; resumo(); marcarMudanca(); });
+
+  /* ============================================= cor */
+  function filtroCss(cor) {
+    const b = cor.brilho / 100, c = cor.contraste / 100, s = cor.saturacao / 100;
+    return `brightness(${(1 + b * 0.32).toFixed(3)}) contrast(${(1 + c * 0.5).toFixed(3)}) saturate(${(1 + s).toFixed(3)})`;
+  }
+  const tinta = (t) => t > 0 ? "rgb(255, 150, 60)" : "rgb(70, 140, 255)";
+  function aplicarCor() {
+    $("av-camadas").style.filter = filtroCss(ev.cor) + filtroAvancado(ev.cor);
+    esconderExato();
+    const t = ev.cor.temperatura / 100;
+    $("av-tinta").style.background = tinta(t);
+    $("av-tinta").style.opacity = (Math.abs(t) * 0.55).toFixed(3);
+    $("av-vinheta").style.opacity = (ev.cor.vinheta / 100).toFixed(3);
+    AJUSTES.forEach(([k]) => {
+      const linha = $(`av-aj-${k}`);
+      linha.querySelector("input").value = ev.cor[k];
+      linha.querySelector("output").textContent = ev.cor[k] > 0 && k !== "vinheta" ? `+${ev.cor[k]}` : ev.cor[k];
+      linha.classList.toggle("mudado", ev.cor[k] !== 0);
+    });
+    const igual = (tom) => AJUSTES.every(([k]) => (tom.cor[k] || 0) === ev.cor[k]);
+    document.querySelectorAll(".av-tom").forEach((el, i) => el.classList.toggle("ativo", igual(TONS[i])));
+  }
+  AJUSTES.forEach(([k, nome, min, max]) => {
+    const linha = document.createElement("div");
+    linha.className = "av-deslizante";
+    linha.id = `av-aj-${k}`;
+    linha.innerHTML = `<label for="av-in-${k}">${nome}</label>
+      <input type="range" id="av-in-${k}" min="${min}" max="${max}" step="1" value="0"><output>0</output>`;
+    const inp = linha.querySelector("input");
+    inp.addEventListener("input", () => { ev.cor[k] = Number(inp.value); aplicarCor(); marcarMudanca(); });
+    inp.addEventListener("dblclick", () => { ev.cor[k] = 0; aplicarCor(); marcarMudanca(); });
+    $("av-ajustes").appendChild(linha);
+  });
+  function criarBotaoTom(tom) {
+    const b = document.createElement("button");
+    b.className = "av-tom";
+    b.type = "button";
+    b.innerHTML = `<canvas width="120" height="75"></canvas><span>${tom.nome}</span>`;
+    b.addEventListener("click", () => {
+      ev.cor = { ...ev.cor, brilho: 0, contraste: 0, saturacao: 0, temperatura: 0, vinheta: 0, ...tom.cor };
+      aplicarCor(); marcarMudanca();
+    });
+    if (tom.plugin) b.title = `do plugin ${tom.plugin}`;
+    $("av-tons").appendChild(b);
+  }
+  TONS.forEach(criarBotaoTom);
+  const TONS_BASE = TONS.length;
+
+  // um quadro do clipe ativo num canvas, com a cor (miniaturas dos tons)
+  function desenharMini(canvas, cor) {
+    const p = clipeEm(ev.T);
+    const el = p && base.get(chave(p.c, p.i));
+    if (!el) return;
+    const w0 = ehVideo(el) ? el.videoWidth : el.naturalWidth, h0 = ehVideo(el) ? el.videoHeight : el.naturalHeight;
+    if (!w0) return;
+    const ctx = canvas.getContext("2d");
+    ctx.save();
+    ctx.filter = filtroCss(cor);
+    const s = Math.max(canvas.width / w0, canvas.height / h0);
+    ctx.drawImage(el, (canvas.width - w0 * s) / 2, (canvas.height - h0 * s) / 2, w0 * s, h0 * s);
+    ctx.filter = "none";
+    const t = (cor.temperatura || 0) / 100;
+    if (t) {
+      ctx.globalCompositeOperation = "soft-light";
+      ctx.globalAlpha = Math.abs(t) * 0.55;
+      ctx.fillStyle = tinta(t);
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = "source-over";
+    }
+    if (cor.vinheta) {
+      const g = ctx.createRadialGradient(canvas.width / 2, canvas.height / 2, Math.min(canvas.width, canvas.height) * 0.3,
+                                         canvas.width / 2, canvas.height / 2, Math.hypot(canvas.width, canvas.height) / 2);
+      g.addColorStop(0, "rgba(0,0,0,0)");
+      g.addColorStop(1, `rgba(0,0,0,${(cor.vinheta / 100) * 0.85})`);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+    ctx.restore();
+  }
+  function desenharTons() {
+    if (abaAtual !== "cor") return;
+    document.querySelectorAll(".av-tom canvas").forEach((c, i) => desenharMini(c, { ...corZerada(), ...TONS[i].cor }));
+  }
+
+  // prévia da capa: o palco inteiro (camadas + cor) copiado para um canvas
+  function desenharCapa() {
+    const c = $("av-capa-previa");
+    const [l, a] = tamanhoFinal();
+    c.width = 600; c.height = Math.round(600 * a / l);
+    const ctx = c.getContext("2d");
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0, 0, c.width, c.height);
+    const pr = palco.getBoundingClientRect(), k = c.width / pr.width;
+    ctx.filter = filtroCss(ev.cor);
+    const desenhar = (el) => {
+      if (el.classList.contains("av-oculto")) return;
+      const r = el.getBoundingClientRect();
+      ctx.globalAlpha = Number(el.style.opacity || 1);
+      try { ctx.drawImage(el, (r.left - pr.left) * k, (r.top - pr.top) * k, r.width * k, r.height * k); } catch { /* ainda carregando */ }
+      ctx.globalAlpha = 1;
+    };
+    if (fundo.classList.contains("ligado")) {
+      ctx.filter = `${filtroCss(ev.cor)} blur(${Math.round(c.width / 40)}px) brightness(.88)`;
+      const r = fundo.getBoundingClientRect();
+      ctx.drawImage(fundo, (r.left - pr.left) * k, (r.top - pr.top) * k, r.width * k, r.height * k);
+      ctx.filter = filtroCss(ev.cor);
+    }
+    $("av-base").childNodes.forEach(desenhar);
+    $("av-sobre").childNodes.forEach(desenhar);
+    ctx.filter = "none";
+  }
+
+  const comparar = $("av-comparar");
+  const ligarComparar = (on) => palco.classList.toggle("comparando", on);
+  comparar.addEventListener("pointerdown", () => ligarComparar(true));
+  ["pointerup", "pointerleave", "pointercancel"].forEach((t) => comparar.addEventListener(t, () => ligarComparar(false)));
+  $("av-zerar").addEventListener("click", () => { ev.cor = corZerada(); aplicarCor(); desenharCorAvancada(); marcarMudanca(); });
+
+  /* ============================================= abas */
+  let abaAtual = "formato";
+  function abrirAba(nome) {
+    abaAtual = nome;
+    document.querySelectorAll(".av-aba").forEach((a) => a.classList.toggle("ativa", a.dataset.aba === nome));
+    document.querySelectorAll(".av-painel").forEach((p) => (p.hidden = p.dataset.painel !== nome));
+    if (nome === "cor") { desenharTons(); desenharCorAvancada(); }
+    if (nome === "capa") desenharCapa();
+    if (nome === "clipe") desenharInspetor();
+    if (nome === "som") desenharSom();
+  }
+  document.querySelectorAll(".av-aba").forEach((aba) => aba.addEventListener("click", () => abrirAba(aba.dataset.aba)));
+
+  /* ============================================= linha do tempo: desenho */
+  const linha = $("av-linha"), trilha = $("av-trilha");
+  const GUT = () => parseFloat(getComputedStyle(linha).getPropertyValue("--gut")) || 96;
+  let pps = 50;                                     // pixels por segundo
+  const tx = (t) => t * pps;                        // tempo → x (dentro do conteúdo da faixa)
+  function xTempo(clientX) {                        // posição do mouse → tempo
+    const r = $("av-f-v1").getBoundingClientRect();
+    return Math.max(0, (clientX - r.left) / pps);
+  }
+
+  function desenharLinha() {
+    if (!ev.principal) return;
+    const T = Math.max(total(), 1);
+    const util = linha.clientWidth - GUT() - 24;
+    pps = (util / T) * ev.escala;
+    trilha.style.width = `${GUT() + T * pps + 24}px`;
+
+    // régua e marcadores
+    const passos = [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600];
+    const passo = passos.find((p) => pps * p >= 70) || 900;
+    let html = "";
+    for (let t = 0; t <= T + 1e-6; t += passo) html += `<span style="left:${tx(t)}px">${relogio(t, passo < 1)}</span>`;
+    $("av-regua").innerHTML = html;
+    ev.marcadores.forEach((m) => {
+      const el = document.createElement("div");
+      el.className = "av-marco";
+      el.style.left = `${tx(m.t)}px`;
+      el.title = "Clique: ir · arraste: mover · duplo clique: dar nome ou apagar";
+      el.innerHTML = `<i></i>${m.nome ? `<b>${escapar(m.nome)}</b>` : ""}`;
+      el.addEventListener("pointerdown", (e) => arrastarMarcador(e, m));
+      el.addEventListener("dblclick", (e) => { e.stopPropagation(); nomearMarcador(m); });
+      $("av-regua").appendChild(el);
+    });
+
+    // Vídeo 1 + Áudio
+    const f1 = $("av-f-v1"), fa = $("av-f-a1"), f2 = $("av-f-v2");
+    f1.innerHTML = ""; fa.innerHTML = ""; f2.innerHTML = "";
+    const ps = posicoes();
+    ps.forEach(({ c, a }) => {
+      f1.appendChild(blocoClipe(c, a, "v1"));
+      fa.appendChild(blocoAudio(c, a));
+    });
+    // as junções entre clipes: uma transição (faixa dourada) ou um losango para criar uma
+    ps.forEach((p) => {
+      if (p.i === 0) return;
+      const el = document.createElement("button");
+      el.type = "button";
+      if (p.c.transicao) {
+        el.className = "av-trans";
+        el.style.left = `${tx(p.a)}px`;
+        el.style.width = `${Math.max(10, tx(p.c.transicao.dur))}px`;
+        el.title = `${nomeTransicao(p.c.transicao.tipo)} · ${p.c.transicao.dur.toFixed(2).replace(".", ",")} s — clique para mudar`;
+        el.innerHTML = `<span>${iconeTransicao(p.c.transicao.tipo)}</span>`;
+      } else {
+        el.className = "av-junta-t";
+        el.style.left = `${tx(p.a)}px`;
+        el.title = "Corte seco — clique para pôr uma transição";
+        el.innerHTML = "<span>◇</span>";
+      }
+      el.addEventListener("pointerdown", (e) => e.stopPropagation());
+      el.addEventListener("click", (e) => { e.stopPropagation(); abrirTransicao(p.i, el); });
+      f1.appendChild(el);
+    });
+    // faixas soltas: clipes que se encavalam no tempo ganham uma "sub-linha" cada (nada fica escondido)
+    const empilhar = (lista, cont, faixa, alturaLinha) => {
+      const fins = [];
+      [...lista].sort((a, b) => a.inicio - b.inicio).forEach((c) => {
+        let linhaI = fins.findIndex((f) => f <= c.inicio + 0.001);
+        if (linhaI < 0) { linhaI = fins.length; fins.push(0); }
+        fins[linhaI] = c.inicio + dur(c);
+        const el = blocoClipe(c, c.inicio, faixa);
+        el.style.top = `${4 + linhaI * alturaLinha}px`;
+        el.style.height = `${alturaLinha - 6}px`;
+        el.style.bottom = "auto";
+        cont.appendChild(el);
+      });
+      cont.parentElement.style.height = `${Math.max(1, fins.length) * alturaLinha + 6}px`;
+    };
+    empilhar([...ev.v2, ...ev.fx], f2, "v2", 40);
+    const ft = $("av-f-tx");
+    ft.innerHTML = "";
+    empilhar(ev.tx, ft, "tx", 34);
+    const fm = $("av-f-a2");
+    fm.innerHTML = "";
+    empilhar(ev.a2, fm, "a2", 36);
+    agulha();
+  }
+
+  function fundoDoClipe(el, c) {
+    const f = fonte(c);
+    if (f.info.imagem) {
+      el.classList.add("foto");
+      el.style.backgroundImage = `url("${f.url}")`;
+    } else if (c.congelado) {
+      el.classList.add("congelado");
+      if (f.tira) {                                  // o quadro parado, repetido
+        el.style.backgroundImage = `url("${f.tira}")`;
+        const largura = f.info.duracao * 60;
+        el.style.backgroundSize = `${largura}px 100%`;
+        el.style.backgroundPosition = `${-(c.ini / f.info.duracao) * largura}px 0`;
+      }
+    } else if (f.tira) {                             // a tira acompanha a velocidade
+      el.style.backgroundImage = `url("${f.tira}")`;
+      el.style.backgroundSize = `${f.info.duracao * pps / vel(c)}px 100%`;
+      el.style.backgroundPosition = `${-c.ini * pps / vel(c)}px 0`;
+    }
+  }
+  const selos = (c) => (c.congelado ? " · ❄" : "") + (vel(c) !== 1 ? ` · ${String(vel(c)).replace(".", ",")}×` : "");
+  function blocoClipe(c, inicio, faixa) {
+    const el = document.createElement("div");
+    el.className = "av-clipe" + (ev.sel.has(c.id) ? " escolhido" : "");
+    el.dataset.id = c.id;
+    el.style.left = `${tx(inicio)}px`;
+    el.style.width = `${Math.max(3, dur(c) * pps - 2)}px`;
+    if (ehTexto(c)) el.classList.add("texto");
+    else if (ehFx(c)) el.classList.add("regiao");
+    else if (faixa === "a2") {                        // música: a onda sonora no fundo
+      el.classList.add("musica");
+      const f = fonte(c);
+      if (f.onda) {
+        el.style.backgroundImage = `url("${f.onda}")`;
+        el.style.backgroundSize = `${f.info.duracao * pps}px 100%`;
+        el.style.backgroundPosition = `${-c.ini * pps}px 0`;
+      }
+    } else fundoDoClipe(el, c);
+    el.innerHTML = `<span class="av-rot"><b></b> · ${relogio(dur(c))}${selos(c)}</span>
+                    <i class="av-borda esq" title="Arraste para aparar o começo"></i>
+                    <i class="av-borda dir" title="Arraste para aparar o fim"></i>`;
+    const nome = ehTexto(c) ? `Ｔ ${c.texto.split("\n")[0] || "texto"}`
+      : ehFx(c) ? (c.tipo === "pixel" ? "▦ pixelado" : "◌ desfoque") : (faixa === "a2" ? "♪ " : "") + fonte(c).nome;
+    el.querySelector("b").textContent = nome;
+    el.title = `${nome}\n${relogio(dur(c))}`;
+    el.addEventListener("pointerdown", (e) => apertarClipe(e, c.id, faixa));
+    el.addEventListener("dblclick", () => { irPara(faixa === "v1" ? posicoes().find((p) => p.c.id === c.id).a : c.inicio); abrirAba("clipe"); });
+    el.querySelector(".esq").addEventListener("pointerdown", (e) => aparar(e, c.id, faixa, "esq"));
+    el.querySelector(".dir").addEventListener("pointerdown", (e) => aparar(e, c.id, faixa, "dir"));
+    // pontos de animação: losangos no clipe
+    (c.kf || []).forEach((p) => {
+      const k = document.createElement("i");
+      k.className = "av-kf";
+      k.style.left = `${p.t * pps}px`;
+      el.append(k);
+    });
+    if (faixa === "v1" && (c.zoom || c.rot)) el.querySelector(".av-rot").append(c.zoom ? " · 🔍" : "", c.rot ? " · ⟳" : "");
+    return el;
+  }
+  function blocoAudio(c, inicio) {
+    const el = document.createElement("div");
+    const f = fonte(c);
+    el.className = "av-clipe audio" + (ev.sel.has(c.id) ? " escolhido" : "") + (f.info.tem_audio && !f.info.imagem && !c.congelado ? "" : " mudo")
+      + (c.mudo || ev.som.mudo ? " silenciado" : "");
+    if ((c.vol ?? 1) !== 1 && !c.mudo) el.dataset.vol = `${Math.round((c.vol ?? 1) * 100)}%`;
+    el.style.left = `${tx(inicio)}px`;
+    el.style.width = `${Math.max(3, dur(c) * pps - 2)}px`;
+    if (f.onda && f.info.tem_audio && !c.congelado) {
+      el.style.backgroundImage = `url("${f.onda}")`;
+      el.style.backgroundSize = `${f.info.duracao * pps / vel(c)}px 100%`;
+      el.style.backgroundPosition = `${-c.ini * pps / vel(c)}px 0`;
+    }
+    el.dataset.aid = c.id;
+    el.title = "O som deste clipe (anda junto com o vídeo)";
+    el.addEventListener("pointerdown", (e) => { e.stopPropagation(); clicarSelecao(e, c.id, "v1"); });
+    return el;
+  }
+
+  function agulha() {
+    $("av-agulha").style.left = `${GUT() + tx(ev.T)}px`;
+    $("av-agora").textContent = relogio(ev.T);
+    if (areaPalco.classList.contains("cheia")) {
+      $("av-cheia-tempo").textContent = relogio(ev.T);
+      $("av-cheia-total").textContent = relogio(total(), false);
+      if (!arrastandoCheia) $("av-cheia-barra").value = total() ? Math.round(ev.T / total() * 1000) : 0;
+      $("av-cheia-tocar").textContent = ev.tocando ? "❚❚" : "▶";
+    }
+  }
+
+  /* ---- Fase J: prévia em tela cheia, com controles que somem quando o mouse para */
+  const areaPalco = $("av-palco-area");
+  let arrastandoCheia = false, ociosoRelogio = null;
+  async function alternarTelaCheia() {
+    if (document.fullscreenElement) return document.exitFullscreen().catch(() => {});
+    try { await areaPalco.requestFullscreen(); } catch { return status("A tela cheia não abriu aqui.", true); }
+    api?.definir_tela_cheia?.(true);
+  }
+  document.addEventListener("fullscreenchange", () => {
+    const ligada = document.fullscreenElement === areaPalco;
+    areaPalco.classList.toggle("cheia", ligada);
+    if (!ligada) api?.definir_tela_cheia?.(false);
+    acordarControles();
+    desenharPalco();
+    agulha();
+  });
+  function acordarControles() {
+    areaPalco.classList.remove("ocioso");
+    clearTimeout(ociosoRelogio);
+    if (areaPalco.classList.contains("cheia")) ociosoRelogio = setTimeout(() => areaPalco.classList.add("ocioso"), 2500);
+  }
+  areaPalco.addEventListener("pointermove", acordarControles);
+  $("av-botao-cheia").addEventListener("click", alternarTelaCheia);
+  $("av-cheia-sair").addEventListener("click", () => document.exitFullscreen().catch(() => {}));
+  $("av-cheia-tocar").addEventListener("click", () => { alternarTocar(); agulha(); });
+  $("av-cheia-voltar").addEventListener("click", () => irPara(ev.T - 5));
+  $("av-cheia-avancar").addEventListener("click", () => irPara(ev.T + 5));
+  $("av-cheia-barra").addEventListener("input", (e) => { arrastandoCheia = true; irPara(Number(e.target.value) / 1000 * total()); });
+  $("av-cheia-barra").addEventListener("change", () => (arrastandoCheia = false));
+
+  /* ---- Fase J: tamanho das miniaturas na linha do tempo (P, M, G) */
+  const TAMANHOS = ["p", "m", "g"];
+  let tamFaixas = "m";
+  try { tamFaixas = localStorage.getItem("gg_tam_faixas") || "m"; } catch { /* sem armazenamento */ }
+  function aplicarTamFaixas() {
+    TAMANHOS.forEach((t) => linha.classList.toggle(`faixas-${t}`, t === tamFaixas && t !== "m"));
+    $("av-tam-faixas").querySelector("span").textContent = tamFaixas.toUpperCase();
+    $("av-tam-faixas").title = `Miniaturas: ${{ p: "pequenas", m: "médias", g: "grandes" }[tamFaixas]} (clique para trocar)`;
+  }
+  $("av-tam-faixas").addEventListener("click", () => {
+    tamFaixas = TAMANHOS[(TAMANHOS.indexOf(tamFaixas) + 1) % 3];
+    try { localStorage.setItem("gg_tam_faixas", tamFaixas); } catch { /* ok */ }
+    aplicarTamFaixas();
+    desenharLinha();
+  });
+  aplicarTamFaixas();
+  function seguirAgulha() {
+    const x = GUT() + tx(ev.T);
+    if (x < linha.scrollLeft + GUT() + 20 || x > linha.scrollLeft + linha.clientWidth - 40) {
+      linha.scrollLeft = x - GUT() - linha.clientWidth * 0.25;
+    }
+  }
+
+  // zoom da linha do tempo
+  function definirEscala(e) {
+    const centro = (linha.scrollLeft + linha.clientWidth / 2 - GUT()) / pps;
+    ev.escala = limitar(e, 1, 40);
+    $("av-escala").value = ev.escala;
+    desenharLinha();
+    linha.scrollLeft = GUT() + centro * pps - linha.clientWidth / 2;
+  }
+  $("av-escala").max = 40;
+  $("av-escala").addEventListener("input", (e) => definirEscala(Number(e.target.value)));
+  linha.addEventListener("wheel", (e) => {
+    if (!e.ctrlKey) return;
+    e.preventDefault();
+    definirEscala(ev.escala * (e.deltaY < 0 ? 1.15 : 1 / 1.15));
+  }, { passive: false });
+  new ResizeObserver(() => desenharLinha()).observe(linha);
+
+  /* ============================================= encaixe (ímã) */
+  function pontosDeEncaixe(ignorar = new Set()) {
+    const pts = [0, total(), ev.T, ...ev.marcadores.map((m) => m.t)];
+    posicoes().forEach((p) => { if (!ignorar.has(p.c.id)) pts.push(p.a, p.b); });
+    livres().forEach((o) => { if (!ignorar.has(o.id)) pts.push(o.inicio, o.inicio + dur(o)); });
+    return pts;
+  }
+  function encaixar(t, pts) {
+    if (!$("av-encaixe").checked) return { t, linha: null };
+    const lim = 8 / pps;
+    let melhor = null;
+    pts.forEach((p) => { if (Math.abs(p - t) <= lim && (melhor == null || Math.abs(p - t) < Math.abs(melhor - t))) melhor = p; });
+    return melhor == null ? { t, linha: null } : { t: melhor, linha: melhor };
+  }
+  function mostrarLinhaEncaixe(t) {
+    const el = $("av-encaixe-linha");
+    el.hidden = t == null;
+    if (t != null) el.style.left = `${GUT() + tx(t)}px`;
+  }
+
+  /* ============================================= seleção */
+  function selecionar(ids, somar = false) {
+    if (!somar) ev.sel.clear();
+    ids.forEach((id) => ev.sel.add(id));
+    depoisDeSelecionar();
+  }
+  function depoisDeSelecionar() {
+    document.querySelectorAll(".av-clipe[data-id]").forEach((el) => el.classList.toggle("escolhido", ev.sel.has(el.dataset.id)));
+    document.querySelectorAll("#av-f-a1 .av-clipe").forEach((el, i) => el.classList.toggle("escolhido", ev.sel.has(ev.v1[i]?.id)));
+    atualizarBotoes();
+    desenharInspetor();
+    desenharPalco();
+  }
+  function clicarSelecao(e, id, faixa) {
+    if (e.ctrlKey || e.metaKey) {
+      ev.sel.has(id) ? ev.sel.delete(id) : ev.sel.add(id);
+    } else if (e.shiftKey && ev.ultimoClicado && faixaDe(ev.ultimoClicado) === faixa) {
+      const lista = faixa === "v1" ? ev.v1 : [...camada(faixa)].sort((a, b) => a.inicio - b.inicio);
+      const i0 = lista.findIndex((c) => c.id === ev.ultimoClicado), i1 = lista.findIndex((c) => c.id === id);
+      lista.slice(Math.min(i0, i1), Math.max(i0, i1) + 1).forEach((c) => ev.sel.add(c.id));
+    } else if (!ev.sel.has(id)) {
+      ev.sel.clear(); ev.sel.add(id);
+    }
+    ev.ultimoClicado = id;
+    depoisDeSelecionar();
+  }
+
+  /* ============================================= arrastar clipes */
+  function apertarClipe(e, id, faixa) {
+    if (e.button !== 0 || e.target.classList.contains("av-borda")) return;
+    e.stopPropagation();
+    const jaEscolhido = ev.sel.has(id) && !(e.ctrlKey || e.metaKey || e.shiftKey);
+    if (!jaEscolhido) clicarSelecao(e, id, faixa);
+    const x0 = e.clientX;
+    let arrastando = false;
+    const el = e.currentTarget;
+    el.setPointerCapture(e.pointerId);
+    const mover = (m) => {
+      if (!arrastando && Math.abs(m.clientX - x0) < 4) return;
+      if (!arrastando) { arrastando = true; comecarArraste(faixa); }
+      continuarArraste(m, x0, faixa);
+    };
+    const fim = (m) => {
+      el.removeEventListener("pointermove", mover);
+      if (arrastando) terminarArraste(m, x0, faixa);
+      else if (jaEscolhido && ev.sel.size > 1) { ev.sel.clear(); ev.sel.add(id); depoisDeSelecionar(); }   // clique simples
+    };
+    el.addEventListener("pointermove", mover);
+    el.addEventListener("pointerup", fim, { once: true });
+  }
+
+  let arr = null;
+  function comecarArraste(faixa) {
+    guardar();
+    const ids = new Set(todos().filter((c) => ev.sel.has(c.id) && faixaDe(c.id) === faixa).map((c) => c.id));
+    arr = { ids, faixa, v2: livres().map((o) => ({ id: o.id, inicio: o.inicio })) };
+    document.querySelectorAll(".av-clipe[data-id]").forEach((el) => { if (ids.has(el.dataset.id)) el.classList.add("arrastando"); });
+  }
+  function continuarArraste(m, x0, faixa) {
+    const dt = (m.clientX - x0) / pps;
+    if (faixa === "v1") {
+      // reorganizar: os escolhidos seguem o mouse; uma linha mostra onde vão entrar
+      document.querySelectorAll("#av-f-v1 .av-clipe.arrastando").forEach((el) => (el.style.transform = `translateX(${m.clientX - x0}px)`));
+      const t = xTempo(m.clientX);
+      const resto = posicoes().filter((p) => !arr.ids.has(p.c.id));
+      let idx = resto.filter((p) => (p.a + p.b) / 2 < t).length;
+      // posição da linha: entre os clipes que ficam (contando sem os arrastados)
+      let x = 0;
+      resto.slice(0, idx).forEach((p) => (x += dur(p.c)));
+      const ins = $("av-insercao");
+      const r1 = $("av-f-v1").getBoundingClientRect(), rt = trilha.getBoundingClientRect();
+      Object.assign(ins.style, { left: `${GUT() + tx(x)}px`, top: `${r1.top - rt.top + 2}px`, height: `${r1.height - 4}px` });
+      ins.hidden = false;
+      arr.indice = idx;
+    } else {
+      // sobreposição: anda no tempo (com ímã nas bordas)
+      const escolhidos = arr.v2.filter((o) => arr.ids.has(o.id));
+      const menor = Math.min(...escolhidos.map((o) => o.inicio));
+      let d = Math.max(-menor, dt);
+      const pts = pontosDeEncaixe(arr.ids);
+      let melhor = null;
+      escolhidos.forEach((o0) => {
+        const o = achar(o0.id);
+        [o0.inicio + d, o0.inicio + d + dur(o)].forEach((borda) => {
+          const r = encaixar(borda, pts);
+          if (r.linha != null && (melhor == null || Math.abs(r.t - borda) < Math.abs(melhor.ajuste))) melhor = { ajuste: r.t - borda, linha: r.linha };
+        });
+      });
+      if (melhor) d += melhor.ajuste;
+      mostrarLinhaEncaixe(melhor?.linha ?? null);
+      escolhidos.forEach((o0) => {
+        const o = achar(o0.id);
+        o.inicio = Math.max(0, o0.inicio + d);
+        const el = document.querySelector(`.av-clipe[data-id="${o.id}"]`);
+        if (el) el.style.left = `${tx(o.inicio)}px`;
+      });
+    }
+  }
+  function terminarArraste(m, x0, faixa) {
+    $("av-insercao").hidden = true;
+    mostrarLinhaEncaixe(null);
+    if (faixa === "v1" && arr.indice != null) {
+      const movidos = ev.v1.filter((c) => arr.ids.has(c.id));
+      const resto = ev.v1.filter((c) => !arr.ids.has(c.id));
+      resto.splice(arr.indice, 0, ...movidos);
+      const mudou = resto.some((c, i) => c !== ev.v1[i]);
+      ev.v1 = resto;
+      if (mudou) status(movidos.length > 1 ? `${movidos.length} clipes reorganizados.` : "Clipe reorganizado.");
+    }
+    arr = null;
+    depoisDeMudar();
+  }
+
+  /* ----------------------------------------------- aparar pelas bordas */
+  function aparar(e, id, faixa, lado) {
+    e.stopPropagation();
+    e.preventDefault();
+    if (!ev.sel.has(id)) selecionar([id]);
+    guardar();
+    const c = achar(id);
+    const orig = { ...c };
+    const posA = faixa === "v1" ? posicoes().find((p) => p.c.id === id).a : c.inicio;
+    const foto = ehFoto(c), lim = limiteFonte(c);
+    const pts = pontosDeEncaixe(new Set([id]));
+    const alvo = e.currentTarget;
+    alvo.setPointerCapture(e.pointerId);
+    pausar();
+    const mover = (m) => {
+      let dt = (m.clientX - e.clientX) / pps;
+      if (orig.congelado) {                       // quadro congelado: as bordas só mudam a duração
+        c.congelado = limitar(orig.congelado + (lado === "dir" ? dt : -dt), MINIMO, 600);
+      } else if (lado === "dir") {
+        const r = encaixar(posA + dur(orig) + dt, pts);
+        dt = r.t - posA - dur(orig);
+        mostrarLinhaEncaixe(r.linha);
+        c.fim = limitar(orig.fim + dt * vel(c), orig.ini + MINIMO, lim);
+        previaAparar(c, c.fim - 1 / 30);
+      } else if (faixa !== "v1") {
+        const r = encaixar(orig.inicio + dt, pts);
+        dt = r.t - orig.inicio;
+        mostrarLinhaEncaixe(r.linha);
+        if (foto) {
+          dt = limitar(dt, -orig.inicio, dur(orig) - MINIMO);
+          c.inicio = orig.inicio + dt; c.fim = orig.fim - dt;
+        } else {
+          dt = limitar(dt, Math.max(-orig.inicio, -orig.ini / vel(c)), dur(orig) - MINIMO);
+          c.inicio = orig.inicio + dt; c.ini = orig.ini + dt * vel(c);
+        }
+        previaAparar(c, c.ini);
+      } else {
+        // Vídeo 1, começo: o clipe fica no lugar e o conteúdo muda (os seguintes andam)
+        if (foto) c.fim = limitar(orig.fim - dt, MINIMO, lim);
+        else c.ini = limitar(orig.ini + dt * vel(c), 0, orig.fim - MINIMO);
+        previaAparar(c, c.ini);
+      }
+      desenharLinhaRapida();
+    };
+    const fim = () => {
+      alvo.removeEventListener("pointermove", mover);
+      mostrarLinhaEncaixe(null);
+      if (faixa === "v1") {
+        const delta = dur(c) - dur(orig);
+        if (delta) empurrarSobreposicoes(posA + dur(orig) - 0.001, delta);
+        irPara(lado === "dir" ? posA + dur(c) - 0.001 : posA);
+      }
+      depoisDeMudar();
+    };
+    alvo.addEventListener("pointermove", mover);
+    alvo.addEventListener("pointerup", fim, { once: true });
+  }
+  // enquanto apara, o palco mostra o quadro exato da borda
+  function previaAparar(c, tFonte) {
+    if (ehFoto(c)) { if (ehTexto(c)) { ev.T = c.inicio + Math.min(dur(c) - 0.01, Math.max(0, tFonte)); desenharTextos(); } return; }
+    const el = faixaDe(c.id) === "v1" ? playerBase(c, ev.v1.indexOf(c)) : playerSobre(c);
+    if (faixaDe(c.id) === "v1") {
+      base.forEach((x) => x.classList.toggle("av-oculto", x !== el));
+    }
+    el.classList.remove("av-oculto");
+    ajustarTempo(el, tFonte, 0.01);
+  }
+  // durante um arraste não dá para recriar os blocos (o mouse "perderia" o bloco que está segurando):
+  // só reposiciona os que já existem
+  function desenharLinhaRapida() {
+    const lugar = (el, c, inicio) => {
+      if (!el) return;
+      el.style.left = `${tx(inicio)}px`;
+      el.style.width = `${Math.max(3, dur(c) * pps - 2)}px`;
+      if (!ehFoto(c) && !c.congelado) el.style.backgroundPosition = `${-c.ini * pps / vel(c)}px 0`;
+      const rot = el.querySelector(".av-rot");
+      if (rot) rot.lastChild && (rot.childNodes[1].textContent = ` · ${relogio(dur(c))}${selos(c)}`);
+    };
+    posicoes().forEach(({ c, a }) => {
+      lugar(document.querySelector(`#av-f-v1 .av-clipe[data-id="${c.id}"]`), c, a);
+      lugar(document.querySelector(`#av-f-a1 .av-clipe[data-aid="${c.id}"]`), c, a);
+    });
+    livres().forEach((o) => lugar(document.querySelector(`.av-clipe[data-id="${o.id}"]`), o, o.inicio));
+    document.querySelectorAll("#av-f-v1 .av-trans, #av-f-v1 .av-junta-t").forEach((el) => el.remove());
+  }
+
+  // cortes no Vídeo 1 movem junto as sobreposições que vêm depois (continuam sobre a mesma imagem)
+  function empurrarSobreposicoes(aPartirDe, delta) {
+    livres().forEach((o) => { if (o.inicio >= aPartirDe) o.inicio = Math.max(0, o.inicio + delta); });
+  }
+
+  /* ----------------------------------------------- clicar no vazio / laço de seleção */
+  ["av-f-v1", "av-f-v2", "av-f-tx", "av-f-a1", "av-f-a2"].forEach((id) => $(id).addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || !ev.principal) return;
+    const r0 = trilha.getBoundingClientRect();
+    const x0 = e.clientX, y0 = e.clientY;
+    const somar = e.ctrlKey || e.metaKey;
+    const antes = new Set(ev.sel);
+    let laco = false;
+    const caixa = $("av-laco");
+    const alvo = e.currentTarget;
+    alvo.setPointerCapture(e.pointerId);
+    const mover = (m) => {
+      if (!laco && Math.hypot(m.clientX - x0, m.clientY - y0) < 5) return;
+      laco = true;
+      const l = Math.min(x0, m.clientX), t = Math.min(y0, m.clientY), w = Math.abs(m.clientX - x0), h = Math.abs(m.clientY - y0);
+      Object.assign(caixa.style, { left: `${l - r0.left}px`, top: `${t - r0.top}px`, width: `${w}px`, height: `${h}px` });
+      caixa.hidden = false;
+      ev.sel = new Set(somar ? antes : []);
+      document.querySelectorAll(".av-clipe[data-id]").forEach((el) => {
+        const r = el.getBoundingClientRect();
+        if (r.right > l && r.left < l + w && r.bottom > t && r.top < t + h) ev.sel.add(el.dataset.id);
+      });
+      document.querySelectorAll(".av-clipe[data-id]").forEach((el) => el.classList.toggle("escolhido", ev.sel.has(el.dataset.id)));
+    };
+    const fim = (m) => {
+      alvo.removeEventListener("pointermove", mover);
+      caixa.hidden = true;
+      if (!laco) {                      // clique simples no vazio: tira a seleção e leva a agulha
+        if (!somar) ev.sel.clear();
+        irPara(xTempo(m.clientX));
+      }
+      depoisDeSelecionar();
+    };
+    alvo.addEventListener("pointermove", mover);
+    alvo.addEventListener("pointerup", fim, { once: true });
+  }));
+
+  // régua: clicar/arrastar move a agulha (com ímã)
+  $("av-regua").addEventListener("pointerdown", (e) => {
+    if (e.target.closest(".av-marco") || !ev.principal) return;
+    const alvo = e.currentTarget;
+    alvo.setPointerCapture(e.pointerId);
+    const pts = [0, total(), ...ev.marcadores.map((m) => m.t)];
+    posicoes().forEach((p) => pts.push(p.a));
+    const ir = (m) => irPara(encaixar(xTempo(m.clientX), pts).t);
+    ir(e);
+    // a mão "pega" a agulha: fecha os dedos e a cabeça da agulha cresce
+    document.body.classList.add("pegando-agulha");
+    $("av-agulha").classList.add("pegando");
+    alvo.addEventListener("pointermove", ir);
+    alvo.addEventListener("pointerup", () => {
+      alvo.removeEventListener("pointermove", ir);
+      document.body.classList.remove("pegando-agulha");
+      $("av-agulha").classList.remove("pegando");
+    }, { once: true });
+  });
+
+  /* ============================================= marcadores */
+  function adicionarMarcador() {
+    if (ev.marcadores.some((m) => Math.abs(m.t - ev.T) < 0.05)) return status("Já existe um marcador aqui.");
+    guardar();
+    ev.marcadores.push({ id: novoId(), t: ev.T, nome: "" });
+    ev.marcadores.sort((a, b) => a.t - b.t);
+    depoisDeMudar();
+    status(`Marcador em ${relogio(ev.T)}. Duplo clique nele para dar um nome.`);
+  }
+  function nomearMarcador(m) {
+    const nome = prompt("Nome do marcador (deixe vazio e confirme para apagar):", m.nome);
+    if (nome === null) return;
+    guardar();
+    if (!nome.trim()) ev.marcadores = ev.marcadores.filter((x) => x !== m);
+    else m.nome = nome.trim().slice(0, 40);
+    depoisDeMudar();
+  }
+  function arrastarMarcador(e, m) {
+    e.stopPropagation();
+    const el = e.currentTarget;
+    const x0 = e.clientX, t0 = m.t;
+    let moveu = false;
+    el.setPointerCapture(e.pointerId);
+    const mover = (mm) => {
+      if (!moveu && Math.abs(mm.clientX - x0) < 4) return;
+      if (!moveu) { moveu = true; guardar(); }
+      m.t = limitar(t0 + (mm.clientX - x0) / pps, 0, total());
+      el.style.left = `${tx(m.t)}px`;
+    };
+    el.addEventListener("pointermove", mover);
+    el.addEventListener("pointerup", () => {
+      el.removeEventListener("pointermove", mover);
+      if (moveu) { ev.marcadores.sort((a, b) => a.t - b.t); depoisDeMudar(); } else irPara(m.t);
+    }, { once: true });
+  }
+  function pularMarcador(dir) {
+    const lista = ev.marcadores.map((m) => m.t);
+    const alvo = dir > 0 ? lista.find((t) => t > ev.T + 0.02) : [...lista].reverse().find((t) => t < ev.T - 0.02);
+    if (alvo != null) irPara(alvo);
+  }
+
+  /* ============================================= operações */
+  // desfazer/refazer de TUDO: clipes, textos, música, formato, enquadramento, cor, som e exportação.
+  // Cada gesto (um arraste, um deslizante, um clique) vira um passo só.
+  // (valores que só seguem a agulha — os de uma sobreposição animada — não contam como mudança)
+  function semDerivados(k, v) {
+    if (k[0] === "_") return undefined;
+    if (this && Array.isArray(this.kf) && this.kf.length && CAMPOS_MOV.includes(k)) return undefined;
+    return v;
+  }
+  const copia = () => JSON.stringify({ v1: ev.v1, v2: ev.v2, tx: ev.tx, a2: ev.a2, fx: ev.fx, m: ev.marcadores,
+    formato: ev.formato, preenchimento: ev.preenchimento, enq: ev.enq, cor: ev.cor, som: ev.som,
+    resolucao: ev.resolucao, exportar: ev.exportar }, semDerivados);
+  let estadoBase = null, restaurando = false, relogioGesto = null;
+  // grava o passo: o estado de antes vai para o histórico
+  function confirmar() {
+    clearTimeout(relogioGesto); relogioGesto = null;
+    const s = copia();
+    if (estadoBase == null || restaurando) { estadoBase = s; return; }
+    if (s === estadoBase) return;
+    ev.historico.push(estadoBase);
+    if (ev.historico.length > 300) ev.historico.shift();
+    ev.refazer = [];
+    estadoBase = s;
+    atualizarBotoes();
+  }
+  // deslizantes e arrastes: espera o gesto terminar (0,7 s parado) para gravar um passo
+  function confirmarDepois() {
+    clearTimeout(relogioGesto);
+    relogioGesto = setTimeout(confirmar, 700);
+    $("av-desfazer").disabled = false;
+  }
+  function guardar() { confirmar(); }                 // antes de uma operação: fecha o passo anterior
+  function zerarHistorico() { ev.historico = []; ev.refazer = []; estadoBase = copia(); clearTimeout(relogioGesto); }
+  function restaurar(txt) {
+    const d = JSON.parse(txt);
+    ev.v1 = d.v1; ev.v2 = d.v2; ev.tx = d.tx || []; ev.a2 = d.a2 || []; ev.fx = d.fx || []; ev.marcadores = d.m;
+    if (d.formato) {
+      ev.formato = d.formato; ev.preenchimento = d.preenchimento; ev.enq = d.enq;
+      ev.cor = { ...corZerada(), ...d.cor }; ev.som = { ...ev.som, ...d.som };
+      ev.resolucao = d.resolucao; ev.exportar = { ...EXPORT_PADRAO, ...d.exportar };
+    }
+    ev.sel = new Set([...ev.sel].filter((id) => achar(id)));
+    sincronizarControles();
+  }
+  // depois de desfazer/abrir: botões e deslizantes mostram o estado atual
+  function sincronizarControles() {
+    document.querySelectorAll("#av-formatos button").forEach((b) => b.classList.toggle("ativo", b.dataset.formato === ev.formato));
+    $("av-preenchimento").querySelectorAll(".pilula").forEach((b) => b.classList.toggle("ativa", b.dataset.valor === ev.preenchimento));
+    $("av-resolucao").querySelectorAll(".pilula").forEach((b) => b.classList.toggle("ativa", b.dataset.valor === ev.resolucao));
+    $("av-bloco-enquadrar").hidden = ev.formato === "original";
+    $("av-zoom-linha").hidden = ev.preenchimento === "desfocar";
+    $("av-centralizar").hidden = ev.preenchimento === "desfocar";
+    $("av-zoom").value = ev.enq.zoom;
+    $("av-zoom-valor").textContent = `${ev.enq.zoom.toFixed(1).replace(".", ",")}×`;
+    aplicarCor();
+    if (abaAtual === "cor") desenharCorAvancada();
+    desenharSom();
+    if (!popExp.hidden) desenharExportar();
+  }
+  function passo(de, para) {
+    confirmar();
+    if (!de.length) return;
+    para.push(estadoBase);
+    estadoBase = de.pop();
+    restaurando = true;
+    try { restaurar(estadoBase); depoisDeMudar(); } finally { restaurando = false; }
+    estadoBase = copia();
+    atualizarBotoes();
+  }
+  function desfazer() { passo(ev.historico, ev.refazer); }
+  function refazerOp() { passo(ev.refazer, ev.historico); }
+
+  // corta um clipe no segundo t da sequência: muda o clipe (lado esquerdo) e devolve o lado direito
+  function partir(c, inicio, t) {
+    const corte = t - inicio, resto = dur(c) - corte;
+    const dir = { ...c, id: novoId(), transicao: null };
+    if (c.congelado) { c.congelado = corte; dir.congelado = resto; }
+    else if (ehFoto(c)) { c.fim = c.ini + corte; dir.fim = dir.ini + resto; }
+    else { const s = c.ini + corte * vel(c); c.fim = s; dir.ini = s; }
+    // aparecer suave fica só no começo, sumir suave só no fim
+    if (c.fade_out) { c.fade_out = 0; } if (dir.fade_in) dir.fade_in = 0;
+    if (c.afade_out) { c.afade_out = 0; } if (dir.afade_in) dir.afade_in = 0;
+    return dir;
+  }
+
+  // S: divide na agulha (os clipes escolhidos que ela atravessa; sem escolha, o do Vídeo 1)
+  function dividir() {
+    const t = ev.T;
+    const p = clipeEm(t);
+    const cruza1 = (q) => t - q.a >= MINIMO && q.b - t >= MINIMO;
+    const cruza2 = (o) => t - o.inicio >= MINIMO && o.inicio + dur(o) - t >= MINIMO;
+    let alvos = [
+      ...posicoes().filter((q) => ev.sel.has(q.c.id) && cruza1(q)).map((q) => ({ faixa: "v1", q })),
+      ...livres().filter((o) => ev.sel.has(o.id) && cruza2(o)).map((o) => ({ faixa: faixaDe(o.id), o })),
+    ];
+    if (!alvos.length && p && cruza1(p)) alvos = [{ faixa: "v1", q: p }];   // sem escolha: o clipe do Vídeo 1
+    if (!alvos.length) return status("Leve a agulha para dentro de um clipe (longe das bordas) para dividir.");
+    guardar();
+    const novos = [];
+    alvos.forEach((a) => {
+      if (a.faixa === "v1") {
+        const dir = partir(a.q.c, a.q.a, t);
+        ev.v1.splice(ev.v1.indexOf(a.q.c) + 1, 0, dir);
+        novos.push(dir.id);
+      } else {
+        const dir = partir(a.o, a.o.inicio, t);
+        dir.inicio = t;
+        camada(a.faixa).push(dir);
+        novos.push(dir.id);
+      }
+    });
+    ev.sel = new Set(novos);
+    depoisDeMudar();
+  }
+
+  // Delete: remove os escolhidos (no Vídeo 1, o que vem depois "fecha o buraco")
+  function remover() {
+    if (!ev.sel.size) return status("Escolha um ou mais clipes para remover.");
+    guardar();
+    const ps = posicoes().filter((p) => ev.sel.has(p.c.id)).reverse();   // de trás para frente
+    ps.forEach((p) => empurrarSobreposicoes(p.b - 0.001, -dur(p.c)));
+    ev.v1 = ev.v1.filter((c) => !ev.sel.has(c.id));
+    ev.v2 = ev.v2.filter((c) => !ev.sel.has(c.id));
+    ev.tx = ev.tx.filter((c) => !ev.sel.has(c.id));
+    ev.a2 = ev.a2.filter((c) => !ev.sel.has(c.id));
+    ev.fx = ev.fx.filter((c) => !ev.sel.has(c.id));
+    const n = ev.sel.size;
+    ev.sel.clear();
+    ev.T = Math.min(ev.T, total());
+    depoisDeMudar();
+    status(n > 1 ? `${n} clipes removidos.` : "Clipe removido.");
+    if (!ev.v1.length) status("O Vídeo 1 ficou vazio: use a aba Mídia (＋ no fim) ou Ctrl+Z.", true);
+  }
+
+  // [ e ]: corta tudo do Vídeo 1 antes/depois da agulha
+  function cortarLado(lado) {
+    const t = ev.T, T = total();
+    if ((lado === "antes" && t < MINIMO) || (lado === "depois" && T - t < MINIMO)) return;
+    guardar();
+    const novo = [];
+    posicoes().forEach(({ c, a, b }) => {
+      if (lado === "antes") {
+        if (b <= t) return;
+        if (a < t) { const dir = partir({ ...c }, a, t); novo.push(dir); } else novo.push(c);
+      } else {
+        if (a >= t) return;
+        if (b > t) { const esq = { ...c }; partir(esq, a, t); novo.push(esq); } else novo.push(c);
+      }
+    });
+    ev.v1 = novo.filter((c) => dur(c) >= 0.02);
+    if (ev.v1[0]) ev.v1[0].transicao = null;
+    if (lado === "antes") {
+      livres().forEach((o) => {                     // tudo anda para trás junto com a imagem
+        const fimO = o.inicio + dur(o);
+        if (fimO <= t) o.fim = o.ini;               // some
+        else if (o.inicio < t) { const dir = partir({ ...o }, o.inicio, t); Object.assign(o, dir, { id: o.id, inicio: 0 }); }
+        else o.inicio -= t;
+      });
+      ev.v2 = ev.v2.filter((o) => dur(o) >= 0.02);
+      ev.tx = ev.tx.filter((o) => dur(o) >= 0.02);
+      ev.a2 = ev.a2.filter((o) => dur(o) >= 0.02);
+      ev.fx = ev.fx.filter((o) => dur(o) >= 0.02);
+      ev.marcadores = ev.marcadores.filter((m) => m.t >= t).map((m) => ({ ...m, t: m.t - t }));
+      ev.T = 0;
+    } else {
+      ev.v2 = ev.v2.filter((o) => o.inicio < t - 0.02);
+      ev.tx = ev.tx.filter((o) => o.inicio < t - 0.02);
+      ev.a2 = ev.a2.filter((o) => o.inicio < t - 0.02);
+      ev.fx = ev.fx.filter((o) => o.inicio < t - 0.02);
+      ev.marcadores = ev.marcadores.filter((m) => m.t <= t);
+    }
+    depoisDeMudar();
+    irPara(ev.T);
+  }
+
+  // F: congela o quadro da agulha por 2 s (entra no meio do clipe, que é dividido)
+  function congelar() {
+    const t = ev.T;
+    const p = clipeEm(t);
+    if (!p) return;
+    if (p.c.congelado || ehFoto(p.c)) return status("Leve a agulha para um trecho de vídeo para congelar o quadro.");
+    guardar();
+    const quadro = Math.min(tempoFonte(p.c, p.a, t), limiteFonte(p.c) - 0.05);
+    const gelo = { id: novoId(), fonte: p.c.fonte, ini: quadro, fim: quadro, congelado: 2, vel: 1, transicao: null };
+    let idx;
+    if (t - p.a < MINIMO) idx = p.i;                       // bem no começo: antes do clipe
+    else if (p.b - t < MINIMO) idx = p.i + 1;              // bem no fim: depois
+    else { ev.v1.splice(p.i + 1, 0, partir(p.c, p.a, t)); idx = p.i + 1; }
+    ev.v1.splice(idx, 0, gelo);
+    empurrarSobreposicoes(t, 2);
+    ev.sel = new Set([gelo.id]);
+    depoisDeMudar();
+    status("Quadro congelado por 2 s. Arraste a borda (ou use a aba Clipe) para mudar a duração.");
+  }
+
+  /* ----------------------------------------------- a janelinha de transição */
+  const pop = document.createElement("div");
+  pop.className = "av-pop";
+  pop.hidden = true;
+  document.body.appendChild(pop);
+  let popIndice = -1;
+  function abrirTransicao(i, ancora) {
+    popIndice = i;
+    desenharPop();
+    pop.hidden = false;
+    const r = ancora.getBoundingClientRect();
+    const w = pop.offsetWidth, h = pop.offsetHeight;
+    pop.style.left = `${limitar(r.left + r.width / 2 - w / 2, 10, innerWidth - w - 10)}px`;
+    pop.style.top = `${Math.max(10, r.top - h - 10)}px`;
+  }
+  function fecharPop() { pop.hidden = true; popIndice = -1; }
+  function desenharPop() {
+    const c = ev.v1[popIndice];
+    if (!c) return fecharPop();
+    const t = c.transicao;
+    const maximo = Math.max(0.1, Math.min(3, dur(ev.v1[popIndice - 1]) - 0.05, dur(c) - 0.05));
+    pop.innerHTML = `
+      <button type="button" class="av-pop-fechar" title="Fechar (Esc)" aria-label="Fechar">×</button>
+      <p class="av-pop-titulo">Transição <span>entre o clipe ${popIndice} e o ${popIndice + 1}</span></p>
+      <div class="av-pop-tipos">${TRANSICOES.map(([id, nome, ic]) =>
+        `<button type="button" data-tipo="${id}" class="${t?.tipo === id ? "ativo" : ""}"><i>${ic}</i>${nome}</button>`).join("")}</div>
+      <div class="av-deslizante"><label>Duração</label>
+        <input type="range" min="0.1" max="${maximo.toFixed(2)}" step="0.05" value="${t ? t.dur : Math.min(0.8, maximo)}">
+        <output>${(t ? t.dur : Math.min(0.8, maximo)).toFixed(2).replace(".", ",")} s</output></div>
+      <div class="av-pop-acoes">
+        <button type="button" class="botao-pequeno" data-acao="ver">▶ Ver</button>
+        <button type="button" class="botao-pequeno" data-acao="todos">Usar em todos os cortes</button>
+        <button type="button" class="botao-pequeno perigo" data-acao="tirar" ${t ? "" : "disabled"}>Corte seco</button>
+      </div>`;
+    pop.querySelector(".av-pop-fechar").addEventListener("click", fecharPop);
+    const faixa = pop.querySelector("input");
+    pop.querySelectorAll("[data-tipo]").forEach((b) => b.addEventListener("click", () => {
+      guardar();
+      c.transicao = { tipo: b.dataset.tipo, dur: Number(faixa.value) };
+      depoisDeMudar(); desenharPop();
+    }));
+    let guardou = false;
+    faixa.addEventListener("input", () => {
+      pop.querySelector("output").textContent = `${Number(faixa.value).toFixed(2).replace(".", ",")} s`;
+      if (!c.transicao) return;
+      if (!guardou) { guardar(); guardou = true; }
+      c.transicao.dur = Number(faixa.value);
+      depoisDeMudar();
+    });
+    faixa.addEventListener("change", () => (guardou = false));
+    pop.querySelector('[data-acao="ver"]').addEventListener("click", () => {
+      const p = posicoes()[popIndice];
+      irPara(Math.max(0, p.a - 1)); tocar();
+    });
+    pop.querySelector('[data-acao="todos"]').addEventListener("click", () => {
+      const modelo = c.transicao || { tipo: "fade", dur: Number(faixa.value) };
+      guardar();
+      ev.v1.forEach((x, i) => { if (i > 0) x.transicao = { ...modelo }; });
+      depoisDeMudar(); desenharPop();
+      status(`${nomeTransicao(modelo.tipo)} em todos os ${ev.v1.length - 1} cortes.`);
+    });
+    pop.querySelector('[data-acao="tirar"]').addEventListener("click", () => {
+      guardar(); c.transicao = null; depoisDeMudar(); desenharPop();
+    });
+  }
+  document.addEventListener("pointerdown", (e) => {
+    if (!pop.hidden && !pop.contains(e.target) && !e.target.closest(".av-trans, .av-junta-t")) fecharPop();
+  });
+
+  // copiar / recortar / colar / duplicar
+  const clonar = (c) => JSON.parse(JSON.stringify(c));
+  function copiar() {
+    const v1 = ev.v1.filter((c) => ev.sel.has(c.id)).map(clonar);
+    const v2 = ev.v2.filter((c) => ev.sel.has(c.id)).map(clonar);
+    const tx = ev.tx.filter((c) => ev.sel.has(c.id)).map(clonar);
+    const a2 = ev.a2.filter((c) => ev.sel.has(c.id)).map(clonar);
+    const fx = ev.fx.filter((c) => ev.sel.has(c.id)).map(clonar);
+    if (!v1.length && !v2.length && !tx.length && !a2.length && !fx.length) return false;
+    const soltos = [...v2, ...tx, ...a2, ...fx];
+    const menor = soltos.length ? Math.min(...soltos.map((o) => o.inicio)) : 0;
+    soltos.forEach((o) => (o.inicio -= menor));    // guarda a distância entre eles
+    ev.area = { v1, v2, tx, a2, fx };
+    const n = v1.length + soltos.length;
+    status(`${n === 1 ? "1 clipe copiado" : `${n} clipes copiados`}. Ctrl+V cola na agulha.`);
+    return true;
+  }
+  function colar() {
+    if (!ev.area) return status("Nada copiado ainda: escolha clipes e aperte Ctrl+C.");
+    guardar();
+    const novos = [];
+    if (ev.area.v1.length) {
+      // entra na agulha: se ela estiver no meio de um clipe, ele é dividido
+      const t = ev.T;
+      let idx = ev.v1.length;
+      for (const q of posicoes()) {
+        if (t <= q.a + 0.001) { idx = q.i; break; }
+        if (t < q.b - 0.001) {
+          ev.v1.splice(q.i + 1, 0, partir(q.c, q.a, t));
+          idx = q.i + 1;
+          break;
+        }
+      }
+      const entra = ev.area.v1.map((c) => ({ ...clonar(c), id: novoId() }));
+      ev.v1.splice(idx, 0, ...entra);
+      const soma = entra.reduce((s, c) => s + dur(c), 0);
+      empurrarSobreposicoes(t, soma);
+      novos.push(...entra.map((c) => c.id));
+    }
+    [["v2", ev.v2], ["tx", ev.tx], ["a2", ev.a2], ["fx", ev.fx]].forEach(([k, lista]) => (ev.area[k] || []).forEach((o) => {
+      const n = { ...clonar(o), id: novoId(), inicio: ev.T + o.inicio };
+      lista.push(n);
+      novos.push(n.id);
+    }));
+    ev.sel = new Set(novos);
+    depoisDeMudar();
+  }
+  function duplicar() {
+    const escolhidos1 = ev.v1.filter((c) => ev.sel.has(c.id));
+    const escolhidos2 = livres().filter((c) => ev.sel.has(c.id));
+    if (!escolhidos1.length && !escolhidos2.length) return status("Escolha um ou mais clipes para duplicar.");
+    guardar();
+    const novos = [];
+    if (escolhidos1.length) {                       // as cópias entram logo depois do último escolhido
+      const ultimo = Math.max(...escolhidos1.map((c) => ev.v1.indexOf(c)));
+      const fimUltimo = posicoes()[ultimo].b;
+      const copias = escolhidos1.map((c) => ({ ...clonar(c), id: novoId() }));
+      ev.v1.splice(ultimo + 1, 0, ...copias);
+      empurrarSobreposicoes(fimUltimo, copias.reduce((s, c) => s + dur(c), 0));
+      novos.push(...copias.map((c) => c.id));
+    }
+    escolhidos2.forEach((o) => {
+      const n = { ...clonar(o), id: novoId(), inicio: o.inicio + dur(o) };
+      camada(faixaDe(o.id)).push(n);
+      novos.push(n.id);
+    });
+    ev.sel = new Set(novos);
+    depoisDeMudar();
+  }
+
+  $("av-dividir").addEventListener("click", dividir);
+  $("av-remover").addEventListener("click", remover);
+  $("av-duplicar").addEventListener("click", duplicar);
+  $("av-antes").addEventListener("click", () => cortarLado("antes"));
+  $("av-depois").addEventListener("click", () => cortarLado("depois"));
+  $("av-marcador").addEventListener("click", adicionarMarcador);
+  $("av-congelar").addEventListener("click", congelar);
+  $("av-desfazer").addEventListener("click", desfazer);
+  $("av-refazer").addEventListener("click", refazerOp);
+
+  function atualizarBotoes() {
+    $("av-desfazer").disabled = !ev.historico.length && !relogioGesto;
+    $("av-refazer").disabled = !ev.refazer.length;
+    $("av-remover").disabled = !ev.sel.size;
+    $("av-duplicar").disabled = !ev.sel.size;
+  }
+
+  /* ============================================= inspetor (aba Clipe) */
+  function campoTempo(rotulo, valor, aoMudar, desligado = false) {
+    const l = document.createElement("label");
+    l.className = "av-campo";
+    l.innerHTML = `<span>${rotulo}</span><input type="text" spellcheck="false" ${desligado ? "disabled" : ""}>`;
+    const inp = l.querySelector("input");
+    inp.value = relogio(valor).replace(".", ",");
+    const aplicar = () => {
+      const t = lerTempo(inp.value);
+      if (isNaN(t)) { inp.value = relogio(valor).replace(".", ","); return; }
+      if (Math.abs(t - valor) < 0.001) return;
+      guardar();
+      aoMudar(t);
+      depoisDeMudar();
+    };
+    inp.addEventListener("change", aplicar);
+    inp.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); inp.blur(); }
+      if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+        e.preventDefault();
+        const passo = (e.shiftKey ? 1 : 0.1) * (e.key === "ArrowUp" ? 1 : -1);
+        inp.value = relogio(Math.max(0, (lerTempo(inp.value) || 0) + passo)).replace(".", ",");
+        aplicar();
+      }
+    });
+    return l;
+  }
+  function deslizante(rotulo, valor, min, max, passo, formatar, aoMudar) {
+    const linha = document.createElement("div");
+    linha.className = "av-deslizante";
+    linha.innerHTML = `<label>${rotulo}</label><input type="range" min="${min}" max="${max}" step="${passo}"><output></output>`;
+    const inp = linha.querySelector("input"), out = linha.querySelector("output");
+    inp.value = valor; out.textContent = formatar(valor);
+    let guardou = false;
+    inp.addEventListener("input", () => {
+      if (!guardou) { guardar(); guardou = true; }
+      aoMudar(Number(inp.value)); out.textContent = formatar(Number(inp.value));
+      posicionarSobre(); marcarMudanca();
+    });
+    inp.addEventListener("change", () => (guardou = false));
+    return linha;
+  }
+
+  function desenharInspetor(soValores = false) {
+    if (abaAtual !== "clipe") return;
+    const box = $("av-inspetor");
+    if (soValores) {                               // arrastando no palco: só atualiza os números
+      box.querySelectorAll("[data-ao-vivo]").forEach((el) => el.dispatchEvent(new Event("atualizar")));
+      return;
+    }
+    box.innerHTML = "";
+    const ids = [...ev.sel].filter((id) => achar(id));
+    if (!ids.length) {
+      box.innerHTML = `<p class="av-insp-titulo">Nenhum clipe escolhido</p>
+        <p class="av-insp-sub">Clique num clipe da linha do tempo. Ctrl+clique soma, Shift+clique escolhe um intervalo,
+        e arrastar no vazio desenha um laço.</p>
+        <p class="rotulo">Atalhos <button class="link" type="button" onclick="document.getElementById('av-btn-atalhos').click()">mudar teclas</button></p>
+        <ul class="av-atalhos">
+          <li><kbd>Espaço</kbd> tocar · <kbd>←</kbd><kbd>→</kbd> um quadro · <kbd>Shift</kbd> 1 s</li>
+          <li>Segure <kbd>A</kbd> / <kbd>D</kbd> para andar para trás / frente · <kbd>S</kbd> corta ali</li>
+          <li><kbd>S</kbd> dividir · <kbd>Del</kbd> remover · <kbd>[</kbd> <kbd>]</kbd> cortar antes/depois</li>
+          <li><kbd>Ctrl C</kbd> copiar · <kbd>Ctrl X</kbd> recortar · <kbd>Ctrl V</kbd> colar · <kbd>Ctrl D</kbd> duplicar</li>
+          <li><kbd>Ctrl A</kbd> tudo · <kbd>Esc</kbd> nada · <kbd>Ctrl Z</kbd> desfazer</li>
+          <li><kbd>M</kbd> marcador · <kbd>,</kbd> <kbd>.</kbd> pular entre marcadores · <kbd>N</kbd> ímã</li>
+          <li><kbd>F</kbd> congelar quadro · <kbd>T</kbd> transição no corte mais perto · clique no ◇ entre dois clipes</li>
+          <li>Arrastar um clipe do Vídeo 1 muda a ordem · <kbd>Ctrl</kbd>+roda aproxima a linha</li>
+        </ul>`;
+      if (ev.marcadores.length) {
+        const t = document.createElement("p");
+        t.className = "rotulo"; t.style.marginTop = "14px"; t.textContent = "Marcadores";
+        const ul = document.createElement("ul");
+        ul.className = "av-lista-marcas";
+        ev.marcadores.forEach((m) => {
+          const li = document.createElement("li");
+          li.innerHTML = `<span>${relogio(m.t)}</span>`;
+          li.append(m.nome || "sem nome");
+          li.addEventListener("click", () => irPara(m.t));
+          ul.appendChild(li);
+        });
+        box.append(t, ul);
+      }
+      return;
+    }
+    if (ids.length > 1) {
+      const soma = ids.reduce((s, id) => s + dur(achar(id)), 0);
+      box.innerHTML = `<p class="av-insp-titulo">${ids.length} clipes escolhidos</p>
+        <p class="av-insp-sub">${relogio(soma)} no total. Arraste para mudar a ordem, ou use os botões.</p>`;
+      box.appendChild(botoesClipe());
+      return;
+    }
+    const c = achar(ids[0]), faixa = faixaDe(c.id), foto = ehFoto(c);
+    if (faixa === "tx") return inspetorTexto(box, c);
+    if (faixa === "a2") return inspetorMusica(box, c);
+    if (faixa === "fx") return inspetorRegiao(box, c);
+    const t = document.createElement("p");
+    t.className = "av-insp-titulo"; t.textContent = fonte(c).nome;
+    const sub = document.createElement("p");
+    sub.className = "av-insp-sub";
+    const campos = document.createElement("div");
+    campos.className = "av-campos";
+    if (faixa === "v1") {
+      const p = posicoes().find((q) => q.c.id === c.id);
+      sub.textContent = `Vídeo 1 · clipe ${p.i + 1} de ${ev.v1.length} · começa em ${relogio(p.a)}${foto ? " · foto" : ""}`;
+      if (c.congelado) {
+        sub.textContent += " · quadro congelado";
+        campos.append(
+          campoTempo("Quadro de", c.ini, (v) => (c.ini = c.fim = limitar(v, 0, limiteFonte(c) - 0.05))),
+          campoTempo("Duração", dur(c), (v) => (c.congelado = limitar(v, MINIMO, 600))));
+        box.append(t, sub, campos);
+      } else {
+        if (!foto) {
+          campos.append(
+            campoTempo("Início na fonte", c.ini, (v) => (c.ini = limitar(v, 0, c.fim - MINIMO))),
+            campoTempo("Fim na fonte", c.fim, (v) => (c.fim = limitar(v, c.ini + MINIMO, limiteFonte(c)))));
+        }
+        campos.append(campoTempo("Duração", dur(c), (v) => (c.fim = limitar(c.ini + v * vel(c), c.ini + MINIMO, limiteFonte(c)))));
+        box.append(t, sub, campos);
+        if (!foto) box.append(seletorVelocidade(c));
+      }
+      if (p.i > 0) box.append(seletorTransicao(c, p.i));
+      if (!foto && !c.congelado) box.append(blocoEstabilizar(c));
+      box.append(blocoCamera(c));
+      if (!foto && !c.congelado) box.append(blocoIaRostos(c));
+      if (temSom(c) && !c.congelado) box.append(blocoSomClipe(c));
+    } else {
+      sub.textContent = `Sobreposição${foto ? " · foto" : " · vídeo (sem som nesta versão)"}`;
+      campos.append(
+        campoTempo("Começa em", c.inicio, (v) => (c.inicio = limitar(v, 0, Math.max(0, total() - MINIMO)))),
+        campoTempo("Duração", dur(c), (v) => (c.fim = limitar(c.ini + v * vel(c), c.ini + MINIMO, limiteFonte(c)))));
+      if (!foto) campos.append(campoTempo("Início na fonte", c.ini, (v) => { const d = c.fim - c.ini; c.ini = limitar(v, 0, limiteFonte(c) - MINIMO); c.fim = Math.min(limiteFonte(c), c.ini + d); }));
+      box.append(t, sub, campos);
+      if (!foto) box.append(seletorVelocidade(c));
+      if (temSom(c)) {
+        const ss = document.createElement("div");
+        ss.className = "av-ajustes";
+        ss.append(deslizante("Som do vídeo", c.som || 0, 0, 2, 0.01, (v) => v ? `${Math.round(v * 100)}%` : "mudo", (v) => (c.som = v)));
+        box.append(ss, blocoLimpeza(c));
+      }
+      const ajustes = document.createElement("div");
+      ajustes.className = "av-ajustes";
+      const pct = (v) => `${Math.round(v * 100)}%`;
+      const lx = deslizante("Horizontal", c.x, -0.2, 1.2, 0.005, pct, (v) => (c.x = v));
+      const ly = deslizante("Vertical", c.y, -0.2, 1.2, 0.005, pct, (v) => (c.y = v));
+      const le = deslizante("Tamanho", c.escala, 0.03, 1.5, 0.005, pct, (v) => (c.escala = v));
+      const lo = deslizante("Opacidade", c.opacidade, 0, 1, 0.01, pct, (v) => (c.opacidade = v));
+      const graus = (v) => `${Math.round(v)}°`;
+      const lr = deslizante("Girar", c.rot || 0, -180, 180, 1, graus, (v) => (c.rot = v));
+      [[lx, "x", pct], [ly, "y", pct], [le, "escala", pct], [lo, "opacidade", pct], [lr, "rot", graus]].forEach(([el, k, fmt]) => {
+        el.dataset.aoVivo = "1";
+        el.addEventListener("atualizar", () => { el.querySelector("input").value = c[k] || 0; el.querySelector("output").textContent = fmt(c[k] || 0); });
+      });
+      ajustes.append(lx, ly, le, lo, lr);
+      const rp = document.createElement("p");
+      rp.className = "rotulo"; rp.style.marginTop = "10px"; rp.textContent = "Lugar rápido";
+      const grade = document.createElement("div");
+      grade.className = "av-posicoes";
+      const m = 0.04;                                // margem de 4% nas bordas
+      [0, 1, 2].forEach((linhaI) => [0, 1, 2].forEach((col) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.title = ["em cima", "no meio", "embaixo"][linhaI] + ", " + ["à esquerda", "no centro", "à direita"][col];
+        b.addEventListener("click", () => {
+          guardar();
+          const info = fonte(c).info, pw = palco.clientWidth, ph = palco.clientHeight;
+          const w = c.escala, h = (c.escala * pw * info.altura / info.largura) / ph;
+          c.x = [m + w / 2, 0.5, 1 - m - w / 2][col];
+          c.y = [m + h / 2, 0.5, 1 - m - h / 2][linhaI];
+          posicionarSobre(); marcarMudanca(); desenharInspetor();
+        });
+        grade.appendChild(b);
+      }));
+      box.append(ajustes, rp, grade, blocoMovimento(c));
+      if (!foto) box.append(blocoIaSobre(c));
+      box.append(blocoSeguir(c));
+      // aparecer/sumir suave e moldura
+      const ef = document.createElement("div");
+      ef.className = "av-ajustes";
+      const seg = (v) => `${v.toFixed(1).replace(".", ",")} s`;
+      ef.append(
+        deslizante("Aparecer", c.fade_in || 0, 0, Math.min(3, dur(c) / 2), 0.1, seg, (v) => (c.fade_in = v)),
+        deslizante("Sumir", c.fade_out || 0, 0, Math.min(3, dur(c) / 2), 0.1, seg, (v) => (c.fade_out = v)),
+        deslizante("Moldura", c.borda?.largura || 0, 0, 0.06, 0.002, (v) => v ? `${(v * 100).toFixed(1).replace(".", ",")}%` : "sem",
+                   (v) => (c.borda = { cor: c.borda?.cor || "#FFFFFF", largura: v })));
+      const corM = linhaCor("Cor da moldura", c.borda?.cor || "#FFFFFF", (v) => (c.borda = { largura: c.borda?.largura || 0.01, cor: v }));
+      const ra = document.createElement("p");
+      ra.className = "rotulo"; ra.style.marginTop = "10px"; ra.textContent = "Atalhos";
+      const at = document.createElement("div");
+      at.className = "av-insp-acoes";
+      at.append(
+        botao("Picture-in-Picture", () => aplicarPreset(c, "pip"), "Vídeo pequeno no canto, com moldura"),
+        botao("Marca d'água", () => aplicarPreset(c, "marca"), "No canto, discreta, do começo ao fim"),
+        botao("Tela cheia", () => aplicarPreset(c, "cheia"), "Cobrindo o vídeo inteiro"));
+      box.append(blocoTelaVerde(c), blocoMascara(c));
+      box.append(ef, corM, ra, at);
+    }
+    box.appendChild(botoesClipe());
+  }
+
+  /* ----------------------------------------------- som */
+  const pctSom = (v) => v ? `${Math.round(v * 100)}%` : "mudo";
+  const segs = (v) => v ? `${v.toFixed(1).replace(".", ",")} s` : "—";
+  function blocoSomClipe(c) {
+    const d = document.createElement("div");
+    d.className = "av-bloco";
+    const r = document.createElement("p");
+    r.className = "rotulo"; r.textContent = "Som do clipe";
+    const aj = document.createElement("div");
+    aj.className = "av-ajustes"; aj.style.width = "100%";
+    const vol = deslizante("Volume", c.vol ?? 1, 0, 2, 0.01, pctSom, (v) => (c.vol = v));
+    const fi = deslizante("Aparecer", c.afade_in || 0, 0, Math.min(5, dur(c) / 2), 0.1, segs, (v) => (c.afade_in = v));
+    const fo = deslizante("Sumir", c.afade_out || 0, 0, Math.min(5, dur(c) / 2), 0.1, segs, (v) => (c.afade_out = v));
+    [vol, fi, fo].forEach((x) => x.querySelector("input").addEventListener("change", () => desenharLinha()));
+    aj.append(vol, fi, fo);
+    const mudo = grupoBotoes([[false, "♪ com som"], [true, "🔇 sem som"]], !!c.mudo, (v) => (c.mudo = v));
+    d.append(r, mudo, aj, blocoLimpeza(c));
+    return d;
+  }
+  // Fase K: tirar ruído e deixar a voz mais clara (afftdn + equalizador no FFmpeg)
+  let somTeste = null;
+  function blocoLimpeza(c) {
+    const d = document.createElement("div");
+    d.className = "av-limpeza";
+    const r = document.createElement("p");
+    r.className = "rotulo";
+    r.innerHTML = `Limpar o som <span class="av-nota">chiado, ventilador, ruído de rua · ouça antes de exportar</span>`;
+    const ruido = grupoBotoes([[0, "sem redução"], [1, "leve"], [2, "média"], [3, "forte"]], c.ruido || 0, (v) => (c.ruido = v));
+    const voz = grupoBotoes([[false, "voz normal"], [true, "voz mais clara"]], !!c.voz, (v) => (c.voz = v));
+    const ouvir = (limpo) => async () => {
+      somTeste?.pause();
+      // a parte do clipe que está na agulha (ou o começo dele)
+      const inicioSeq = faixaDe(c.id) === "v1" ? posicoes().find((p) => p.c.id === c.id).a : c.inicio;
+      const u = limitar(ev.T - inicioSeq, 0, Math.max(0, dur(c) - 1));
+      status(limpo ? "Preparando o trecho limpo…" : "Preparando o trecho original…");
+      const r2 = await api?.edicao_ouvir_limpo?.(c.fonte, c.ini + u * vel(c), Math.min(8, dur(c) - u), limpo ? c.ruido || 0 : 0, limpo && !!c.voz);
+      if (!r2) return;
+      if (r2.problema) return status(r2.problema.titulo, true);
+      somTeste = new Audio(r2.url);
+      somTeste.play().catch(() => {});
+      status(limpo ? "Tocando 8 s COM a limpeza." : "Tocando 8 s SEM limpeza (para comparar).");
+    };
+    const ac = document.createElement("div");
+    ac.className = "av-insp-acoes";
+    ac.append(botao("▶ Ouvir limpo", ouvir(true), "8 segundos a partir da agulha, já com a limpeza"),
+              botao("▶ Original", ouvir(false), "O mesmo trecho sem limpeza"),
+              botao("■", () => somTeste?.pause(), "Parar"));
+    d.append(r, ruido, voz, ac);
+    return d;
+  }
+  function inspetorMusica(box, c) {
+    const titulo = document.createElement("p");
+    titulo.className = "av-insp-titulo"; titulo.textContent = `♪ ${fonte(c).nome}`;
+    const sub = document.createElement("p");
+    sub.className = "av-insp-sub";
+    sub.textContent = "Música · arraste para mudar o momento, puxe as bordas para cortar, S divide na agulha.";
+    const campos = document.createElement("div");
+    campos.className = "av-campos";
+    campos.append(
+      campoTempo("Começa em", c.inicio, (v) => (c.inicio = limitar(v, 0, Math.max(0, total() - MINIMO)))),
+      campoTempo("Duração", dur(c), (v) => (c.fim = limitar(c.ini + v, c.ini + MINIMO, limiteFonte(c)))),
+      campoTempo("Início na música", c.ini, (v) => { const d = c.fim - c.ini; c.ini = limitar(v, 0, limiteFonte(c) - MINIMO); c.fim = Math.min(limiteFonte(c), c.ini + d); }));
+    const aj = document.createElement("div");
+    aj.className = "av-ajustes";
+    const vol = deslizante("Volume", c.vol, 0, 2, 0.01, pctSom, (v) => (c.vol = v));
+    const fi = deslizante("Aparecer", c.fade_in || 0, 0, Math.min(10, dur(c) / 2), 0.1, segs, (v) => (c.fade_in = v));
+    const fo = deslizante("Sumir", c.fade_out || 0, 0, Math.min(10, dur(c) / 2), 0.1, segs, (v) => (c.fade_out = v));
+    aj.append(vol, fi, fo);
+    const ouvir = botao("▶ Ouvir daqui", () => { irPara(c.inicio); tocar(); });
+    const ate = botao("Esticar até o fim do vídeo", () => {
+      guardar();
+      c.fim = Math.min(limiteFonte(c), c.ini + (total() - c.inicio));
+      depoisDeMudar();
+    }, "Usa o resto da música até o vídeo acabar");
+    const ac = document.createElement("div");
+    ac.className = "av-insp-acoes"; ac.append(ouvir, ate);
+    box.append(titulo, sub, campos, aj, blocoLimpeza(c), ac, botoesClipe());
+  }
+  function adicionarMusica(fid) {
+    if (!ev.v1.length) return status("Abra um vídeo primeiro.");
+    guardar();
+    const f = ev.fontes[fid];
+    const inicio = ev.T >= total() - MINIMO ? 0 : ev.T;
+    const c = { id: novoId(), fonte: fid, ini: 0, fim: Math.min(f.info.duracao, total() - inicio), inicio, vel: 1,
+                vol: 1, fade_in: 0, fade_out: Math.min(2, (total() - inicio) / 4) };
+    ev.a2.push(c);
+    ev.sel = new Set([c.id]);
+    depoisDeMudar();
+    abrirAba("clipe");
+    status(`“${f.nome}” entrou na faixa Música. Volume e fades na aba Clipe; volumes gerais na aba Som.`);
+  }
+
+  // aba Som: os volumes gerais
+  function desenharSom() {
+    const box = $("av-som");
+    box.innerHTML = "";
+    const pct = (v) => `${Math.round(v * 100)}%`;
+    const mudar = (f) => (v) => { f(v); renderizar(ev.tocando); marcarMudanca(); };
+    const orig = deslizante("Original", ev.som.original, 0, 2, 0.01, pct, mudar((v) => (ev.som.original = v)));
+    const mus = deslizante("Música", ev.som.musica, 0, 2, 0.01, pct, mudar((v) => (ev.som.musica = v)));
+    const sob = deslizante("Por cima", ev.som.sobre, 0, 2, 0.01, pct, mudar((v) => (ev.som.sobre = v)));
+    const r = (t) => { const p = document.createElement("p"); p.className = "rotulo"; p.textContent = t; return p; };
+    const mudo = document.createElement("label");
+    mudo.className = "av-chave";
+    mudo.innerHTML = `<input type="checkbox" ${ev.som.mudo ? "checked" : ""}><span></span>Tirar todo o áudio original`;
+    mudo.querySelector("input").addEventListener("change", (e) => { ev.som.mudo = e.target.checked; renderizar(ev.tocando); desenharLinha(); marcarMudanca(); });
+    const abaixar = document.createElement("label");
+    abaixar.className = "av-chave";
+    abaixar.innerHTML = `<input type="checkbox" ${ev.som.abaixar ? "checked" : ""}><span></span>Abaixar a música quando houver fala`;
+    abaixar.querySelector("input").addEventListener("change", (e) => { ev.som.abaixar = e.target.checked; desenharSom(); marcarMudanca(); });
+    const quanto = deslizante("Quanto", ev.som.quanto, 0.2, 0.9, 0.05, pct, mudar((v) => (ev.som.quanto = v)));
+    quanto.hidden = !ev.som.abaixar;
+    const add = botao("♪ Adicionar música", async () => {
+      const antes = new Set(Object.keys(ev.fontes));
+      await $("av-importar").click();
+    }, "mp3, wav, m4a, ogg, flac…");
+    add.className = "botao-pequeno dourado av-importar";
+    const nota = document.createElement("p");
+    nota.className = "av-nota-longa";
+    nota.innerHTML = `Volumes acima de 100% saem no arquivo final, mas a prévia vai até 100%. Um limitador
+      no fim evita que o som estoure. O "abaixar na fala" usa o som original como referência: na prévia ele é aproximado.`;
+    const lista = document.createElement("div");
+    lista.className = "av-ajustes";
+    lista.append(orig, mus, sob);
+    box.append(add, r("Volumes gerais"), lista, mudo, r("Música"), abaixar, quanto, nota);
+  }
+  const botao = (rotulo, f, titulo = "") => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "botao-pequeno"; b.textContent = rotulo; b.title = titulo;
+    b.addEventListener("click", f);
+    return b;
+  };
+  function linhaCor(rotulo, valor, aoMudar) {
+    const l = document.createElement("label");
+    l.className = "av-linha-cor";
+    l.innerHTML = `<span>${rotulo}</span><input type="color">`;
+    const inp = l.querySelector("input");
+    inp.value = valor;
+    let guardou = false;
+    inp.addEventListener("input", () => {
+      if (!guardou) { guardar(); guardou = true; }
+      aoMudar(inp.value); posicionarSobre(); marcarMudanca();
+    });
+    inp.addEventListener("change", () => { guardou = false; desenharLinha(); });
+    return l;
+  }
+  function grupoBotoes(opcoes, atual, aoEscolher, classe = "av-escolhas") {
+    const d = document.createElement("div");
+    d.className = classe;
+    opcoes.forEach(([valor, rotulo, estilo]) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.innerHTML = rotulo; b.className = valor === atual ? "ativo" : "";
+      if (estilo) b.style.cssText = estilo;
+      b.addEventListener("click", () => { guardar(); aoEscolher(valor); depoisDeMudar(); });
+      d.appendChild(b);
+    });
+    return d;
+  }
+  const ANIMS = [["nenhuma", "nenhuma"], ["suave", "suave"], ["subir", "subir"], ["descer", "descer"],
+                 ["esquerda", "da esquerda"], ["direita", "da direita"], ["zoom", "zoom"], ["desfoque", "desfoque"],
+                 ["maquina", "máquina de escrever"]];
+  function inspetorTexto(box, c) {
+    const titulo = document.createElement("p");
+    titulo.className = "av-insp-titulo"; titulo.textContent = "Texto";
+    const sub = document.createElement("p");
+    sub.className = "av-insp-sub"; sub.textContent = "Duplo clique no texto do palco também abre aqui. Arraste para mover; a bolinha muda o tamanho.";
+    const area = document.createElement("textarea");
+    area.id = "av-campo-texto"; area.className = "av-campo-texto"; area.rows = 3; area.value = c.texto;
+    area.spellcheck = true;
+    let guardou = false;
+    area.addEventListener("input", () => {
+      if (!guardou) { guardar(); guardou = true; }
+      c.texto = area.value; posicionarSobre(); marcarMudanca();
+    });
+    area.addEventListener("change", () => { guardou = false; desenharLinha(); });
+
+    const rotulo = (txt) => { const p = document.createElement("p"); p.className = "rotulo"; p.textContent = txt; return p; };
+    const modelos = grupoBotoes(Object.entries(MODELOS_TEXTO).map(([k, m]) => [k, m.nome]), null,
+                                (k) => aplicarModeloTexto(c, k), "av-escolhas av-modelos");
+    const fontes = grupoBotoes(Object.keys(estado.estilos || {}).map((id) => {
+      const f = infoFonte(id);
+      return [id, estado.estilos[id].nome, `font-family:"${f.familia}";font-weight:${f.peso};font-style:${f.italico ? "italic" : "normal"};font-size:15px`];
+    }), c.fonte, (v) => (c.fonte = v));
+    const alinhar = grupoBotoes([["esquerda", "⟸ esquerda"], ["centro", "centro"], ["direita", "direita ⟹"]], c.alinhamento,
+                                (v) => (c.alinhamento = v));
+    const pct = (v) => `${Math.round(v * 100)}%`;
+    const tam = deslizante("Tamanho", c.tamanho, 0.015, 0.3, 0.001, (v) => `${(v * 100).toFixed(1).replace(".", ",")}%`, (v) => (c.tamanho = v));
+    tam.dataset.aoVivo = "1";
+    tam.addEventListener("atualizar", () => { tam.querySelector("input").value = c.tamanho; tam.querySelector("output").textContent = `${(c.tamanho * 100).toFixed(1).replace(".", ",")}%`; });
+    const corT = linhaCor("Cor da letra", c.cor, (v) => (c.cor = v));
+
+    const borda = document.createElement("div");
+    borda.className = "av-ajustes";
+    borda.append(
+      deslizante("Contorno", c.contorno.largura, 0, 0.2, 0.005, pct, (v) => (c.contorno.largura = v)),
+      linhaCor("Cor do contorno", c.contorno.cor, (v) => (c.contorno.cor = v)),
+      deslizante("Sombra", c.sombra.dist, 0, 0.2, 0.005, pct, (v) => (c.sombra.dist = v)),
+      deslizante("Opac. sombra", c.sombra.opac, 0, 1, 0.01, pct, (v) => (c.sombra.opac = v)),
+      linhaCor("Cor da sombra", c.sombra.cor, (v) => (c.sombra.cor = v)));
+    const caixa = grupoBotoes([[false, "só a letra"], [true, "letra com caixa"]], c.caixa.ligada, (v) => (c.caixa.ligada = v));
+    const caixaAj = document.createElement("div");
+    caixaAj.className = "av-ajustes";
+    if (c.caixa.ligada) {
+      caixaAj.append(linhaCor("Cor da caixa", c.caixa.cor, (v) => (c.caixa.cor = v)),
+                     deslizante("Opac. caixa", c.caixa.opac, 0, 1, 0.01, pct, (v) => (c.caixa.opac = v)));
+      borda.hidden = true;
+    }
+
+    const seg = (v) => `${v.toFixed(1).replace(".", ",")} s`;
+    const ent = grupoBotoes(ANIMS, c.entrada.tipo, (v) => (c.entrada.tipo = v), "av-escolhas av-pequenas");
+    const entD = deslizante("Duração", c.entrada.dur, 0, Math.min(3, dur(c)), 0.1, seg, (v) => (c.entrada.dur = v));
+    const sai = grupoBotoes(ANIMS.filter(([k]) => k !== "maquina"), c.saida.tipo, (v) => (c.saida.tipo = v), "av-escolhas av-pequenas");
+    const saiD = deslizante("Duração", c.saida.dur, 0, Math.min(3, dur(c)), 0.1, seg, (v) => (c.saida.dur = v));
+    const ver = botao("▶ Ver animação", () => { irPara(c.inicio); tocar(); });
+
+    const campos = document.createElement("div");
+    campos.className = "av-campos";
+    campos.append(
+      campoTempo("Começa em", c.inicio, (v) => (c.inicio = limitar(v, 0, Math.max(0, total() - MINIMO)))),
+      campoTempo("Duração", dur(c), (v) => (c.fim = limitar(v, MINIMO, 3600))));
+
+    const grade = document.createElement("div");
+    grade.className = "av-posicoes";
+    [0, 1, 2].forEach((li) => [0, 1, 2].forEach((col) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.title = ["em cima", "no meio", "embaixo"][li] + ", " + ["à esquerda", "no centro", "à direita"][col];
+      b.addEventListener("click", () => {
+        guardar();
+        c.alinhamento = ["esquerda", "centro", "direita"][col];
+        c.x = [0.06, 0.5, 0.94][col];
+        c.y = [0.12, 0.5, 0.86][li];
+        depoisDeMudar();
+      });
+      grade.appendChild(b);
+    }));
+
+    box.append(titulo, sub, area, rotulo("Modelos prontos"), modelos, rotulo("Fonte"), fontes, tam, corT,
+               rotulo("Alinhamento e lugar"), alinhar, grade, rotulo("Acabamento"), caixa, caixaAj, borda,
+               rotulo("Entrada"), ent, entD, rotulo("Saída"), sai, saiD, ver, rotulo("Tempo"), campos, botoesClipe());
+  }
+
+  // modelos de texto (só o visual; o texto e o tempo continuam os seus)
+  const MODELOS_TEXTO = {
+    titulo:   { nome: "Título", fonte: "filosofico", tamanho: 0.12, x: 0.5, y: 0.45, alinhamento: "centro", cor: "#F2E8D5",
+                contorno: { cor: "#1A1410", largura: 0.03 }, sombra: { cor: "#000000", dist: 0.05, opac: 0.55 }, caixa: { ligada: false },
+                entrada: { tipo: "zoom", dur: 0.8 }, saida: { tipo: "suave", dur: 0.6 } },
+    subtitulo:{ nome: "Subtítulo", fonte: "classico", tamanho: 0.055, x: 0.5, y: 0.6, alinhamento: "centro", cor: "#FFFFFF",
+                contorno: { cor: "#000000", largura: 0.06 }, sombra: { cor: "#000000", dist: 0.03, opac: 0.5 }, caixa: { ligada: false },
+                entrada: { tipo: "subir", dur: 0.5 }, saida: { tipo: "suave", dur: 0.4 } },
+    rodape:   { nome: "Rodapé", fonte: "classico", tamanho: 0.045, x: 0.06, y: 0.84, alinhamento: "esquerda", cor: "#FFFFFF",
+                contorno: { cor: "#000000", largura: 0 }, sombra: { cor: "#000000", dist: 0, opac: 0 },
+                caixa: { ligada: true, cor: "#14110F", opac: 0.8 }, entrada: { tipo: "esquerda", dur: 0.5 }, saida: { tipo: "suave", dur: 0.4 } },
+    citacao:  { nome: "Citação", fonte: "filosofico", tamanho: 0.07, x: 0.5, y: 0.5, alinhamento: "centro", cor: "#F2E8D5",
+                contorno: { cor: "#1A1410", largura: 0.02 }, sombra: { cor: "#000000", dist: 0.04, opac: 0.6 }, caixa: { ligada: false },
+                entrada: { tipo: "desfoque", dur: 1.0 }, saida: { tipo: "suave", dur: 0.8 } },
+    gamer:    { nome: "Gamer", fonte: "tecnologico", tamanho: 0.09, x: 0.5, y: 0.5, alinhamento: "centro", cor: "#E9F7FF",
+                contorno: { cor: "#06121F", largura: 0.08 }, sombra: { cor: "#00C2FF", dist: 0.05, opac: 0.6 }, caixa: { ligada: false },
+                entrada: { tipo: "zoom", dur: 0.4 }, saida: { tipo: "suave", dur: 0.3 } },
+    escrita:  { nome: "Escrita", fonte: "manuscrito", tamanho: 0.1, x: 0.5, y: 0.5, alinhamento: "centro", cor: "#FFF4E0",
+                contorno: { cor: "#2A1E14", largura: 0.035 }, sombra: { cor: "#000000", dist: 0.045, opac: 0.5 }, caixa: { ligada: false },
+                entrada: { tipo: "maquina", dur: 1.5 }, saida: { tipo: "suave", dur: 0.5 } },
+  };
+  function aplicarModeloTexto(c, k) {
+    const m = clonar(MODELOS_TEXTO[k]);
+    delete m.nome;
+    m.caixa = { cor: "#14110F", opac: 0.75, ...m.caixa };
+    Object.assign(c, m);
+  }
+  function novoTexto() {
+    if (!ev.v1.length) return status("Abra um vídeo primeiro.");
+    guardar();
+    const inicio = ev.T >= total() - MINIMO ? 0 : ev.T;
+    const c = { id: novoId(), texto: "Escreva aqui", inicio, ini: 0, fim: Math.min(3, total() - inicio), vel: 1 };
+    aplicarModeloTexto(c, "titulo");
+    ev.tx.push(c);
+    ev.sel = new Set([c.id]);
+    depoisDeMudar();
+    abrirAba("clipe");
+    setTimeout(() => { const a = $("av-campo-texto"); if (a) { a.focus(); a.select(); } }, 30);
+  }
+  $("av-texto").addEventListener("click", novoTexto);
+  $("av-novo-texto").addEventListener("click", novoTexto);
+
+  // atalhos de sobreposição
+  function aplicarPreset(c, tipo) {
+    guardar();
+    const info = fonte(c).info;
+    const pw = palco.clientWidth, ph = palco.clientHeight;
+    const ajustarCanto = (esc, margem = 0.04) => {
+      c.escala = esc;
+      const h = (esc * pw * info.altura / info.largura) / ph;
+      c.x = 1 - margem - esc / 2; c.y = 1 - margem - h / 2;
+    };
+    if (tipo === "pip") { ajustarCanto(0.32); c.borda = { cor: "#FFFFFF", largura: 0.012 }; c.opacidade = 1; c.fade_in = c.fade_out = 0.3; }
+    else if (tipo === "marca") {
+      ajustarCanto(0.12, 0.03); c.opacidade = 0.55; c.borda = { cor: "#FFFFFF", largura: 0 };
+      c.inicio = 0;
+      if (ehFoto(c)) c.fim = c.ini + total();
+      c.fade_in = c.fade_out = 0;
+    } else if (tipo === "cheia") {
+      const aFinal = proporcaoFinal(), aInfo = info.largura / info.altura;
+      c.escala = aInfo >= aFinal ? 1 : aInfo / aFinal;
+      c.x = 0.5; c.y = 0.5; c.borda = { cor: "#FFFFFF", largura: 0 };
+    }
+    depoisDeMudar();
+  }
+  function marcaDagua(fid) {
+    if (!ev.v1.length) return;
+    adicionarPorCima(fid);
+    const c = ev.v2[ev.v2.length - 1];
+    aplicarPreset(c, "marca");
+    ev.historico.pop();                              // um "desfazer" só para as duas coisas
+    status("Marca d'água no canto, do começo ao fim. Ajuste na aba Clipe.");
+  }
+  // velocidade: o trecho da fonte é o mesmo; muda quanto tempo ele ocupa
+  function seletorVelocidade(c) {
+    const d = document.createElement("div");
+    d.className = "av-bloco";
+    d.innerHTML = `<p class="rotulo">Velocidade <span class="av-nota">o som acompanha, sem mudar o tom</span></p>
+      <div class="av-velocidades">${VELOCIDADES.map((v) =>
+        `<button type="button" data-v="${v}" class="${vel(c) === v ? "ativo" : ""}">${String(v).replace(".", ",")}×</button>`).join("")}</div>`;
+    d.querySelectorAll("[data-v]").forEach((b) => b.addEventListener("click", () => {
+      const nova = Number(b.dataset.v);
+      if (nova === vel(c)) return;
+      guardar();
+      const p = posicoes().find((q) => q.c.id === c.id);
+      const antes = dur(c);
+      c.vel = nova;
+      if (p) empurrarSobreposicoes(p.b - 0.001, dur(c) - antes);
+      depoisDeMudar();
+    }));
+    return d;
+  }
+  function seletorTransicao(c, i) {
+    const d = document.createElement("div");
+    d.className = "av-bloco";
+    d.innerHTML = `<p class="rotulo">Entrada</p>
+      <button type="button" class="botao-pequeno av-entrada">${c.transicao
+        ? `${iconeTransicao(c.transicao.tipo)} ${nomeTransicao(c.transicao.tipo)} · ${c.transicao.dur.toFixed(2).replace(".", ",")} s`
+        : "◇ Corte seco — escolher transição"}</button>`;
+    d.querySelector("button").addEventListener("click", (e) => abrirTransicao(i, e.currentTarget));
+    return d;
+  }
+  function botoesClipe() {
+    const d = document.createElement("div");
+    d.className = "av-insp-acoes";
+    [["Duplicar", duplicar], ["Copiar", copiar], ["Remover", remover]].forEach(([nome, f]) => {
+      const b = document.createElement("button");
+      b.className = "botao-pequeno" + (nome === "Remover" ? " perigo" : "");
+      b.type = "button"; b.textContent = nome;
+      b.addEventListener("click", f);
+      d.appendChild(b);
+    });
+    return d;
+  }
+
+  /* ============================================= capa */
+  $("av-salvar-capa").addEventListener("click", async () => {
+    if (!ev.principal) return;
+    pausar();
+    $("av-salvar-capa").disabled = true;
+    const r = await api.edicao_capa(projeto(), ev.T, ev.destino);
+    $("av-salvar-capa").disabled = false;
+    if (r.problema) return avisar(r.problema.titulo, r.problema.mensagem, true, r.problema.dica);
+    $("av-capa-img").src = r.url;
+    $("av-capa-nome").textContent = r.nome;
+    $("av-capa-salva").hidden = false;
+    $("av-capa-salva").dataset.caminho = r.caminho;
+    avisar("Capa salva", r.nome);
+  });
+  $("av-capa-pasta").addEventListener("click", () => api?.abrir_pasta_de?.($("av-capa-salva").dataset.caminho));
+
+  /* ============================================= Fase E */
+  /* ---- tela verde na prévia: o vídeo é desenhado num canvas e a cor escolhida vira transparência.
+          As contas imitam o "chromakey" do FFmpeg (distância na parte de cor, U e V). */
+  const telas = new Map();                          // id do clipe → {canvas, trabalho}
+  function uvDe(hex) {
+    const n = parseInt(hex.slice(1), 16), r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+    return [-0.169 * r - 0.331 * g + 0.5 * b + 128, 0.5 * r - 0.419 * g - 0.081 * b + 128];
+  }
+  function desenharTelaVerde(o, el) {
+    let t = telas.get(o.id);
+    if (!t) {
+      const canvas = document.createElement("canvas");
+      canvas.className = "av-chroma";
+      canvas.style.pointerEvents = "none";
+      $("av-sobre").appendChild(canvas);
+      t = { canvas, ctx: canvas.getContext("2d", { willReadFrequently: true }) };
+      telas.set(o.id, t);
+    }
+    const w0 = ehVideo(el) ? el.videoWidth : el.naturalWidth, h0 = ehVideo(el) ? el.videoHeight : el.naturalHeight;
+    if (!w0) return;
+    const leve = document.body.classList.contains("modo-leve");
+    const larg = Math.min(leve ? 240 : 480, w0), alt = Math.round(larg * h0 / w0);
+    if (t.canvas.width !== larg) { t.canvas.width = larg; t.canvas.height = alt; }
+    Object.assign(t.canvas.style, { left: el.style.left, top: el.style.top, width: el.style.width, height: el.style.height, transform: el.style.transform,
+                                    opacity: el.style.opacity, boxShadow: el.style.boxShadow, webkitMaskImage: el.style.webkitMaskImage,
+                                    display: el.classList.contains("av-oculto") ? "none" : "block" });
+    if (el.classList.contains("av-oculto")) return;
+    if (leve && ev.tocando && (t.n = (t.n || 0) + 1) % 2) return;   // modo leve: metade dos quadros ao tocar
+    try {
+      t.ctx.drawImage(el, 0, 0, larg, alt);
+      const img = t.ctx.getImageData(0, 0, larg, alt), d = img.data;
+      const [ku, kv] = uvDe(o.chroma.cor);
+      const sim = o.chroma.semelhanca, suave = o.chroma.suavidade, verde = parseInt(o.chroma.cor.slice(3, 5), 16) >= parseInt(o.chroma.cor.slice(5, 7), 16);
+      for (let i = 0; i < d.length; i += 4) {
+        const r = d[i], g = d[i + 1], b = d[i + 2];
+        const u = -0.169 * r - 0.331 * g + 0.5 * b + 128, v = 0.5 * r - 0.419 * g - 0.081 * b + 128;
+        const dif = Math.hypot(u - ku, v - kv) / 255 / Math.SQRT2 * 2;
+        let a = dif < sim ? 0 : suave > 0.001 ? Math.min(1, (dif - sim) / suave) : 1;
+        d[i + 3] = a * 255;
+        if (o.chroma.despill && a > 0) {           // tira o reflexo verde (ou azul) que sobra
+          if (verde && g > (r + b) / 2) d[i + 1] = (r + b) / 2;
+          if (!verde && b > (r + g) / 2) d[i + 2] = (r + g) / 2;
+        }
+      }
+      t.ctx.putImageData(img, 0, 0);
+      el.style.visibility = "hidden";              // mostra o canvas no lugar do vídeo
+    } catch {
+      el.style.visibility = "";                    // sem permissão de ler os pixels: mostra o vídeo normal
+    }
+  }
+  function atualizarTelasVerdes() {
+    const vivos = new Set(ev.v2.filter((o) => o.chroma?.ligado).map((o) => o.id));
+    telas.forEach((t, id) => { if (!vivos.has(id)) { t.canvas.remove(); telas.delete(id); const el = sobre.get(id); if (el) el.style.visibility = ""; } });
+    ev.v2.forEach((o) => { if (o.chroma?.ligado && sobre.get(o.id)) desenharTelaVerde(o, sobre.get(o.id)); });
+  }
+
+  // máscara na prévia (CSS)
+  function mascaraCss(o) {
+    const m = o.mascara;
+    if (!m?.forma) return "";
+    const s = Math.round((1 - (m.suave || 0) * 2) * 100);
+    if (m.forma === "elipse") return `radial-gradient(closest-side, #000 ${s}%, transparent 100%)`;
+    // cantos arredondados: um retângulo com bordas redondas (a suavidade fica só no arquivo final)
+    const el = sobre.get(o.id);
+    const lado = el ? Math.min(parseFloat(el.style.width), parseFloat(el.style.height)) : 100;
+    const r = (m.raio || 0) * lado;
+    const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='100' height='100' preserveAspectRatio='none'><rect width='100%' height='100%' rx='${r}' ry='${r}'/></svg>`;
+    return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+  }
+
+  function blocoTelaVerde(c) {
+    const d = document.createElement("div");
+    d.className = "av-bloco";
+    const r = document.createElement("p"); r.className = "rotulo"; r.textContent = "Tela verde";
+    const lig = grupoBotoes([[false, "desligada"], [true, "tirar o fundo"]], !!c.chroma?.ligado, (v) => {
+      c.chroma = { cor: "#00FF00", semelhanca: 0.25, suavidade: 0.08, despill: true, ...(c.chroma || {}), ligado: v };
+    });
+    d.append(r, lig);
+    if (c.chroma?.ligado) {
+      const aj = document.createElement("div");
+      aj.className = "av-ajustes"; aj.style.width = "100%";
+      const pct = (v) => `${Math.round(v * 100)}%`;
+      aj.append(
+        linhaCor("Cor do fundo", c.chroma.cor, (v) => (c.chroma.cor = v)),
+        deslizante("Alcance", c.chroma.semelhanca, 0.01, 0.6, 0.005, pct, (v) => (c.chroma.semelhanca = v)),
+        deslizante("Suavidade", c.chroma.suavidade, 0, 0.4, 0.005, pct, (v) => (c.chroma.suavidade = v)));
+      const atalhos = document.createElement("div");
+      atalhos.className = "av-insp-acoes";
+      atalhos.append(
+        botao("verde", () => { guardar(); c.chroma.cor = "#00FF00"; depoisDeMudar(); }),
+        botao("azul", () => { guardar(); c.chroma.cor = "#0047BB"; depoisDeMudar(); }),
+        botao("💧 pegar do palco", () => pegarCor(c), "Clique no fundo da sobreposição, no palco"));
+      const desp = document.createElement("label");
+      desp.className = "av-chave";
+      desp.innerHTML = `<input type="checkbox" ${c.chroma.despill ? "checked" : ""}><span></span>Tirar o reflexo da cor (pele e cabelo)`;
+      desp.querySelector("input").addEventListener("change", (e) => { guardar(); c.chroma.despill = e.target.checked; depoisDeMudar(); });
+      d.append(atalhos, aj, desp, botao("Prévia exata deste quadro", previaExata, "O FFmpeg faz este quadro igual ao arquivo final"));
+    }
+    return d;
+  }
+  // conta-gotas: o próximo clique no palco pega a cor daquele ponto da sobreposição
+  function pegarCor(c) {
+    const el = sobre.get(c.id);
+    if (!el || el.classList.contains("av-oculto")) return status("Leve a agulha para um momento em que a sobreposição aparece.");
+    status("Clique no fundo (verde/azul) da sobreposição, no palco.");
+    palco.classList.add("pegando-cor");
+    const pegar = (e) => {
+      e.stopPropagation(); e.preventDefault();
+      palco.classList.remove("pegando-cor");
+      palco.removeEventListener("pointerdown", pegar, true);
+      const r = el.getBoundingClientRect();
+      const w0 = ehVideo(el) ? el.videoWidth : el.naturalWidth, h0 = ehVideo(el) ? el.videoHeight : el.naturalHeight;
+      const x = (e.clientX - r.left) / r.width * w0, y = (e.clientY - r.top) / r.height * h0;
+      try {
+        const cv = document.createElement("canvas"); cv.width = 1; cv.height = 1;
+        const ctx = cv.getContext("2d");
+        ctx.drawImage(el, x, y, 1, 1, 0, 0, 1, 1);
+        const [rr, gg, bb] = ctx.getImageData(0, 0, 1, 1).data;
+        guardar();
+        c.chroma.cor = "#" + [rr, gg, bb].map((v) => v.toString(16).padStart(2, "0")).join("").toUpperCase();
+        depoisDeMudar();
+        status(`Cor do fundo: ${c.chroma.cor}`);
+      } catch { status("Não consegui ler a cor deste vídeo; escolha a cor na caixinha.", true); }
+    };
+    palco.addEventListener("pointerdown", pegar, true);
+  }
+  function blocoMascara(c) {
+    const d = document.createElement("div");
+    d.className = "av-bloco";
+    const r = document.createElement("p"); r.className = "rotulo"; r.textContent = "Máscara";
+    const formas = grupoBotoes([["", "nenhuma"], ["elipse", "◯ círculo"], ["arredondado", "▢ cantos redondos"]], c.mascara?.forma || "",
+                               (v) => (c.mascara = v ? { raio: 0.15, suave: 0, ...(c.mascara || {}), forma: v } : null));
+    d.append(r, formas);
+    if (c.mascara?.forma) {
+      const aj = document.createElement("div");
+      aj.className = "av-ajustes"; aj.style.width = "100%";
+      const pct = (v) => `${Math.round(v * 100)}%`;
+      if (c.mascara.forma === "arredondado") aj.append(deslizante("Cantos", c.mascara.raio, 0, 0.5, 0.01, pct, (v) => (c.mascara.raio = v)));
+      aj.append(deslizante("Borda suave", c.mascara.suave, 0, 0.3, 0.01, pct, (v) => (c.mascara.suave = v)));
+      d.append(aj);
+      if (c.borda?.largura) {
+        const n = document.createElement("p"); n.className = "av-nota-longa";
+        n.textContent = "Com máscara, a moldura não é usada.";
+        d.append(n);
+      }
+    }
+    return d;
+  }
+
+  function blocoEstabilizar(c) {
+    const d = document.createElement("div");
+    d.className = "av-bloco";
+    const r = document.createElement("p"); r.className = "rotulo";
+    r.innerHTML = `Estabilizar <span class="av-nota">só no arquivo final: ele analisa os tremores antes de exportar</span>`;
+    d.append(r, grupoBotoes([[0, "desligado"], [1, "leve"], [2, "médio"], [3, "forte"]], c.estab || 0, (v) => (c.estab = v)));
+    return d;
+  }
+
+  /* ---- Fase J: pontos de animação (keyframes) de uma sobreposição */
+  function blocoMovimento(c) {
+    const d = document.createElement("div");
+    d.className = "av-bloco av-movimento";
+    const kf = c.kf || [];
+    const r = document.createElement("p"); r.className = "rotulo";
+    r.innerHTML = `Animação <span class="av-nota">${kf.length
+      ? "mexa a posição, o tamanho, o giro ou a opacidade em outro instante: vira um ponto novo"
+      : "marque um ponto, ande com a agulha e mude o que quiser: o GG-TIC anima entre os pontos"}</span>`;
+    const u = limitar(ev.T - c.inicio, 0, dur(c));
+    const aqui = kf.findIndex((p) => Math.abs(p.t - u) < 0.04);
+    const acoes = document.createElement("div");
+    acoes.className = "av-insp-acoes";
+    const ir = (dir) => {
+      const alvo = dir < 0 ? [...kf].reverse().find((p) => p.t < u - 0.04) : kf.find((p) => p.t > u + 0.04);
+      if (alvo) irPara(c.inicio + alvo.t);
+    };
+    acoes.append(
+      botao(aqui >= 0 ? "◆ Ponto aqui (já existe)" : "◆ Ponto aqui", () => { guardar(); gravarPonto(c, u); c._ultimo = null; depoisDeMudar(); },
+            "Guarda a posição, o tamanho, o giro e a opacidade deste instante"),
+      botao("◀", () => ir(-1), "Ponto anterior"), botao("▶", () => ir(1), "Próximo ponto"));
+    if (aqui >= 0) acoes.append(botao("✕ Tirar este ponto", () => { guardar(); c.kf.splice(aqui, 1); c._ultimo = null; depoisDeMudar(); }));
+    d.append(r, acoes);
+    if (kf.length) {
+      const lista = document.createElement("div");
+      lista.className = "av-kf-lista";
+      kf.forEach((p, i) => {
+        const b = document.createElement("button");
+        b.type = "button"; b.className = i === aqui ? "ativo" : "";
+        b.textContent = `◆ ${relogio(c.inicio + p.t)}`;
+        b.title = `x ${Math.round(p.x * 100)}% · y ${Math.round(p.y * 100)}% · tamanho ${Math.round(p.escala * 100)}% · giro ${Math.round(p.rot)}°`;
+        b.addEventListener("click", () => irPara(c.inicio + p.t));
+        lista.append(b);
+      });
+      d.append(lista, grupoBotoes([[true, "suave (acelera e freia)"], [false, "linha reta"]], kf[kf.length - 1].suave !== false,
+        (v) => c.kf.forEach((p) => (p.suave = v))));
+      d.append(botao("Tirar a animação", () => { guardar(); c.kf = []; c._ultimo = null; depoisDeMudar(); status("Animação tirada: ficou parado como está agora."); }));
+    }
+    return d;
+  }
+  /* ---- Fase J: câmera do Vídeo 1 (zoom dinâmico e giro) */
+  function blocoCamera(c) {
+    const d = document.createElement("div");
+    d.className = "av-bloco av-camera";
+    const r = document.createElement("p"); r.className = "rotulo";
+    r.innerHTML = `Câmera <span class="av-nota">zoom que anda (Ken Burns), zoom parado e girar sem bordas</span>`;
+    const z = c.zoom || { de: 1, para: 1, x: 0.5, y: 0.5, suave: true };
+    const usar = (novo) => { c.zoom = novo && (Math.abs(novo.de - 1) > 1e-3 || Math.abs(novo.para - 1) > 1e-3) ? novo : null; };
+    d.append(r, grupoBotoes([
+      ["nada", "nenhum"], ["entrar", "aproximar devagar"], ["sair", "afastar devagar"], ["parado", "zoom parado 1,2×"],
+    ], !c.zoom ? "nada" : z.de < z.para ? "entrar" : z.de > z.para ? "sair" : "parado", (v) => {
+      const base = { x: z.x, y: z.y, suave: true };
+      usar({ nada: null, entrar: { ...base, de: 1, para: 1.3 }, sair: { ...base, de: 1.3, para: 1 }, parado: { ...base, de: 1.2, para: 1.2 } }[v]);
+    }));
+    const aj = document.createElement("div");
+    aj.className = "av-ajustes";
+    const vz = (v) => `${v.toFixed(2).replace(".", ",")}×`, pct = (v) => `${Math.round(v * 100)}%`;
+    const muda = (f) => (v) => { const n = { ...(c.zoom || z) }; f(n, v); usar(n); mostrarQuadro(); };
+    aj.append(
+      deslizante("Zoom no começo", z.de, 1, 3, 0.01, vz, muda((n, v) => (n.de = v))),
+      deslizante("Zoom no fim", z.para, 1, 3, 0.01, vz, muda((n, v) => (n.para = v))),
+      deslizante("Mira horizontal", z.x, 0, 1, 0.01, pct, muda((n, v) => (n.x = v))),
+      deslizante("Mira vertical", z.y, 0, 1, 0.01, pct, muda((n, v) => (n.y = v))),
+      deslizante("Girar", c.rot || 0, -180, 180, 0.5, (v) => `${String(+v.toFixed(1)).replace(".", ",")}°`, (v) => { c.rot = v; mostrarQuadro(); }));
+    d.append(aj);
+    return d;
+  }
+
+  /* ============================================= Fase L: inteligência artificial (no seu computador) */
+  const iaEspera = new Map();                        // tarefa → resolve (quando o Python avisa que acabou)
+  let iaSituacao = null;
+  async function situacaoIa() { iaSituacao = (await api?.ia_situacao?.()) || []; return iaSituacao; }
+  function esperarIa(tarefa) { return new Promise((res) => iaEspera.set(tarefa, res)); }
+  function mostrarIa(texto, valor) {
+    $("av-ia").hidden = texto == null;
+    if (texto != null) $("av-ia-texto").textContent = texto;
+    if (valor != null) $("av-ia-barra").style.width = `${Math.round(valor * 100)}%`;
+  }
+  $("av-ia-cancelar").addEventListener("click", () => { api?.ia_cancelar?.(); mostrarIa("Cancelando…"); });
+  const NOMES_IA = { fundo: "Tirando o fundo", rostos: "Procurando rostos", rastrear: "Seguindo o objeto" };
+  function receberIa(e) {
+    if (e.etapa === "progresso") {
+      const baixando = e.tarefa.startsWith("baixar:");
+      mostrarIa(`${baixando ? "Baixando o modelo" : NOMES_IA[e.tarefa] || "IA"}… ${Math.round(e.valor * 100)}%`, e.valor);
+      return;
+    }
+    mostrarIa(null);
+    const res = iaEspera.get(e.tarefa);
+    iaEspera.delete(e.tarefa);
+    if (!e.ok) {
+      if (e.cancelado) status("Cancelado.");
+      else if (e.problema) avisar(e.problema.titulo, e.problema.mensagem, true, e.problema.dica);
+    }
+    res?.(e.ok ? e : null);
+  }
+  // baixa o modelo na primeira vez (pergunta antes)
+  async function garantirModelo(id) {
+    const m = (await situacaoIa()).find((x) => x.id === id);
+    if (!m) return false;
+    if (m.baixado) return true;
+    if (!confirm(`Para isso o GG-TIC precisa baixar o modelo "${m.nome}" (${String(m.mb).replace(".", ",")} MB), uma vez só.\nTudo roda no seu computador; nada do seu vídeo sai daqui.\n\nBaixar agora?`)) return false;
+    if (!(await api.ia_baixar(id))) { status("Já tem um trabalho de IA rodando.", true); return false; }
+    mostrarIa("Baixando o modelo…", 0);
+    return !!(await esperarIa(`baixar:${id}`));
+  }
+  async function rodarIa(tarefa, chamada) {
+    if (!(await chamada())) { status("Já tem um trabalho de IA rodando. Espere ou cancele.", true); return null; }
+    mostrarIa(`${NOMES_IA[tarefa]}…`, 0);
+    return esperarIa(tarefa);
+  }
+  // ---- coordenadas: fonte (0–1 do quadro original) ↔ palco (0–1 do quadro final)
+  function fonteParaPalco(info, xs, ys) {
+    const A = proporcaoFinal(), W = info.largura, H = info.altura;
+    if (precisaDesfocar(info)) {
+      const as = W / H;
+      return as > A ? { x: xs, y: 0.5 + (ys - 0.5) * (A / as), kx: 1, ky: A / as }
+                    : { x: 0.5 + (xs - 0.5) * (as / A), y: ys, kx: as / A, ky: 1 };
+    }
+    const r = recorte(W, H, A);
+    return { x: (xs * W - r.x) / r.w, y: (ys * H - r.y) / r.h, kx: W / r.w, ky: H / r.h };
+  }
+  function palcoParaFonte(info, xp, yp) {
+    const A = proporcaoFinal(), W = info.largura, H = info.altura;
+    if (precisaDesfocar(info)) {
+      const as = W / H;
+      return as > A ? { x: xp, y: 0.5 + (yp - 0.5) / (A / as), kx: 1, ky: as / A } : { x: 0.5 + (xp - 0.5) / (as / A), y: yp, kx: A / as, ky: 1 };
+    }
+    const r = recorte(W, H, A);
+    return { x: (r.x + xp * r.w) / W, y: (r.y + yp * r.h) / H, kx: r.w / W, ky: r.h / H };
+  }
+  // ---- 1) tirar o fundo de um vídeo por cima
+  function blocoIaSobre(c) {
+    const d = document.createElement("div");
+    d.className = "av-bloco av-ia-bloco";
+    const f = fonte(c);
+    const r = document.createElement("p"); r.className = "rotulo";
+    r.innerHTML = `✨ Tirar o fundo (IA) <span class="av-nota">recorta a pessoa, sem tela verde · roda no seu computador</span>`;
+    d.append(r);
+    if (f.info.previa_alfa) {
+      d.append(grupoBotoes([[false, "com o fundo"], [true, "só a pessoa"]], !!c.sem_fundo, (v) => (c.sem_fundo = v)));
+    } else {
+      d.append(botao("✨ Tirar o fundo deste vídeo", async () => {
+        if (!(await garantirModelo("fundo"))) return;
+        const r2 = await rodarIa("fundo", () => api.ia_remover_fundo(c.fonte));
+        if (!r2) return;
+        f.info.matte = true; f.info.previa_alfa = r2.resultado.url;
+        guardar(); c.sem_fundo = true; depoisDeMudar();
+        status(`Fundo tirado em ${relogio(r2.segundos, false)}. Os outros clipes deste vídeo também podem usar (sem refazer).`);
+      }, "A primeira vez leva alguns minutos (o vídeo inteiro é analisado); depois fica guardado"));
+    }
+    return d;
+  }
+  // ---- 2) desfocar rostos de um clipe do Vídeo 1
+  function blocoIaRostos(c) {
+    const d = document.createElement("div");
+    d.className = "av-bloco av-ia-bloco";
+    const r = document.createElement("p"); r.className = "rotulo";
+    r.innerHTML = `✨ Rostos (IA) <span class="av-nota">acha os rostos deste clipe e põe um desfoque que segue cada um</span>`;
+    d.append(r, botao("✨ Desfocar os rostos", async () => {
+      if (!(await garantirModelo("rostos"))) return;
+      const r2 = await rodarIa("rostos", () => api.ia_rostos(c.fonte, c.ini, c.fim));
+      if (!r2) return;
+      const trilhas = r2.resultado || [];
+      if (!trilhas.length) return status("Nenhum rosto encontrado neste clipe.");
+      const p = posicoes().find((q) => q.c.id === c.id), info = fonte(c).info, v = vel(c);
+      const seq = (ts) => p.a + (ts - c.ini) / v;
+      guardar();
+      trilhas.forEach((tr) => {
+        const inicio = limitar(seq(tr.inicio), 0, total() - MINIMO), fim = limitar(seq(tr.fim) + 0.3, inicio + MINIMO, total());
+        const pts = tr.pontos.map((q) => {
+          const g = fonteParaPalco(info, q.x, q.y);
+          return { t: +(seq(q.t) - inicio).toFixed(3), x: g.x, y: g.y, escala: 1, opacidade: 1, rot: 0, suave: false };
+        });
+        const g0 = fonteParaPalco(info, 0.5, 0.5);
+        ev.fx.push({ id: novoId(), regiao: true, inicio, ini: 0, fim: fim - inicio, vel: 1, x: pts[0].x, y: pts[0].y,
+                     w: limitar(tr.w * g0.kx * 1.45, 0.03, 1), h: limitar(tr.h * g0.ky * 1.45, 0.03, 1),
+                     forma: "elipse", tipo: "desfoque", forca: 0.75, kf: pts.length > 1 ? pts : [] });
+      });
+      depoisDeMudar();
+      status(`${trilhas.length} rosto${trilhas.length > 1 ? "s" : ""} com desfoque que acompanha. Confira na prévia; cada um vira uma região (dá para mudar ou apagar).`);
+    }, "Procura rostos em todo o clipe (8 vezes por segundo)"));
+    return d;
+  }
+  // ---- 3) seguir um objeto (sobreposição ou região)
+  function blocoSeguir(c) {
+    const d = document.createElement("div");
+    d.className = "av-bloco av-ia-bloco";
+    const r = document.createElement("p"); r.className = "rotulo";
+    const regiao = faixaDe(c.id) === "fx";
+    r.innerHTML = `🎯 Seguir um objeto <span class="av-nota">${regiao
+      ? "ponha a região em cima do objeto e clique: ela anda com ele"
+      : "ponha isto em cima do objeto (ex.: um adesivo na bola) e clique: vira uma animação que segue"}</span>`;
+    d.append(r, botao("🎯 Seguir daqui", async () => {
+      const p = clipeEm(ev.T);
+      if (!p || ehFoto(p.c)) return status("Ponha a agulha num trecho de vídeo do Vídeo 1.", true);
+      const info = fonte(p.c).info, v = vel(p.c);
+      const u0 = ev.T - c.inicio;
+      if (u0 < 0 || u0 > dur(c)) return status("Ponha a agulha dentro do tempo deste item.", true);
+      const atual = { x: c.x, y: c.y };
+      const larg = regiao ? c.w : c.escala * 0.7, alt = regiao ? c.h : c.escala * 0.7 * (fonte(c).info.altura / fonte(c).info.largura) * proporcaoFinal();
+      const s0 = palcoParaFonte(info, atual.x, atual.y);
+      const caixa = { x: s0.x, y: s0.y, w: limitar(larg * s0.kx, 0.01, 1), h: limitar(alt * s0.ky, 0.01, 1) };
+      const tsIni = p.c.ini + (ev.T - p.a) * v;
+      const tsFim = Math.min(p.c.fim, p.c.ini + (Math.min(c.inicio + dur(c), p.b) - p.a) * v);
+      const r2 = await rodarIa("rastrear", () => api.ia_rastrear(p.c.fonte, tsIni, tsFim, caixa));
+      if (!r2) return;
+      const pts = r2.resultado || [];
+      if (pts.length < 2) return status("Não consegui seguir: o objeto precisa ter contraste e aparecer bem no começo.", true);
+      guardar();
+      const base = { escala: c.escala ?? 1, opacidade: c.opacidade ?? 1, rot: c.rot || 0 };
+      c.kf = pts.map((q) => {
+        const g = fonteParaPalco(info, q.x, q.y);
+        return { ...base, t: +(p.a + (q.t - p.c.ini) / v - c.inicio).toFixed(3), x: g.x, y: g.y, suave: false };
+      });
+      c._ultimo = null;
+      depoisDeMudar();
+      const ate = c.inicio + c.kf[c.kf.length - 1].t;
+      status(`Seguindo até ${relogio(ate)}${ate < Math.min(c.inicio + dur(c), p.b) - 0.3 ? " (aí o objeto saiu de vista ou mudou demais)" : ""}. São ${c.kf.length} pontos de animação.`);
+    }, "Funciona dentro do clipe do Vídeo 1 que está na agulha"));
+    return d;
+  }
+
+  /* ---- desfoque/pixelado de regiões */
+  const fxEl = new Map();
+  function novaRegiao(tipo = "desfoque") {
+    if (!ev.v1.length) return status("Abra um vídeo primeiro.");
+    guardar();
+    const inicio = ev.T >= total() - MINIMO ? 0 : ev.T;
+    const f = { id: novoId(), regiao: true, inicio, ini: 0, fim: Math.min(4, total() - inicio), vel: 1,
+                x: 0.5, y: 0.45, w: 0.22, h: 0.28, forma: "elipse", tipo, forca: 0.6 };
+    ev.fx.push(f);
+    ev.sel = new Set([f.id]);
+    depoisDeMudar();
+    abrirAba("clipe");
+    status("Arraste a região no palco até o que quer esconder; a bolinha muda o tamanho.");
+  }
+  function desenharFx() {
+    const camadaF = $("av-fx");
+    const pw = palco.clientWidth, ph = palco.clientHeight;
+    const vivos = new Set(ev.fx.map((f) => f.id));
+    fxEl.forEach((el, id) => { if (!vivos.has(id)) { el.remove(); fxEl.delete(id); } });
+    ev.fx.forEach((f) => {
+      sincronizarMovimento(f);
+      let el = fxEl.get(f.id);
+      if (!el) {
+        el = document.createElement("div");
+        el.className = "av-regiao";
+        el.addEventListener("pointerdown", (e) => moverSobreposicao(e, f.id));
+        camadaF.appendChild(el);
+        fxEl.set(f.id, el);
+      }
+      const ativo = ativoV2(f, ev.T);
+      el.hidden = !ativo;
+      if (!ativo) return;
+      const w = f.w * pw, h = f.h * ph;
+      const borrao = f.tipo === "pixel" ? 6 + 10 * f.forca : (4 + 46 * f.forca) * (ph / (tamanhoFinal()[1] || 1080)) * 1.2;
+      Object.assign(el.style, { left: `${f.x * pw - w / 2}px`, top: `${f.y * ph - h / 2}px`, width: `${w}px`, height: `${h}px`,
+                                borderRadius: f.forma === "elipse" ? "50%" : "2px",
+                                backdropFilter: `blur(${borrao.toFixed(1)}px)${f.tipo === "pixel" ? " contrast(1.1)" : ""}`,
+                                webkitBackdropFilter: `blur(${borrao.toFixed(1)}px)` });
+      el.classList.toggle("pixel", f.tipo === "pixel");
+    });
+  }
+  function inspetorRegiao(box, c) {
+    const titulo = document.createElement("p");
+    titulo.className = "av-insp-titulo"; titulo.textContent = c.tipo === "pixel" ? "▦ Pixelado" : "◌ Desfoque";
+    const sub = document.createElement("p"); sub.className = "av-insp-sub";
+    sub.textContent = "Esconde um pedaço da imagem (rosto, placa, tela…). Arraste no palco; a bolinha muda o tamanho.";
+    const pct = (v) => `${Math.round(v * 100)}%`;
+    const tipo = grupoBotoes([["desfoque", "desfocar"], ["pixel", "pixelar"]], c.tipo, (v) => (c.tipo = v));
+    const forma = grupoBotoes([["elipse", "◯ oval"], ["retangulo", "▭ retângulo"]], c.forma, (v) => (c.forma = v));
+    const aj = document.createElement("div"); aj.className = "av-ajustes";
+    const lw = deslizante("Largura", c.w, 0.02, 1, 0.005, pct, (v) => (c.w = v));
+    const lh = deslizante("Altura", c.h, 0.02, 1, 0.005, pct, (v) => (c.h = v));
+    [[lw, "w"], [lh, "h"]].forEach(([el, k]) => {
+      el.dataset.aoVivo = "1";
+      el.addEventListener("atualizar", () => { el.querySelector("input").value = c[k]; el.querySelector("output").textContent = pct(c[k]); });
+    });
+    aj.append(deslizante("Força", c.forca, 0.05, 1, 0.01, pct, (v) => (c.forca = v)), lw, lh);
+    const campos = document.createElement("div"); campos.className = "av-campos";
+    campos.append(
+      campoTempo("Começa em", c.inicio, (v) => (c.inicio = limitar(v, 0, Math.max(0, total() - MINIMO)))),
+      campoTempo("Duração", dur(c), (v) => (c.fim = limitar(v, MINIMO, 3600))));
+    const nota = document.createElement("p"); nota.className = "av-nota-longa";
+    nota.textContent = "Na prévia o pixelado aparece como um desfoque forte; no arquivo final ele sai em quadradinhos.";
+    const r = (t) => { const p = document.createElement("p"); p.className = "rotulo"; p.textContent = t; return p; };
+    box.append(titulo, sub, r("Efeito"), tipo, forma, aj, r("Tempo"), campos, nota, blocoSeguir(c), botoesClipe());
+  }
+  $("av-desfocar").addEventListener("click", () => novaRegiao());
+
+  /* ---- cor avançada: níveis + curva viram UMA tabela (igual a efeitos.curva_de_cor no Python) */
+  function curvaDeCor(x, n, curva) {
+    let v = n.branco - n.preto < 1e-6 ? 0 : limitar((x - n.preto) / (n.branco - n.preto), 0, 1);
+    v = Math.pow(v, 1 / n.gama);
+    const pts = [[0, 0], [0.25, curva[0]], [0.5, curva[1]], [0.75, curva[2]], [1, 1]];
+    for (let i = 0; i < 4; i++) {
+      const [x0, y0] = pts[i], [x1, y1] = pts[i + 1];
+      if (v <= x1) return y0 + (y1 - y0) * (v - x0) / (x1 - x0);
+    }
+    return 1;
+  }
+  // a prévia usa um filtro SVG (feComponentTransfer) com essa tabela
+  const svgNS = "http://www.w3.org/2000/svg";
+  const svgFiltro = document.createElementNS(svgNS, "svg");
+  svgFiltro.setAttribute("width", "0"); svgFiltro.setAttribute("height", "0");
+  svgFiltro.style.position = "absolute";
+  svgFiltro.innerHTML = `<filter id="av-curva" color-interpolation-filters="sRGB"><feComponentTransfer>
+      <feFuncR type="table"/><feFuncG type="table"/><feFuncB type="table"/></feComponentTransfer></filter>`;
+  document.body.appendChild(svgFiltro);
+  function filtroAvancado(cor) {
+    if (!cor.niveis) return "";
+    const neutro = cor.niveis.preto === 0 && cor.niveis.branco === 1 && cor.niveis.gama === 1 &&
+                   cor.curva.every((v, i) => v === [0.25, 0.5, 0.75][i]);
+    let f = "";
+    if (!neutro) {
+      const tabela = Array.from({ length: 17 }, (_, i) => curvaDeCor(i / 16, cor.niveis, cor.curva).toFixed(4)).join(" ");
+      svgFiltro.querySelectorAll("feFuncR, feFuncG, feFuncB").forEach((fn) => fn.setAttribute("tableValues", tabela));
+      f += " url(#av-curva)";
+    }
+    if (cor.matiz) f += ` hue-rotate(${cor.matiz}deg)`;
+    return f;
+  }
+
+  const CURVAS = [["neutra", [0.25, 0.5, 0.75]], ["contraste suave", [0.2, 0.5, 0.8]], ["contraste forte", [0.14, 0.5, 0.86]],
+                  ["mais claro", [0.33, 0.62, 0.85]], ["mais escuro", [0.17, 0.39, 0.66]], ["desbotado", [0.32, 0.53, 0.72]]];
+  const NOMES_HSL = [["r", "vermelho", "#E0524F"], ["y", "amarelo", "#E8C547"], ["g", "verde", "#5BBE5B"],
+                     ["c", "ciano", "#4CC6D2"], ["b", "azul", "#4D74E0"], ["m", "magenta", "#C55BC9"]];
+  let corHsl = "r";
+  function desenharCorAvancada() {
+    const box = $("av-cor-avancada");
+    if (!box) return;
+    box.innerHTML = "";
+    const r = (t, nota) => { const p = document.createElement("p"); p.className = "rotulo"; p.innerHTML = t + (nota ? ` <span class="av-nota">${nota}</span>` : ""); return p; };
+    const mudar = (f) => (v) => { f(v); aplicarCor(); desenharEditorCurva(); marcarMudanca(); };
+    // níveis
+    const niv = document.createElement("div"); niv.className = "av-ajustes";
+    const dec = (v) => v.toFixed(2).replace(".", ",");
+    niv.append(
+      deslizante("Preto", ev.cor.niveis.preto, 0, 0.4, 0.005, dec, mudar((v) => (ev.cor.niveis.preto = v))),
+      deslizante("Branco", ev.cor.niveis.branco, 0.6, 1, 0.005, dec, mudar((v) => (ev.cor.niveis.branco = v))),
+      deslizante("Gama", ev.cor.niveis.gama, 0.3, 3, 0.01, dec, mudar((v) => (ev.cor.niveis.gama = v))));
+    // curva: editor com 3 pontos arrastáveis
+    const editor = document.createElement("div");
+    editor.className = "av-curva";
+    editor.innerHTML = `<svg viewBox="0 0 100 100" preserveAspectRatio="none" id="av-curva-svg">
+        <path class="grade" d="M25 0V100M50 0V100M75 0V100M0 25H100M0 50H100M0 75H100"/>
+        <path class="diagonal" d="M0 100L100 0"/><path class="linha" id="av-curva-linha"/></svg>
+        <i data-p="0"></i><i data-p="1"></i><i data-p="2"></i>`;
+    editor.querySelectorAll("i").forEach((ponto) => ponto.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      const k = Number(ponto.dataset.p);
+      guardar();
+      ponto.setPointerCapture(e.pointerId);
+      const mover = (m) => {
+        const rr = editor.getBoundingClientRect();
+        ev.cor.curva[k] = +limitar(1 - (m.clientY - rr.top) / rr.height, 0, 1).toFixed(3);
+        aplicarCor(); desenharEditorCurva(); marcarMudanca();
+      };
+      ponto.addEventListener("pointermove", mover);
+      ponto.addEventListener("pointerup", () => ponto.removeEventListener("pointermove", mover), { once: true });
+    }));
+    const presets = grupoBotoes(CURVAS.map(([nome, v]) => [nome, nome]), (CURVAS.find(([, v]) => v.every((x, i) => x === ev.cor.curva[i])) || [""])[0],
+                                (nome) => { ev.cor.curva = [...CURVAS.find(([n]) => n === nome)[1]]; aplicarCor(); }, "av-escolhas av-pequenas");
+    // matiz geral
+    const mat = document.createElement("div"); mat.className = "av-ajustes";
+    mat.append(deslizante("Matiz geral", ev.cor.matiz, -180, 180, 1, (v) => `${v > 0 ? "+" : ""}${Math.round(v)}°`, mudar((v) => (ev.cor.matiz = v))));
+    // cor por cor
+    const chips = document.createElement("div"); chips.className = "av-hsl";
+    NOMES_HSL.forEach(([k, nome, cor]) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.title = nome; b.style.background = cor;
+      const v = ev.cor.hsl[k];
+      b.className = (k === corHsl ? "ativo" : "") + (v.h || v.s ? " mudado" : "");
+      b.addEventListener("click", () => { corHsl = k; desenharCorAvancada(); });
+      chips.appendChild(b);
+    });
+    const hs = document.createElement("div"); hs.className = "av-ajustes";
+    const nomeAtual = NOMES_HSL.find(([k]) => k === corHsl)[1];
+    hs.append(
+      deslizante(`Matiz (${nomeAtual})`, ev.cor.hsl[corHsl].h, -60, 60, 1, (v) => `${v > 0 ? "+" : ""}${Math.round(v)}°`, (v) => { ev.cor.hsl[corHsl].h = v; marcarMudanca(); esconderExato(); }),
+      deslizante(`Saturação (${nomeAtual})`, ev.cor.hsl[corHsl].s, -1, 1, 0.01, (v) => `${v > 0 ? "+" : ""}${Math.round(v * 100)}%`, (v) => { ev.cor.hsl[corHsl].s = v; marcarMudanca(); esconderExato(); }));
+    hs.querySelectorAll("input").forEach((i) => i.addEventListener("change", () => desenharCorAvancada()));
+    box.append(r("Níveis"), niv, r("Curva", "arraste os 3 pontos"), editor, presets, r("Matiz"), mat,
+               r("Cor por cor", "só aparece na prévia exata"), chips, hs,
+               botao("Prévia exata deste quadro", previaExata, "O FFmpeg faz este quadro igual ao arquivo final"));
+    desenharEditorCurva();
+  }
+  // os controles da cor mudam o projeto inteiro: guardam no "desfazer" uma vez por gesto
+  function desenharEditorCurva() {
+    const linha = $("av-curva-linha");
+    if (!linha) return;
+    const pts = Array.from({ length: 33 }, (_, i) => `${(i / 32) * 100} ${100 - curvaDeCor(i / 32, ev.cor.niveis, ev.cor.curva) * 100}`);
+    linha.setAttribute("d", "M" + pts.join("L"));
+    document.querySelectorAll(".av-curva i").forEach((ponto) => {
+      const k = Number(ponto.dataset.p);
+      ponto.style.left = `${[25, 50, 75][k]}%`;
+      ponto.style.top = `${100 - ev.cor.curva[k] * 100}%`;
+    });
+  }
+
+  /* ---- prévia exata: o FFmpeg faz o quadro da agulha (igual ao arquivo final) */
+  async function previaExata() {
+    if (!api?.edicao_quadro || !ev.v1.length) return;
+    pausar();
+    status("Fazendo a prévia exata…");
+    const r = await api.edicao_quadro(projeto(), ev.T);
+    if (r.problema) return avisar(r.problema.titulo, r.problema.mensagem, true, r.problema.dica);
+    const img = $("av-exato");
+    img.src = r.url;
+    img.hidden = false;
+    $("av-exato-selo").hidden = false;
+    status("Prévia exata deste quadro. Ela some quando você toca ou muda algo.");
+  }
+  function esconderExato() {
+    const img = $("av-exato");
+    if (img && !img.hidden) { img.hidden = true; $("av-exato-selo").hidden = true; }
+  }
+
+  /* ============================================= projeto e resumo */
+  const r3 = (n) => +n.toFixed(3);
+  const projeto = () => ({
+    v1: ev.v1.map((c, i) => ({ fonte: c.fonte, ini: r3(c.ini), fim: r3(c.fim), vel: vel(c),
+                               vol: r3(c.vol ?? 1), mudo: !!c.mudo, estab: c.estab || 0, afade_in: r3(c.afade_in || 0), afade_out: r3(c.afade_out || 0),
+                               congelado: c.congelado ? r3(c.congelado) : null,
+                               zoom: c.zoom ? { ...c.zoom } : null, rot: r3(c.rot || 0), ruido: c.ruido || 0, voz: !!c.voz,
+                               transicao: i > 0 && c.transicao ? { tipo: c.transicao.tipo, dur: r3(c.transicao.dur) } : null })),
+    a2: ev.a2.map((m) => ({ fonte: m.fonte, ini: r3(m.ini), fim: r3(m.fim), inicio: r3(m.inicio), vol: r3(m.vol),
+                            fade_in: r3(m.fade_in || 0), fade_out: r3(m.fade_out || 0), ruido: m.ruido || 0, voz: !!m.voz })),
+    som: { ...ev.som },
+    fx: ev.fx.map((f) => ({ inicio: r3(f.inicio), dur: r3(dur(f)), x: r3(f.x), y: r3(f.y), w: r3(f.w), h: r3(f.h),
+                            forma: f.forma, tipo: f.tipo, forca: r3(f.forca), kf: (f.kf || []).map((p) => ({ ...p })) })),
+    tx: ev.tx.map((t) => ({ texto: t.texto, inicio: r3(t.inicio), dur: r3(dur(t)), fonte: t.fonte, tamanho: r3(t.tamanho),
+                            x: r3(t.x), y: r3(t.y), alinhamento: t.alinhamento, cor: t.cor, contorno: { ...t.contorno },
+                            sombra: { ...t.sombra }, caixa: { ...t.caixa }, entrada: { ...t.entrada }, saida: { ...t.saida } })),
+    v2: ev.v2.map((o) => ({ fonte: o.fonte, ini: r3(o.ini), fim: r3(o.fim), inicio: r3(o.inicio), vel: vel(o),
+                            fade_in: o.fade_in || 0, fade_out: o.fade_out || 0, borda: o.borda || null, som: r3(o.som || 0),
+                            chroma: o.chroma?.ligado ? { ...o.chroma } : null, mascara: o.mascara?.forma ? { ...o.mascara } : null,
+                            x: r3(o.x), y: r3(o.y), escala: r3(o.escala), opacidade: r3(o.opacidade), rot: r3(o.rot || 0),
+                            ruido: o.ruido || 0, voz: !!o.voz, sem_fundo: !!o.sem_fundo,
+                            kf: (o.kf || []).map((p) => ({ ...p })) })),
+    formato: ev.formato, preenchimento: ev.preenchimento,
+    enquadramento: { ...ev.enq }, cor: clonar(ev.cor), resolucao: ev.resolucao, exportar: { ...ev.exportar },
+  });
+  function resumo() {
+    if (!ev.principal) return;
+    const T = total();
+    const [l, a] = ev.v1.length ? tamanhoFinal() : [0, 0];
+    const partes = [`${l}×${a}`, `${ev.v1.length} clipe${ev.v1.length === 1 ? "" : "s"}`];
+    if (ev.v2.length) partes.push(`${ev.v2.length} por cima`);
+    if (ev.tx.length) partes.push(`${ev.tx.length} texto${ev.tx.length > 1 ? "s" : ""}`);
+    if (ev.a2.length) partes.push(`${ev.a2.length} música${ev.a2.length > 1 ? "s" : ""}`);
+    $("av-resumo").innerHTML = `${relogio(T, false)} <i>· ${partes.join(" · ")}</i>`;
+    $("av-tempo-final").textContent = ev.marcadores.length ? `${ev.marcadores.length} marcador${ev.marcadores.length > 1 ? "es" : ""}` : "";
+    $("av-total").textContent = relogio(T, false);
+    $("av-exportar").disabled = T < 0.05;
+  }
+  function marcarMudanca() {
+    ev.mudou = true;
+    if (!restaurando && estadoBase != null) confirmarDepois();
+    rascunhoMudou = true;
+    if (typeof marcarNaoSalvo === "function" && ev.principal) marcarNaoSalvo(true);
+    resumoExportar?.();
+    if (!ev.exportando) $("av-pronto").hidden = true;
+    resumo();
+    if (abaAtual === "capa") desenharCapa();
+  }
+  function depoisDeMudar() {
+    esconderExato();
+    ajustarTransicoes();
+    ev.T = Math.min(ev.T, total());
+    if (!pop.hidden && popIndice >= ev.v1.length) fecharPop();
+    iconeOriginal();
+    desenharLinha();
+    desenharPalco();
+    mostrarQuadro();
+    resumo();
+    atualizarBotoes();
+    desenharInspetor();
+    marcarMudanca();
+    confirmar();                                     // operações viram um passo na hora
+  }
+
+  /* ============================================= exportar */
+  $("av-destino").addEventListener("click", async () => {
+    const pasta = await api?.edicao_destino?.();
+    if (pasta) { ev.destino = pasta; $("av-destino-nome").textContent = pasta; }
+  });
+  // Fase K: exportar em segundo plano. Cada clique entra numa fila; dá para continuar editando.
+  let inicioExport = 0;
+  ev.fila = [];
+  $("av-exportar").addEventListener("click", async () => {
+    if (!ev.principal) return;
+    pausar();
+    const p = projeto();
+    if (!p.v1.length) return status("O Vídeo 1 está vazio.", true);
+    const id = await api.edicao_exportar(p, ev.destino);
+    if (!id) return status("Não consegui começar a exportação.", true);
+    status(ev.exportando ? "Entrou na fila: começa quando a exportação atual terminar. Pode continuar editando."
+                         : "Exportando em segundo plano: pode continuar editando.");
+  });
+  $("av-cancelar").addEventListener("click", () => { api?.edicao_cancelar_exportacao?.(); $("av-fila").textContent = "Cancelando…"; });
+  function mostrarFila(fila) {
+    const antes = ev.exportando;
+    ev.fila = fila || [];
+    ev.exportando = ev.fila.length > 0;
+    const atual = ev.fila.find((t) => t.estado === "exportando");
+    if (atual && (!antes || atual.id !== mostrarFila.atual)) { inicioExport = Date.now(); mostrarFila.atual = atual.id; $("av-progresso-barra").style.width = "0"; }
+    $("av-progresso").hidden = !ev.exportando;
+    $("av-fila").hidden = !ev.exportando;
+    $("av-cancelar").hidden = !ev.exportando;
+    $("av-exportar").textContent = ev.exportando ? "Exportar de novo (fila)" : "Exportar vídeo";
+    if (ev.exportando) $("av-pronto").hidden = true;
+    textoFila(atual?.valor || 0);
+    resumo();
+  }
+  function textoFila(valor) {
+    if (!ev.exportando) return;
+    const passou = (Date.now() - inicioExport) / 1000;
+    const resta = valor > 0.03 ? passou / valor - passou : null;
+    const espera = ev.fila.filter((t) => t.estado === "na fila").length;
+    $("av-fila").textContent = `Exportando ${Math.round(valor * 100)}%${resta != null ? ` · falta ${relogio(resta, false)}` : ""}`
+      + (espera ? ` · mais ${espera} na fila` : "") + " · pode continuar editando";
+  }
+  function terminarExport() { mostrarFila([]); }
+  $("av-pronto-pasta").addEventListener("click", () => ev.exportado && api?.abrir_pasta_de?.(ev.exportado));
+
+  /* ============================================= levar para Legendas */
+  $("av-legendar").addEventListener("click", async () => {
+    if (!ev.exportado || !api?.edicao_legendar) return;
+    if (["transcrevendo", "finalizando", "lote"].includes(estado.fase)) {
+      return avisar("Legendas está ocupado", "Espere o trabalho em Legendas terminar.");
+    }
+    if (estado.fase === "revisar" && !confirm("Abrir este vídeo em Legendas? A revisão que está aberta lá será fechada.")) return;
+    const video = await api.edicao_legendar(ev.exportado);
+    if (!video) return;
+    pausar();
+    window.aplicarVideoEscolhido?.(video, true);
+    entrarNoAtelie("legendas");
+  });
+
+  /* ============================================= sair */
+  $("av-voltar").addEventListener("click", () => {
+    pausar();
+    mostrarMenu();
+  });
+
+  /* ============================================= teclado (atalhos configuráveis) */
+  // Cada ação tem uma tecla. A tecla vira um texto: "ctrl+shift+z", "espaço", "s", "arrowleft"…
+  const ACOES = [
+    ["tocar", "Tocar / pausar", "espaço"], ["dividir", "Dividir na agulha", "s"], ["remover", "Remover escolhidos", "delete"],
+    ["duplicar", "Duplicar", "ctrl+d"], ["copiar", "Copiar", "ctrl+c"], ["recortar", "Recortar", "ctrl+x"], ["colar", "Colar", "ctrl+v"],
+    ["desfazer", "Desfazer", "ctrl+z"], ["refazer", "Refazer", "ctrl+shift+z"], ["tudo", "Escolher tudo", "ctrl+a"],
+    ["antes", "Cortar antes da agulha", "["], ["depois", "Cortar depois da agulha", "]"],
+    ["marcador", "Marcador", "m"], ["marcaAnt", "Marcador anterior", ","], ["marcaProx", "Próximo marcador", "."],
+    ["congelar", "Congelar quadro", "f"], ["transicao", "Transição no corte mais perto", "t"], ["ima", "Ligar/desligar ímã", "n"],
+    ["texto", "Novo texto", ""], ["desfocar", "Nova região de desfoque", ""],
+    ["andarEsq", "Andar para trás (segurar)", "a"], ["andarDir", "Andar para frente (segurar)", "d"],
+    ["quadroAnt", "Um quadro para trás", "arrowleft"], ["quadroProx", "Um quadro para frente", "arrowright"],
+    ["segAnt", "1 segundo para trás", "shift+arrowleft"], ["segProx", "1 segundo para frente", "shift+arrowright"],
+    ["inicio", "Ir para o começo", "home"], ["fim", "Ir para o fim", "end"],
+    ["aproximar", "Aproximar a linha do tempo", "+"], ["afastar", "Afastar a linha do tempo", "-"],
+    ["salvar", "Salvar projeto", "ctrl+s"], ["salvarComo", "Salvar como", "ctrl+shift+s"], ["abrirProj", "Abrir projeto", "ctrl+o"],
+    ["exportar", "Exportar", "ctrl+e"],
+  ];
+  const PADRAO = Object.fromEntries(ACOES.map(([id, , t]) => [id, t]));
+  let atalhos = { ...PADRAO };
+  (async () => {
+    try { const salvos = await api?.atalhos_carregar?.(); if (salvos) atalhos = { ...PADRAO, ...salvos }; } catch { /* usa o padrão */ }
+  })();
+  const NOMES_TECLA = { " ": "espaço", arrowleft: "←", arrowright: "→", arrowup: "↑", arrowdown: "↓", delete: "Delete",
+                        backspace: "Backspace", home: "Home", end: "End", espaço: "Espaço", enter: "Enter", tab: "Tab" };
+  function comboDe(e) {
+    let k = e.key.toLowerCase();
+    if (k === " " || e.code === "Space") k = "espaço";
+    if (["control", "shift", "alt", "meta"].includes(k)) return null;
+    if (k === "=") k = "+";
+    const partes = [];
+    if (e.ctrlKey || e.metaKey) partes.push("ctrl");
+    if (e.shiftKey && k.length > 1) partes.push("shift");            // Shift só conta com teclas "nomeadas"…
+    if (e.shiftKey && /^[a-z0-9]$/.test(k)) partes.push("shift");    // …e com letras/números
+    if (e.altKey) partes.push("alt");
+    partes.push(k);
+    return partes.join("+");
+  }
+  const mostrarCombo = (c) => !c ? "—" : c.split("+").map((x) => ({ ctrl: "Ctrl", shift: "Shift", alt: "Alt" }[x]
+    || NOMES_TECLA[x] || (x.length === 1 ? x.toUpperCase() : x))).join(" + ");
+
+  const FAZER = {
+    tocar: alternarTocar, dividir, remover, duplicar, copiar, recortar: () => { if (copiar()) remover(); }, colar,
+    desfazer, refazer: refazerOp, tudo: () => selecionar(todos().map((c) => c.id)),
+    antes: () => cortarLado("antes"), depois: () => cortarLado("depois"),
+    marcador: adicionarMarcador, marcaAnt: () => pularMarcador(-1), marcaProx: () => pularMarcador(1),
+    congelar, ima: () => { $("av-encaixe").checked = !$("av-encaixe").checked; status(`Ímã ${$("av-encaixe").checked ? "ligado" : "desligado"}.`); },
+    transicao: () => {
+      const ps = posicoes().slice(1);
+      if (!ps.length) return;
+      const p = ps.reduce((m, q) => Math.abs(q.a - ev.T) < Math.abs(m.a - ev.T) ? q : m);
+      const el = [...document.querySelectorAll("#av-f-v1 .av-trans, #av-f-v1 .av-junta-t")][p.i - 1];
+      if (el) abrirTransicao(p.i, el);
+    },
+    texto: novoTexto, desfocar: () => novaRegiao(),
+    quadroAnt: () => { pausar(); irPara(ev.T - 1 / 30); }, quadroProx: () => { pausar(); irPara(ev.T + 1 / 30); },
+    segAnt: () => { pausar(); irPara(ev.T - 1); }, segProx: () => { pausar(); irPara(ev.T + 1); },
+    inicio: () => irPara(0), fim: () => irPara(total()),
+    aproximar: () => definirEscala(ev.escala * 1.3), afastar: () => definirEscala(ev.escala / 1.3),
+    salvar: () => salvarProjeto(false), salvarComo: () => salvarProjeto(true), abrirProj: () => abrirProjeto(false),
+    exportar: () => $("av-exportar").click(),
+  };
+
+  window.addEventListener("keydown", (e) => {
+    if (estado?.atelie !== "video" || $("av-editor").hidden && !(e.ctrlKey && e.key.toLowerCase() === "o")) return;
+    if (gravandoTecla) return;                                    // a janela de atalhos está esperando uma tecla
+    if (!$("av-atalhos").hidden) { if (e.key === "Escape") fecharAtalhos(); return; }
+    if (e.target.closest?.("input[type=text], textarea, select")) return;
+    if (e.key === "Escape") { if (!pop.hidden) return fecharPop(); if (!popExp.hidden) return fecharExportar(); ev.sel.clear(); depoisDeSelecionar(); return; }
+    const combo = comboDe(e);
+    if (!combo) return;
+    if (/arrow/.test(combo) && e.target.matches?.("input[type=range]")) return;
+    let acao = Object.keys(atalhos).find((a) => atalhos[a] === combo);
+    if (!acao && combo === "backspace") acao = Object.keys(atalhos).find((a) => atalhos[a] === "delete");
+    if (!acao && combo === "ctrl+y") acao = "refazer";
+    if (!acao) return;
+    if (!ev.principal && acao !== "abrirProj") return;
+    e.preventDefault();
+    if (acao === "andarEsq" || acao === "andarDir") return comecarAndar(acao === "andarEsq" ? -1 : 1, e);
+    FAZER[acao]?.();
+  });
+
+  // A / D seguradas: a agulha anda na velocidade normal do vídeo (para trás ou para frente).
+  // Junto com o S (dividir), dá para achar o ponto e cortar sem tirar a mão do teclado.
+  let andando = null;
+  function comecarAndar(sentido, e) {
+    if (e.repeat || andando) return;                  // o Windows repete a tecla: ignora as repetições
+    pausar();
+    andando = { sentido, ultimo: performance.now(), tecla: e.key.toLowerCase() };
+    $("av-agulha").classList.add("pegando");
+    const passo = (agora) => {
+      if (!andando) return;
+      const dt = Math.min(0.1, (agora - andando.ultimo) / 1000);
+      andando.ultimo = agora;
+      const novo = limitar(ev.T + dt * andando.sentido, 0, total());
+      if (novo !== ev.T) { ev.T = novo; renderizar(false); seguirAgulha(); }
+      requestAnimationFrame(passo);
+    };
+    requestAnimationFrame(passo);
+  }
+  function pararAndar() {
+    if (!andando) return;
+    andando = null;
+    $("av-agulha").classList.remove("pegando");
+    irPara(ev.T);                                     // acerta o quadro exato onde parou
+  }
+  window.addEventListener("keyup", (e) => { if (andando && e.key.toLowerCase() === andando.tecla) pararAndar(); });
+  window.addEventListener("blur", pararAndar);
+
+  // ---- a janela de atalhos
+  let gravandoTecla = null;
+  function abrirAtalhos() {
+    desenharAtalhos();
+    $("av-atalhos").hidden = false;
+  }
+  function fecharAtalhos() { $("av-atalhos").hidden = true; gravandoTecla = null; }
+  function desenharAtalhos() {
+    const lista = $("av-atalhos-lista");
+    lista.innerHTML = "";
+    const usados = {};
+    Object.entries(atalhos).forEach(([a, c]) => { if (c) (usados[c] = usados[c] || []).push(a); });
+    ACOES.forEach(([id, nome]) => {
+      const li = document.createElement("li");
+      const c = atalhos[id];
+      const conflito = c && usados[c]?.length > 1;
+      li.innerHTML = `<span>${nome}</span><button type="button" class="av-tecla${conflito ? " conflito" : ""}${atalhos[id] !== PADRAO[id] ? " mudada" : ""}"></button>`;
+      const b = li.querySelector("button");
+      b.textContent = gravandoTecla === id ? "aperte a tecla…" : mostrarCombo(c);
+      b.title = conflito ? "Esta tecla também está em outra ação" : "Clique e aperte a nova tecla (Esc cancela, Delete limpa)";
+      b.addEventListener("click", () => { gravandoTecla = id; desenharAtalhos(); });
+      lista.appendChild(li);
+    });
+  }
+  window.addEventListener("keydown", (e) => {
+    if (!gravandoTecla) return;
+    e.preventDefault(); e.stopPropagation();
+    if (e.key === "Escape") { gravandoTecla = null; return desenharAtalhos(); }
+    if (e.key === "Delete" || e.key === "Backspace") { atalhos[gravandoTecla] = ""; }
+    else { const c = comboDe(e); if (!c) return; atalhos[gravandoTecla] = c; }
+    gravandoTecla = null;
+    api?.atalhos_salvar?.(atalhos);
+    desenharAtalhos();
+    desenharInspetor();
+  }, true);
+  $("av-atalhos-padrao").addEventListener("click", () => { atalhos = { ...PADRAO }; api?.atalhos_salvar?.(atalhos); desenharAtalhos(); });
+  $("av-atalhos-fechar").addEventListener("click", fecharAtalhos);
+  $("av-btn-atalhos").addEventListener("click", abrirAtalhos);
+  $("av-atalhos").addEventListener("pointerdown", (e) => { if (e.target === $("av-atalhos")) fecharAtalhos(); });
+
+  /* ============================================= projetos: salvar, abrir e rascunho */
+  ev.naoSalvo = false;
+  let nomeProjeto = null, principalOriginal = null;
+  function estadoTela() {
+    return { v1: ev.v1, v2: ev.v2, tx: ev.tx, a2: ev.a2, fx: ev.fx, marcadores: ev.marcadores,
+             formato: ev.formato, preenchimento: ev.preenchimento, enq: ev.enq, cor: ev.cor, som: ev.som,
+             resolucao: ev.resolucao, exportar: ev.exportar, T: ev.T, proximoId, principal: ev.principal };
+  }
+  function marcarNaoSalvo(sim = true) {
+    ev.naoSalvo = sim;
+    $("av-salvar").classList.toggle("pendente", sim);
+    $("av-projeto-nome").textContent = nomeProjeto ? `${nomeProjeto}${sim ? " •" : ""}` : (sim ? "não salvo" : "");
+  }
+  async function salvarProjeto(como) {
+    if (!api?.edicao_salvar || !ev.principal) return;
+    let r;
+    try { r = await api.edicao_salvar(estadoTela(), como); }
+    catch (erro) { return avisar("Não consegui salvar", String(erro?.message || erro), true, "Veja o diagnóstico; o rascunho automático continua guardando."); }
+    if (!r) return;
+    if (r.problema) return avisar(r.problema.titulo, r.problema.mensagem, true, r.problema.dica);
+    nomeProjeto = r.nome;
+    marcarNaoSalvo(false);
+    status(`Projeto salvo: ${r.nome}`);
+  }
+  async function abrirProjeto(rascunho) {
+    if (!api?.edicao_abrir_projeto) return;
+    if (ev.naoSalvo && !confirm("Abrir outro projeto? As mudanças que não foram salvas serão perdidas.")) return;
+    let r;
+    try { r = await api.edicao_abrir_projeto(rascunho); }
+    catch (erro) { return avisar("Não consegui abrir o projeto", String(erro?.message || erro), true); }
+    aplicarProjeto(r, rascunho);
+  }
+  function aplicarProjeto(r, rascunho) {
+    if (!r) return;
+    if (r.problema) return avisar(r.problema.titulo, r.problema.mensagem, true, r.problema.dica);
+    pausar();
+    limparPlayers();
+    ev.fontes = {};
+    r.fontes.forEach(registrarFonte);
+    carregarTela(r.tela, r.principal);
+    nomeProjeto = r.nome;
+    marcarNaoSalvo(!!rascunho);
+    if (r.faltando.length) procurarFaltando(r.faltando);
+    else status(rascunho ? "Rascunho recuperado: continue de onde parou." : `Projeto aberto: ${r.nome}`);
+  }
+  function carregarTela(t, principal) {
+    const lista = (x) => Array.isArray(x) ? x : [];
+    ev.v1 = lista(t.v1); ev.v2 = lista(t.v2); ev.tx = lista(t.tx); ev.a2 = lista(t.a2); ev.fx = lista(t.fx);
+    ev.marcadores = lista(t.marcadores);
+    ev.formato = t.formato || "original"; ev.preenchimento = t.preenchimento || "cortar";
+    ev.enq = t.enq || { x: 0.5, y: 0.5, zoom: 1 };
+    ev.cor = { ...corZerada(), ...(t.cor || {}) };
+    ev.som = { ...ev.som, ...(t.som || {}) };
+    ev.resolucao = t.resolucao || "auto";
+    ev.exportar = { ...EXPORT_PADRAO, ...(t.exportar || {}) };
+    proximoId = Math.max(Number(t.proximoId) || 1, proximoId);
+    principalOriginal = principal || principalOriginal;
+    const video = Object.values(ev.fontes).find((f) => f.info.largura && !f.info.imagem);
+    ev.principal = principal && ev.fontes[principal] ? principal : video?.id || null;
+    ev.sel.clear(); ev.historico = []; ev.refazer = [];
+    ev.exportado = null; ev.mudou = true;
+    $("av-pronto").hidden = true;
+    // clipes cujo arquivo sumiu ficam guardados até você procurar o arquivo
+    const f = ev.fontes[ev.principal];
+    if (f) {
+      $("av-nome").textContent = f.nome;
+      $("av-info").textContent = `${f.info.largura}×${f.info.altura} · ${relogio(f.info.duracao, false)}`;
+      $("av-destino-nome").textContent = f.pasta;
+    }
+    $("av-arquivo").hidden = false; $("av-vazio").hidden = true; $("av-editor").hidden = false;
+    document.querySelectorAll("#av-formatos button").forEach((b) => b.classList.toggle("ativo", b.dataset.formato === ev.formato));
+    $("av-preenchimento").querySelectorAll(".pilula").forEach((b) => b.classList.toggle("ativa", b.dataset.valor === ev.preenchimento));
+    $("av-resolucao").querySelectorAll(".pilula").forEach((b) => b.classList.toggle("ativa", b.dataset.valor === ev.resolucao));
+    $("av-bloco-enquadrar").hidden = ev.formato === "original";
+    ev.T = Math.min(Number(t.T) || 0, total());
+    tudo();
+    irPara(ev.T);
+    resumoExportar();
+  }
+  // arquivos que mudaram de lugar: pergunta um por um
+  async function procurarFaltando(faltando) {
+    let achados = 0;
+    for (const f of faltando) {
+      const ok = confirm(`O arquivo “${f.nome}” não está mais em:\n${f.caminho}\n\nQuer procurar onde ele está agora?`);
+      if (!ok) continue;
+      const r = await api.edicao_procurar_fonte(f.id, f.nome);
+      if (r && !r.problema) { registrarFonte(r); achados++; }
+    }
+    const naoAchados = faltando.length - achados;
+    const sem = (c) => c.fonte && !ev.fontes[c.fonte];
+    const perdidos = [...ev.v1, ...ev.v2, ...ev.a2].filter(sem).length;
+    ev.v1 = ev.v1.filter((c) => !sem(c)); ev.v2 = ev.v2.filter((c) => !sem(c)); ev.a2 = ev.a2.filter((c) => !sem(c));
+    const alvo = ev.fontes[principalOriginal] ? principalOriginal : ev.principal;
+    if (!alvo && !Object.values(ev.fontes).some((f) => f.info.largura)) {
+      avisar("Projeto sem vídeo", "Nenhum vídeo do projeto foi encontrado.", true); return;
+    }
+    carregarTela(estadoTela(), alvo);
+    if (perdidos) status(`${perdidos} clipe(s) ficaram de fora porque o arquivo não foi encontrado.`, true);
+    else if (naoAchados) status(`Projeto aberto. ${naoAchados} arquivo(s) da Mídia não foram encontrados (nenhum clipe usava).`);
+    else status("Projeto aberto com todos os arquivos.");
+  }
+  // rascunho automático: a cada 20 s, se algo mudou
+  let rascunhoMudou = false;
+  setInterval(() => {
+    if (!rascunhoMudou || !ev.principal) return;
+    rascunhoMudou = false;
+    api?.edicao_rascunho?.(estadoTela());
+  }, 20000);
+  async function oferecerRascunho() {
+    const info = await api?.edicao_rascunho_info?.();
+    const card = $("av-rascunho");
+    card.hidden = !info || !info.clipes;
+    if (!card.hidden) {
+      $("av-rascunho-texto").textContent = `${info.video || "projeto"} · ${info.clipes} clipe${info.clipes > 1 ? "s" : ""} · ${info.salvo_em}`;
+    }
+  }
+  $("av-salvar").addEventListener("click", () => salvarProjeto(false));
+  $("av-abrir-projeto").addEventListener("click", () => abrirProjeto(false));
+  $("av-abrir-projeto-2").addEventListener("click", () => abrirProjeto(false));
+  $("av-rascunho-abrir").addEventListener("click", () => abrirProjeto(true));
+  // oferece o rascunho sempre que o ateliê aparece sem vídeo aberto
+  new MutationObserver(() => { if (!$("secao-video").hidden && !ev.principal) oferecerRascunho(); })
+    .observe($("secao-video"), { attributes: true, attributeFilter: ["hidden"] });
+
+  /* ============================================= exportação avançada */
+  const EXPORT_PADRAO = { preset: "auto", fps: 0, codec: "h264", modo: "qualidade", qualidade: "alta", mbps: 8, audio_kbps: 192 };
+  ev.exportar = { ...EXPORT_PADRAO };
+  const PRESETS = {
+    auto:     { nome: "Automático", desc: "do jeito que está, boa qualidade", exp: {} },
+    youtube:  { nome: "YouTube", desc: "1080p, alta qualidade", resolucao: "1080", exp: { qualidade: "alta", audio_kbps: 192 } },
+    shorts:   { nome: "Shorts · Reels · TikTok", desc: "em pé 9:16, 1080×1920, 30 qps", formato: "9:16", resolucao: "1080",
+                exp: { fps: 30, qualidade: "alta", audio_kbps: 192 } },
+    insta:    { nome: "Instagram feed", desc: "4:5, 1080×1350, 30 qps", formato: "4:5", resolucao: "1080",
+                exp: { fps: 30, qualidade: "alta", audio_kbps: 192 } },
+    whatsapp: { nome: "WhatsApp (leve)", desc: "720p, ~2,5 Mbps", resolucao: "720",
+                exp: { fps: 30, modo: "bitrate", mbps: 2.5, audio_kbps: 128 } },
+    menor:    { nome: "Menor arquivo", desc: "H.265: metade do tamanho", exp: { codec: "h265", qualidade: "boa", audio_kbps: 128 } },
+    mestre:   { nome: "Mestre", desc: "qualidade máxima, para guardar", exp: { qualidade: "maxima", audio_kbps: 320 } },
+  };
+  const popExp = document.createElement("div");
+  popExp.className = "av-pop av-pop-exportar";
+  popExp.hidden = true;
+  document.body.appendChild(popExp);
+  function fecharExportar() { popExp.hidden = true; }
+  function abrirExportar() {
+    api?.presets_listar?.().then((l) => { presetsSeus = l || []; if (!popExp.hidden) desenharExportar(); }).catch(() => {});
+    desenharExportar();
+    popExp.hidden = false;
+    const r = $("av-opcoes-exportar").getBoundingClientRect();
+    popExp.style.left = `${Math.max(10, r.right - popExp.offsetWidth)}px`;
+    popExp.style.top = `${Math.max(10, r.top - popExp.offsetHeight - 10)}px`;
+  }
+  function aplicarPresetExportar(id) {
+    const p = PRESETS[id];
+    ev.exportar = { ...EXPORT_PADRAO, ...p.exp, preset: id };
+    if (p.formato && p.formato !== ev.formato) { escolherFormato(p.formato); status(`O formato mudou para ${p.formato}. Ajuste o enquadramento no palco, se precisar.`); }
+    if (p.resolucao) { ev.resolucao = p.resolucao; $("av-resolucao").querySelectorAll(".pilula").forEach((b) => b.classList.toggle("ativa", b.dataset.valor === ev.resolucao)); }
+    marcarMudanca();
+  }
+  let presetsSeus = [];
+  api?.presets_listar?.().then((l) => { presetsSeus = l || []; resumoExportar(); }).catch(() => {});
+  function aplicarPresetSeu(p) {
+    ev.exportar = { ...EXPORT_PADRAO, ...p.exp, preset: p.id };
+    if (p.formato && p.formato !== ev.formato) escolherFormato(p.formato);
+    if (p.resolucao) { ev.resolucao = p.resolucao; $("av-resolucao").querySelectorAll(".pilula").forEach((b) => b.classList.toggle("ativa", b.dataset.valor === ev.resolucao)); }
+    marcarMudanca();
+  }
+  function chips(opcoes, atual, aoEscolher) {
+    const d = document.createElement("div");
+    d.className = "av-escolhas av-pequenas";
+    opcoes.forEach(([v, rot]) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.textContent = rot; b.className = v === atual ? "ativo" : "";
+      b.addEventListener("click", () => { aoEscolher(v); ev.exportar.preset = "personalizado"; marcarMudanca(); desenharExportar(); });
+      d.appendChild(b);
+    });
+    return d;
+  }
+  function desenharExportar() {
+    const x = ev.exportar;
+    popExp.innerHTML = `<button type="button" class="av-pop-fechar" title="Fechar (Esc)" aria-label="Fechar">×</button>
+      <p class="av-pop-titulo">Exportação <span>presets e opções</span></p>`;
+    popExp.querySelector(".av-pop-fechar").addEventListener("click", fecharExportar);
+    const pr = document.createElement("div");
+    pr.className = "av-presets";
+    Object.entries(PRESETS).forEach(([id, p]) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = x.preset === id ? "ativo" : "";
+      b.innerHTML = `<b>${p.nome}</b><span>${p.desc}</span>`;
+      b.addEventListener("click", () => { aplicarPresetExportar(id); desenharExportar(); });
+      pr.appendChild(b);
+    });
+    const r = (t) => { const e = document.createElement("p"); e.className = "rotulo"; e.textContent = t; return e; };
+    // Fase J: os seus presets (as opções de agora, com um nome)
+    const seus = document.createElement("div");
+    seus.className = "av-presets-seus";
+    presetsSeus.forEach((p) => {
+      const caixa = document.createElement("span");
+      caixa.className = "av-preset-seu" + (x.preset === p.id ? " ativo" : "");
+      const usar = document.createElement("button");
+      usar.type = "button"; usar.textContent = `★ ${p.nome}`;
+      usar.addEventListener("click", () => { aplicarPresetSeu(p); desenharExportar(); });
+      caixa.append(usar);
+      if (p.plugin) usar.title = `do plugin ${p.plugin}`;
+      else {
+        const tirar = document.createElement("button");
+        tirar.type = "button"; tirar.textContent = "×"; tirar.title = "Apagar este preset";
+        tirar.addEventListener("click", async () => { presetsSeus = (await api?.presets_remover?.(p.id)) || []; desenharExportar(); });
+        caixa.append(tirar);
+      }
+      seus.append(caixa);
+    });
+    const form = document.createElement("div");
+    form.className = "av-salvar-preset";
+    form.innerHTML = `<input type="text" maxlength="40" placeholder="Nome (ex.: Canal da igreja)"><button type="button" class="botao-pequeno">★ Salvar opções atuais</button>`;
+    form.querySelector("button").addEventListener("click", async () => {
+      const nome = form.querySelector("input").value.trim();
+      if (!nome) return form.querySelector("input").focus();
+      const exp = { ...ev.exportar }; delete exp.preset;
+      presetsSeus = (await api?.presets_salvar?.({ nome, exp, formato: ev.formato, resolucao: ev.resolucao })) || presetsSeus;
+      const novo = presetsSeus.find((p) => p.nome === nome);
+      if (novo) ev.exportar.preset = novo.id;
+      resumoExportar(); desenharExportar();
+      status(`Preset “${nome}” salvo: aparece aqui em todos os projetos.`);
+    });
+    form.querySelector("input").addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") form.querySelector("button").click(); });
+    const qual = x.modo === "qualidade"
+      ? chips([["leve", "leve"], ["boa", "boa"], ["alta", "alta"], ["maxima", "máxima"]], x.qualidade, (v) => (x.qualidade = v))
+      : (() => {
+          const l = document.createElement("div"); l.className = "av-deslizante";
+          l.innerHTML = `<label>Mbps</label><input type="range" min="0.5" max="50" step="0.5" value="${x.mbps}"><output>${String(x.mbps).replace(".", ",")}</output>`;
+          l.querySelector("input").addEventListener("input", (e) => { x.mbps = Number(e.target.value); x.preset = "personalizado";
+            l.querySelector("output").textContent = String(x.mbps).replace(".", ","); resumoExportar(); popExp.querySelector(".av-estimativa").textContent = estimativa(); });
+          return l;
+        })();
+    const est = document.createElement("p");
+    est.className = "av-estimativa"; est.textContent = estimativa();
+    popExp.append(pr, r("Seus presets"), seus, form,
+      r("Quadros por segundo"), chips([[0, "como o vídeo"], [24, "24"], [25, "25"], [30, "30"], [50, "50"], [60, "60"]], x.fps, (v) => (x.fps = v)),
+      r("Codec"), chips([["h264", "H.264 (abre em tudo)"], ["h265", "H.265 (menor)"]], x.codec, (v) => (x.codec = v)),
+      r("Qualidade"), chips([["qualidade", "qualidade constante"], ["bitrate", "taxa fixa (Mbps)"]], x.modo, (v) => (x.modo = v)), qual,
+      r("Áudio"), chips([[0, "sem áudio"], [96, "96"], [128, "128"], [192, "192"], [256, "256"], [320, "320 kbps"]], x.audio_kbps, (v) => (x.audio_kbps = v)),
+      est);
+  }
+  // tamanho estimado: com taxa fixa é conta; com qualidade constante, uma média para vídeos comuns
+  const BPP = { leve: 0.05, boa: 0.09, alta: 0.16, maxima: 0.26 };
+  function estimativa() {
+    if (!ev.v1.length) return "";
+    const x = ev.exportar, [l, a] = tamanhoFinal(), d = total();
+    const fps = x.fps || fonte(ev.v1[0])?.info?.fps || 30;
+    const video = x.modo === "bitrate" ? x.mbps * 1e6 : BPP[x.qualidade] * l * a * fps * (x.codec === "h265" ? 0.55 : 1);
+    const mb = (video + (x.audio_kbps || 0) * 1000) * d / 8 / 1e6;
+    const txt = mb >= 1000 ? `${(mb / 1000).toFixed(1).replace(".", ",")} GB` : `${Math.max(1, Math.round(mb))} MB`;
+    return `${x.modo === "bitrate" ? "" : "≈ "}${txt} · ${l}×${a} · ${Math.round(fps)} qps · ${x.codec === "h265" ? "H.265" : "H.264"}`
+      + (x.modo === "bitrate" ? "" : " (varia com o movimento da cena)");
+  }
+  function resumoExportar() {
+    const el = $("av-opcoes-exportar");
+    if (!el) return;
+    const p = PRESETS[ev.exportar.preset] || presetsSeus.find((x) => x.id === ev.exportar.preset);
+    el.textContent = `⚙ ${p ? (PRESETS[ev.exportar.preset] ? "" : "★ ") + p.nome : "Personalizado"}`;
+    $("av-estimativa-curta").textContent = ev.v1.length ? estimativa().split(" ·")[0] : "";
+  }
+  $("av-opcoes-exportar").addEventListener("click", (e) => { e.stopPropagation(); popExp.hidden ? abrirExportar() : fecharExportar(); });
+  document.addEventListener("pointerdown", (e) => {
+    if (!popExp.hidden && !popExp.contains(e.target) && e.target !== $("av-opcoes-exportar")) fecharExportar();
+  });
+
+  /* ============================================= avisos do Python */
+  function receber(e) {
+    switch (e.tipo) {
+      case "edicao_midia": {
+        const f = ev.fontes[e.fonte];
+        if (!f) break;
+        if (e.tira) f.tira = e.tira;
+        if (e.onda) f.onda = e.onda;
+        desenharLinha();
+        desenharMidias();
+        break;
+      }
+      case "edicao_recusadas":
+        avisar("Alguns arquivos ficaram de fora", `Não encontrei imagem em: ${e.nomes.join(", ")}`, true);
+        break;
+      case "edicao_ia":
+        receberIa(e);
+        break;
+      case "edicao_proxy": {
+        const f = ev.fontes[e.fonte];
+        if (!f) break;
+        if (e.estado === "progresso") { f.proxy = e.valor; marcarProxy(f); }
+        else if (e.estado === "pronta") {
+          f.proxy = "pronto"; marcarProxy(f);
+          if (!f.previa) trocarUrl(f, e.url);
+          status(`Cópia leve de “${f.nome}” pronta: a prévia fica mais suave. O arquivo final sai do original.`);
+        } else { f.proxy = null; marcarProxy(f); }
+        break;
+      }
+      case "edicao_previa":
+        if (e.estado === "progresso") aviso("Criando uma cópia leve só para a prévia…", e.valor);
+        else if (e.estado === "pronta") {
+          aviso(null);
+          pedindoPrevia = false;
+          const f = ev.fontes[e.fonte];
+          if (f) { trocarUrl(f, e.url); f.previa = true; }
+        } else { pedindoPrevia = false; aviso("Não foi possível mostrar este vídeo aqui.<br>Exportar continua funcionando."); }
+        break;
+      case "edicao_etapa":
+        if (e.texto) { $("av-fila").hidden = false; $("av-fila").textContent = e.texto; }
+        break;
+      case "edicao_progresso": {
+        $("av-progresso-barra").style.width = `${(e.valor * 100).toFixed(1)}%`;
+        textoFila(e.valor);
+        break;
+      }
+      case "edicao_fila":
+        mostrarFila(e.fila);
+        break;
+      case "edicao_fim":
+        if (e.ok) {
+          ev.exportado = e.caminho;
+          ev.mudou = false;
+          $("av-pronto-nome").textContent = e.nome;
+          $("av-pronto").hidden = false;
+          status(`Pronto em ${relogio(e.segundos, false)}.`);
+          avisar("Vídeo pronto", e.nome);
+        } else if (e.cancelado) {
+          status("Exportação cancelada. Nada foi salvo.");
+        } else if (e.problema) {
+          status(e.problema.titulo, true);
+          avisar(e.problema.titulo, e.problema.mensagem, true, e.problema.dica);
+        }
+        break;
+    }
+  }
+
+  function tudo() {
+    iconeOriginal();
+    desenharPalco();
+    desenharLinha();
+    aplicarCor();
+    resumo();
+    zerarHistorico();
+    atualizarBotoes();
+    desenharMidias();
+  }
+
+  // troca o arquivo que a prévia usa (cópia leve/proxy); a exportação continua usando o original
+  function trocarUrl(f, url) {
+    const tocava = ev.tocando;
+    if (tocava) pausar();
+    f.url = url;
+    base.forEach((el, k) => { if (el.dataset.fonte === f.id) { el.remove(); base.delete(k); } });
+    sobre.forEach((el, id) => { if (el.dataset.fonte === f.id) { el.remove(); sobre.delete(id); } });
+    desenharPalco(); mostrarQuadro();
+    if (tocava) setTimeout(tocar, 150);
+  }
+  function marcarProxy(f) {
+    const li = document.querySelector(`.av-midia[data-fonte="${f.id}"]`);
+    if (!li) return;
+    let selo = li.querySelector(".av-selo-proxy");
+    if (!selo) { selo = document.createElement("span"); selo.className = "av-selo-proxy"; li.querySelector("small")?.after(selo); }
+    selo.hidden = f.proxy == null;
+    selo.textContent = f.proxy === "pronto" ? "proxy" : `proxy ${Math.round((f.proxy || 0) * 100)}%`;
+    selo.title = f.proxy === "pronto" ? "A prévia usa uma cópia leve; o arquivo final sai do original."
+      : "Criando uma cópia leve só para a prévia…";
+  }
+
+  /* ============================================= Fase K: narração no microfone */
+  async function abrirNarracao() {
+    if (!ev.v1.length) return status("Abra um vídeo primeiro.");
+    if (!navigator.mediaDevices?.getUserMedia) return avisar("Sem microfone", "Esta janela não tem acesso ao microfone.", true);
+    pausar();
+    $("narrar-onde").textContent = relogio(ev.T);
+    $("janela-narrar").hidden = false;
+    $("narrar-estado").textContent = "Pronto para gravar";
+    await prepararMic($("narrar-mic").value || undefined);
+    try {
+      const lista = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "audioinput");
+      const sel = $("narrar-mic"), atual = sel.value;
+      sel.innerHTML = "";
+      lista.forEach((d, i) => { const o = document.createElement("option"); o.value = d.deviceId; o.textContent = d.label || `Microfone ${i + 1}`; sel.append(o); });
+      if (atual) sel.value = atual;
+    } catch { /* sem lista */ }
+  }
+  async function prepararMic(id) {
+    pararMic();
+    try {
+      narr.stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: id ? { exact: id } : undefined,
+        echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    } catch (erro) {
+      $("narrar-estado").textContent = "Sem acesso ao microfone";
+      $("narrar-dica").textContent = "No Windows: Configurações → Privacidade → Microfone → deixe os apps da área de trabalho usarem.";
+      return;
+    }
+    narr.ctx = narr.ctx || new AudioContext();
+    narr.ctx.resume?.();
+    const src = narr.ctx.createMediaStreamSource(narr.stream);
+    narr.an = narr.ctx.createAnalyser(); narr.an.fftSize = 1024;
+    src.connect(narr.an);
+    const buf = new Float32Array(narr.an.fftSize);
+    const medir = () => {
+      if (!narr.an) return;
+      narr.an.getFloatTimeDomainData(buf);
+      let pico = 0; for (const v of buf) pico = Math.max(pico, Math.abs(v));
+      const db = 20 * Math.log10(pico || 1e-6);                 // -60 dB … 0 dB → 0 … 100%
+      $("narrar-nivel").style.width = `${limitar((db + 60) / 60 * 100, 0, 100)}%`;
+      narr.raf = requestAnimationFrame(medir);
+    };
+    medir();
+  }
+  function pararMic() {
+    cancelAnimationFrame(narr.raf);
+    narr.stream?.getTracks().forEach((t) => t.stop());
+    narr.stream = null; narr.an = null;
+  }
+  function gravarOuParar() {
+    if (narr.gravando || narr.contagem) return pararGravacao();
+    if (!narr.stream) return prepararMic($("narrar-mic").value || undefined);
+    let n = 3;
+    $("narrar-estado").textContent = n;
+    narr.contagem = setInterval(() => {
+      n -= 1;
+      if (n > 0) { $("narrar-estado").textContent = n; return; }
+      clearInterval(narr.contagem); narr.contagem = 0;
+      comecarGravacao();
+    }, 700);
+  }
+  function comecarGravacao() {
+    const tipo = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus"].find((t) => window.MediaRecorder?.isTypeSupported?.(t));
+    try { narr.rec = new MediaRecorder(narr.stream, tipo ? { mimeType: tipo, audioBitsPerSecond: 160000 } : undefined); }
+    catch { return avisar("Não deu para gravar", "O gravador de áudio não abriu nesta janela.", true); }
+    narr.partes = [];
+    narr.tipo = tipo || "audio/webm";
+    narr.rec.ondataavailable = (e) => e.data.size && narr.partes.push(e.data);
+    narr.rec.onstop = enviarGravacao;
+    narr.inicioT = ev.T;
+    narr.gravando = true;
+    $("narrar-gravar").classList.add("gravando");
+    narr.rec.start(500);
+    const t0 = Date.now();
+    narr.relogio = setInterval(() => ($("narrar-estado").textContent = `● ${relogio((Date.now() - t0) / 1000)}`), 100);
+    if ($("narrar-tocar").checked) { narr.silencio = true; tocar(); }
+  }
+  function pararGravacao() {
+    if (narr.contagem) { clearInterval(narr.contagem); narr.contagem = 0; $("narrar-estado").textContent = "Pronto para gravar"; return; }
+    if (!narr.gravando) return;
+    narr.gravando = false;
+    clearInterval(narr.relogio);
+    $("narrar-gravar").classList.remove("gravando");
+    pausar();
+    narr.silencio = false;
+    mostrarQuadro();
+    narr.rec.stop();
+    $("narrar-estado").textContent = "Guardando…";
+  }
+  async function enviarGravacao() {
+    const blob = new Blob(narr.partes, { type: narr.tipo });
+    const id = await api?.narracao_iniciar?.(narr.tipo.includes("ogg") ? "ogg" : "webm");
+    if (!id) { $("narrar-estado").textContent = "Não consegui guardar"; return; }
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    for (let i = 0; i < bytes.length; i += 393216) {            // pedaços de 384 KB (em base64)
+      let bin = "";
+      const pedaco = bytes.subarray(i, i + 393216);
+      for (let j = 0; j < pedaco.length; j += 0x8000) bin += String.fromCharCode.apply(null, pedaco.subarray(j, j + 0x8000));
+      await api.narracao_parte(id, btoa(bin));
+    }
+    const f = await api.narracao_fim(id);
+    if (!f || f.problema) { $("narrar-estado").textContent = "Não deu certo"; return f?.problema && avisar(f.problema.titulo, f.problema.mensagem, true, f.problema.dica); }
+    registrarFonte(f);
+    guardar();
+    const inicio = limitar(narr.inicioT, 0, Math.max(0, total() - MINIMO));
+    const c = { id: novoId(), fonte: f.id, ini: 0, fim: Math.min(f.info.duracao, total() - inicio), inicio, vel: 1, vol: 1,
+                fade_in: 0, fade_out: 0, ruido: 1, voz: true };
+    ev.a2.push(c);
+    ev.sel = new Set([c.id]);
+    depoisDeMudar();
+    $("narrar-estado").textContent = `Pronto: ${relogio(f.info.duracao)} gravados`;
+    status(`Narração na faixa Música, em ${relogio(inicio)}. Já vem com redução leve de ruído e voz mais clara (aba Clipe).`);
+  }
+  function fecharNarracao() {
+    if (narr.gravando) pararGravacao();
+    pararMic();
+    $("janela-narrar").hidden = true;
+  }
+  $("av-narrar").addEventListener("click", abrirNarracao);
+  $("narrar-gravar").addEventListener("click", gravarOuParar);
+  $("narrar-fechar").addEventListener("click", fecharNarracao);
+  $("narrar-mic").addEventListener("change", (e) => prepararMic(e.target.value));
+  window.addEventListener("keydown", (e) => {
+    if ($("janela-narrar").hidden) return;
+    if (e.code === "Space") { e.preventDefault(); e.stopPropagation(); gravarOuParar(); }
+    else if (e.key === "Escape") { e.stopPropagation(); fecharNarracao(); }
+  }, true);
+
+  /* ============================================= Fase K: medidores de som e de cor */
+  const mon = { ligado: false, ctx: null, divisor: null, esq: null, dir: null, ligados: new WeakSet(), ultimo: 0, pico: -90, picoT: 0, nivel: [-90, -90] };
+  function alternarMonitores() {
+    mon.ligado = !mon.ligado;
+    $("av-monitores").hidden = !mon.ligado;
+    $("av-btn-monitores").classList.toggle("ativo", mon.ligado);
+    if (mon.ligado) {
+      if (!mon.ctx) {
+        mon.ctx = new AudioContext();
+        mon.divisor = mon.ctx.createChannelSplitter(2);
+        mon.esq = mon.ctx.createAnalyser(); mon.dir = mon.ctx.createAnalyser();
+        mon.esq.fftSize = mon.dir.fftSize = 2048;
+        mon.divisor.connect(mon.esq, 0); mon.divisor.connect(mon.dir, 1);
+      }
+      mon.ctx.resume?.();
+      requestAnimationFrame(laçoMonitores);
+    }
+  }
+  // o som de cada player passa pelo medidor (e segue para a caixa de som do mesmo jeito)
+  function ligarAoMedidor(el) {
+    if (!mon.ctx || mon.ligados.has(el) || !el.src) return;
+    let outraOrigem = false;
+    try { outraOrigem = new URL(el.src, location.href).origin !== location.origin; } catch { /* ok */ }
+    if (outraOrigem && el.crossOrigin !== "anonymous") return;   // sem permissão: o som ficaria mudo
+    try {
+      const fonteSom = mon.ctx.createMediaElementSource(el);
+      fonteSom.connect(mon.ctx.destination);
+      fonteSom.connect(mon.divisor);
+      mon.ligados.add(el);
+    } catch { mon.ligados.add(el); }
+  }
+  const bufMon = new Float32Array(2048);
+  function nivelDb(an) {
+    an.getFloatTimeDomainData(bufMon);
+    let pico = 0; for (const v of bufMon) pico = Math.max(pico, Math.abs(v));
+    return 20 * Math.log10(pico || 1e-6);
+  }
+  function laçoMonitores(agora) {
+    if (!mon.ligado) return;
+    requestAnimationFrame(laçoMonitores);
+    [...base.values(), ...sobre.values(), ...sons.values()].forEach((el) => (ehVideo(el) || el.tagName === "AUDIO") && ligarAoMedidor(el));
+    // som: cai devagar (como um VU), o pico fica 1,5 s
+    const l = nivelDb(mon.esq), r = nivelDb(mon.dir);
+    mon.nivel = [Math.max(l, mon.nivel[0] - 1.2), Math.max(r, mon.nivel[1] - 1.2)];
+    const maior = Math.max(l, r);
+    if (maior >= mon.pico || agora - mon.picoT > 1500) { mon.pico = maior; mon.picoT = agora; }
+    desenharVu();
+    if (agora - mon.ultimo < (ev.tocando ? 90 : 250)) return;          // a imagem: ~11 vezes por segundo
+    mon.ultimo = agora;
+    desenharEscopos();
+  }
+  function desenharVu() {
+    const c = $("av-mon-vu"), g = c.getContext("2d"), H = c.height, W = c.width;
+    g.clearRect(0, 0, W, H);
+    const y = (db) => H - limitar((db + 60) / 60, 0, 1) * H;
+    mon.nivel.forEach((db, i) => {
+      const x = 10 + i * 24, alto = H - y(db);
+      const grad = g.createLinearGradient(0, H, 0, 0);
+      grad.addColorStop(0, "#3E8E6A"); grad.addColorStop(0.75, "#C9A66B"); grad.addColorStop(0.92, "#D9534F");
+      g.fillStyle = "#1a1714"; g.fillRect(x, 0, 18, H);
+      g.fillStyle = grad; g.fillRect(x, H - alto, 18, alto);
+    });
+    g.fillStyle = "#8a7d6a"; g.font = "9px sans-serif";
+    [0, -6, -12, -24, -48].forEach((db) => { g.fillRect(56, y(db), 6, 1); g.fillText(String(db), 56, y(db) - 2); });
+    g.fillStyle = "#F2E8D5"; g.fillRect(8, y(mon.pico), 46, 2);
+    const db = Math.max(...mon.nivel);
+    $("av-mon-db").textContent = db < -59 ? "— dB" : `${db.toFixed(1).replace(".", ",")} dB`;
+    $("av-mon-pico").textContent = mon.pico < -59 ? "pico —" : `pico ${mon.pico.toFixed(1).replace(".", ",")} dB${mon.pico > -1 ? " · alto demais!" : ""}`;
+  }
+  const amostra = document.createElement("canvas"); amostra.width = 160; amostra.height = 90;
+  function desenharEscopos() {
+    const p = clipeEm(ev.T), el = p && base.get(chave(p.c, p.i));
+    const g = amostra.getContext("2d", { willReadFrequently: true });
+    let dados;
+    try {
+      g.filter = filtroCss(ev.cor);
+      g.drawImage(el, 0, 0, amostra.width, amostra.height);
+      dados = g.getImageData(0, 0, amostra.width, amostra.height).data;
+    } catch { return; }                                   // sem imagem ainda (ou sem permissão de leitura)
+    // histograma RGB
+    const hR = new Uint32Array(256), hG = new Uint32Array(256), hB = new Uint32Array(256);
+    for (let i = 0; i < dados.length; i += 4) { hR[dados[i]]++; hG[dados[i + 1]]++; hB[dados[i + 2]]++; }
+    const ch = $("av-mon-hist"), gh = ch.getContext("2d");
+    gh.clearRect(0, 0, 256, ch.height);
+    const max = Math.max(...hR, ...hG, ...hB) || 1;
+    gh.globalCompositeOperation = "lighter";
+    [[hR, "rgba(230,70,70,.8)"], [hG, "rgba(70,200,90,.8)"], [hB, "rgba(80,120,240,.8)"]].forEach(([h, cor]) => {
+      gh.fillStyle = cor;
+      for (let x = 0; x < 256; x++) { const a = Math.sqrt(h[x] / max) * ch.height; gh.fillRect(x, ch.height - a, 1, a); }
+    });
+    gh.globalCompositeOperation = "source-over";
+    // forma de onda do brilho: cada coluna da imagem, de 0 (embaixo) a 100% (em cima)
+    const co = $("av-mon-onda"), go = co.getContext("2d"), H = co.height;
+    go.fillStyle = "#050505"; go.fillRect(0, 0, co.width, H);
+    go.fillStyle = "rgba(255,255,255,.08)";
+    [0.25, 0.5, 0.75].forEach((f) => go.fillRect(0, H * f, co.width, 1));
+    go.fillStyle = "rgba(160,255,170,.22)";
+    const W0 = amostra.width, k = co.width / W0;
+    for (let i = 0, n = 0; i < dados.length; i += 4, n++) {
+      const luz = 0.2126 * dados[i] + 0.7152 * dados[i + 1] + 0.0722 * dados[i + 2];
+      go.fillRect((n % W0) * k, H - 2 - luz / 255 * (H - 4), k, 1.2);
+    }
+    // vetorscópio: a cor de cada ponto (U, V) num círculo
+    const cv = $("av-mon-vetor"), gv = cv.getContext("2d"), R = cv.width / 2;
+    gv.fillStyle = "#050505"; gv.fillRect(0, 0, cv.width, cv.height);
+    gv.strokeStyle = "rgba(255,255,255,.12)";
+    gv.beginPath(); gv.arc(R, R, R - 2, 0, Math.PI * 2); gv.moveTo(R, 0); gv.lineTo(R, cv.height); gv.moveTo(0, R); gv.lineTo(cv.width, R); gv.stroke();
+    // linha do tom de pele (≈ 123°)
+    gv.strokeStyle = "rgba(242,184,75,.35)"; gv.beginPath(); gv.moveTo(R, R);
+    gv.lineTo(R + Math.cos(-2.15) * (R - 4), R + Math.sin(-2.15) * (R - 4)); gv.stroke();
+    for (let i = 0; i < dados.length; i += 8) {
+      const r = dados[i], gg = dados[i + 1], b = dados[i + 2];
+      const u = -0.169 * r - 0.331 * gg + 0.5 * b, v = 0.5 * r - 0.419 * gg - 0.081 * b;
+      gv.fillStyle = `rgba(${r},${gg},${b},.55)`;
+      gv.fillRect(R + u / 128 * (R - 4) * 1.6, R - v / 128 * (R - 4) * 1.6, 1.4, 1.4);
+    }
+  }
+  $("av-btn-monitores").addEventListener("click", alternarMonitores);
+  $("av-mon-fechar").addEventListener("click", alternarMonitores);
+
+  /* ============================================= Fase K: versões do projeto */
+  async function abrirVersoes() {
+    const lista = (await api?.versoes_listar?.()) || [];
+    const ol = $("versoes-lista");
+    ol.innerHTML = lista.length ? "" : '<li class="versoes-vazio">Ainda não há versões. Elas aparecem quando você salva (Ctrl+S) e, sozinhas, a cada 5 minutos de edição.</li>';
+    lista.forEach((v) => {
+      const li = document.createElement("li");
+      const partes = [`${v.clipes} clipe${v.clipes === 1 ? "" : "s"}`];
+      if (v.sobre) partes.push(`${v.sobre} por cima`);
+      if (v.textos) partes.push(`${v.textos} texto${v.textos === 1 ? "" : "s"}`);
+      if (v.musicas) partes.push(`${v.musicas} música${v.musicas === 1 ? "" : "s"}`);
+      li.innerHTML = `<b></b><span></span><i class="${v.tipo === "auto" ? "auto" : ""}">${v.tipo === "auto" ? "automática" : "salva"}</i>`;
+      li.querySelector("b").textContent = v.quando;
+      li.querySelector("span").textContent = partes.join(" · ");
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "botao-pequeno"; b.textContent = "Abrir";
+      b.addEventListener("click", () => abrirVersao(v));
+      li.append(b);
+      ol.append(li);
+    });
+    $("versoes-onde").textContent = nomeProjeto ? `Projeto: ${nomeProjeto}` : "Projeto ainda não salvo (versões pelo vídeo principal)";
+    $("janela-versoes").hidden = false;
+  }
+  async function abrirVersao(v) {
+    if (ev.naoSalvo && !confirm(`Abrir a versão de ${v.quando}? As mudanças de agora que não foram salvas ficam só nas versões automáticas.`)) return;
+    const r = await api?.versoes_abrir?.(v.arquivo);
+    if (!r) return;
+    if (r.problema) return avisar(r.problema.titulo, r.problema.mensagem, true, r.problema.dica);
+    $("janela-versoes").hidden = true;
+    aplicarProjeto(r, true);
+    nomeProjeto = r.nome || nomeProjeto;
+    marcarNaoSalvo(true);
+    status(`Versão de ${v.quando} aberta. Salvar (Ctrl+S) grava por cima do projeto; Ctrl+Z não volta para antes dela.`);
+  }
+  $("av-versoes").addEventListener("click", abrirVersoes);
+  $("versoes-fechar").addEventListener("click", () => ($("janela-versoes").hidden = true));
+  for (const id of ["janela-versoes", "janela-narrar"]) {
+    $(id).addEventListener("pointerdown", (e) => { if (e.target === $(id) && !narr.gravando) { id === "janela-narrar" ? fecharNarracao() : ($(id).hidden = true); } });
+  }
+
+  // menu → Recentes: abre um projeto ou um vídeo direto no ateliê
+  async function abrirRecente(tipo, caminho) {
+    if (!api?.recentes_abrir) return;
+    if (ev.naoSalvo && !confirm("Abrir outro arquivo? As mudanças que não foram salvas no projeto serão perdidas.")) return;
+    let r;
+    try { r = await api.recentes_abrir(tipo, caminho); }
+    catch (erro) { return avisar("Não consegui abrir", String(erro?.message || erro), true); }
+    if (!r) return;
+    if (r.problema) return avisar(r.problema.titulo, r.problema.mensagem, true, r.problema.dica);
+    if (tipo === "projeto") aplicarProjeto(r, false);
+    else aplicarAbertura(r.fonte);
+  }
+
+  // chamado quando a ponte com o Python fica pronta (e quando os plugins mudam)
+  async function aoConectar() {
+    try { const salvos = await api?.atalhos_carregar?.(); if (salvos) atalhos = { ...PADRAO, ...salvos }; } catch { /* padrão */ }
+    try { presetsSeus = (await api?.presets_listar?.()) || []; resumoExportar(); } catch { /* ok */ }
+    try {
+      const c = await api?.plugins_contribuicoes?.();
+      TONS.splice(TONS_BASE);
+      $("av-tons").querySelectorAll(".av-tom").forEach((b, i) => { if (i >= TONS_BASE) b.remove(); });
+      (c?.tons || []).forEach((t) => { TONS.push(t); criarBotaoTom(t); });
+      if (abaAtual === "cor") desenharTons();
+    } catch { /* ok */ }
+  }
+
+  window.atelieVideo = { receber, abrirRecente, aoConectar, temMudancas: () => ev.mudou, ocupado: () => ev.exportando, _ev: ev, projeto };
+})();

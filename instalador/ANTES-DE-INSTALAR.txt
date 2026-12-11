@@ -1,0 +1,44 @@
+﻿GG-TIC - legendas e edição de vídeo
+Feito por Daniel Alves Fernandes (GGPD) - https://ggpd.com.br/gg-tic
+
+=====================================================================
+LICENÇA (resumo)
+=====================================================================
+O GG-TIC é software livre, gratuito, sob a GNU General Public License
+versão 3 (GPL-3.0). Você pode usar, estudar, modificar e compartilhar.
+Se redistribuir uma versão modificada, ela também precisa ser GPL-3.0,
+com o código-fonte aberto. O texto completo da licença aparece na
+próxima tela e fica na pasta do programa (LICENSE.txt).
+
+O programa é fornecido "no estado em que se encontra", SEM GARANTIA de
+qualquer tipo. Componentes de terceiros: veja TERCEIROS.md.
+
+Código-fonte: https://github.com/srfernandes777-pixel/gg-tic
+
+=====================================================================
+PRIVACIDADE (resumo da política, conforme a LGPD)
+=====================================================================
+- Seus vídeos, áudios e legendas NUNCA saem do seu computador. A
+  transcrição, a edição, a tradução e a IA rodam na sua máquina.
+- Sem conta, sem cadastro, sem anúncios e sem estatísticas de uso.
+- O programa só usa a internet para:
+  1. procurar versão nova no site ggpd.com.br (só pede um arquivo com
+     o número da versão; pode ser desligado em "Sobre");
+  2. baixar os modelos de IA, uma vez, quando você escolhe usar o
+     recurso (Hugging Face e GitHub);
+  3. abrir no navegador os links que você clicar (site, código-fonte,
+     doação pelo Mercado Pago).
+- Preferências e o registro técnico ficam só no seu computador, em
+  %LOCALAPPDATA%\GG-TIC.
+
+Política completa: PRIVACIDADE.md (na pasta do programa) e
+https://ggpd.com.br/politica-privacidade
+Dúvidas: contato@ggpd.com.br
+
+=====================================================================
+APOIE
+=====================================================================
+O GG-TIC é e sempre será gratuito. Se ele ajudar você, considere apoiar
+a Super Escola GGPD, que vai misturar diferentes artes, do domínio
+corporal das artes marciais à construção digital da arte de programar:
+https://link.mercadopago.com.br/apoieggpdeducacao

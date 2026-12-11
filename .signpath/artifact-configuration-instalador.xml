@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SignPath · configuração de artefato "instalador" (slug: instalador)
+  Cole este conteúdo no SignPath: Projeto gg-tic > Artifact configurations > New > "instalador".
+  O artefato é o GG-TIC-Instalador.exe gerado pelo Inno Setup (o GitHub entrega dentro de um .zip).
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <pe-file path="GG-TIC-Instalador.exe" product-name="GG-TIC">
+      <authenticode-sign />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>

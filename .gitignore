@@ -1,0 +1,24 @@
+# Arquivos que o Python cria sozinho ao rodar (não precisam ir para backup nem para o Git)
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Configurações locais do PyCharm
+.idea/
+
+# Restos temporários, se o programa for fechado no meio de uma tarefa
+.temp_*_16k.wav
+_legenda_temp.ass
+_fontes_temp/
+
+# Gerados pelo construir_exe.py e pelo Inno Setup
+build/
+dist/
+*.spec
+instalador/Saida/
+
+# FFmpeg baixado no PC (vai junto no instalador, mas não entra no Git: é grande e tem licença própria)
+ffmpeg/
+ffmpeg_baixado/
+ffmpeg.zip
