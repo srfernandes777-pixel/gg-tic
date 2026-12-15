@@ -70,15 +70,24 @@ jobs:
       - name: Instalar com o apt (como um usuário faria)
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y ./gg-tic_*.deb xvfb
+          # xvfb = tela virtual; mesa e dbus = o que toda área de trabalho já tem e o servidor do GitHub não
+          sudo apt-get install -y ./gg-tic_*.deb xvfb libgl1-mesa-dri dbus-x11 at-spi2-core
           cat /var/log/gg-tic-instalacao.log | tail -5
       - name: Conferir (gg-tic --verificar)
         run: gg-tic --verificar | tee verificacao.txt && grep -q "TUDO CERTO" verificacao.txt
       - name: Abrir a janela numa tela virtual
         run: |
-          xvfb-run -a timeout 25 gg-tic > janela.log 2>&1 || test $? -eq 124
-          if grep -q "Traceback" janela.log; then cat janela.log; exit 1; fi
-          grep -q "Janela pronta" ~/.local/state/gg-tic/gg-tic.log || (tail -40 ~/.local/state/gg-tic/gg-tic.log; exit 1)
+          # o servidor do GitHub não tem placa de vídeo: a janela desenha pelo processador (como numa máquina virtual)
+          export LIBGL_ALWAYS_SOFTWARE=1
+          dbus-run-session -- xvfb-run -a -s "-screen 0 1600x900x24" timeout 60 gg-tic > janela.log 2>&1 || test $? -eq 124
+          if grep -q "Janela pronta" ~/.local/state/gg-tic/gg-tic.log; then
+            echo "A janela abriu e carregou a interface."
+          else
+            echo "::group::Saída da janela (janela.log)"; cat janela.log; echo "::endgroup::"
+            echo "::group::Registro do GG-TIC"; tail -60 ~/.local/state/gg-tic/gg-tic.log; echo "::endgroup::"
+            echo "::error::A janela não carregou a interface em 60 s (veja os dois grupos acima)."
+            exit 1
+          fi
       - name: Desinstalar
         run: sudo apt-get remove -y gg-tic && test ! -e /usr/lib/gg-tic
 

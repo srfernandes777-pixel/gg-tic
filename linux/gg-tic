@@ -27,4 +27,7 @@ if ! pronto "$VENV"; then
         fi
     fi
 fi
+# Placas NVIDIA, máquinas virtuais e alguns drivers deixam a janela do WebKitGTK em branco com o
+# desenho "DMA-BUF". Desligar só esse modo é o conserto padrão; quem quiser pode sobrescrever.
+export WEBKIT_DISABLE_DMABUF_RENDERER="${WEBKIT_DISABLE_DMABUF_RENDERER:-1}"
 exec "$VENV/bin/python" "$APP/main.py" "$@"
