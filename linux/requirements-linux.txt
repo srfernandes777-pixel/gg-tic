@@ -1,0 +1,9 @@
+# Bibliotecas do GG-TIC no Linux (instaladas num ambiente próprio em /usr/lib/gg-tic/venv).
+# A janela (GTK + WebKitGTK) e o FFmpeg vêm do próprio sistema, pelo apt.
+faster-whisper>=1.1
+srt
+numpy
+pywebview>=5.3
+psutil
+onnxruntime
+tokenizers

@@ -108,6 +108,25 @@ e-mail) e continua com o programa e o instalador assinados.
 Para escrever as **notas da versão** (o texto do aviso), edite o campo `"notas"` do `versao.json`
 antes de pôr no site.
 
+## 6. Linux (.deb)
+
+Não precisa fazer nada a mais: a cada tag, o GitHub também
+
+1. monta o `gg-tic_amd64.deb` num Ubuntu 22.04;
+2. **testa de verdade**: instala com o `apt` num Ubuntu 22.04 e num 24.04 (as bases do Mint 21 e
+   22), roda `gg-tic --verificar`, abre a janela numa tela virtual e desinstala;
+3. só se tudo passar, segue para o Windows e põe o `.deb` na mesma Release, no `SHA256SUMS.txt`
+   e no `versao.json` (campo `url_linux`, que o GG-TIC do Linux usa no aviso de versão nova).
+
+Para gerar no seu PC (num Linux): `bash linux/construir_deb.sh`.
+
+Como o `.deb` funciona: ele leva o código do programa; o `apt` instala o que é do sistema (Python,
+janela GTK/WebKitGTK, FFmpeg, GStreamer) e, na instalação, as bibliotecas de IA vão para
+`/usr/lib/gg-tic/venv` (baixadas do PyPI, cerca de 200 MB). Se a instalação estiver sem internet,
+o programa baixa na primeira vez que abrir, com uma janelinha de progresso.
+
+> A assinatura da SignPath vale para o Windows. No Linux, o `.deb` é conferido pelo SHA-256.
+
 ## Onde fica cada coisa
 
 | Arquivo | Para quê |
@@ -120,3 +139,6 @@ antes de pôr no site.
 | `construir_tudo.ps1` / `.bat` | gera tudo no seu PC (e o GitHub usa o mesmo script) |
 | `.github/workflows/publicar.yml` | o build automático no GitHub |
 | `.signpath/*.xml` | configurações de artefato para colar no SignPath |
+| `linux/construir_deb.sh` | gera o `.deb` (Ubuntu, Mint, Debian) |
+| `linux/gg-tic`, `linux/preparar.sh` | o comando do menu e a preparação das bibliotecas |
+| `linux/gg-tic.desktop`, `linux/icones/` | o atalho no menu de aplicativos e o ícone |

@@ -14,10 +14,64 @@
   <title>GG-TIC</title>
   <link rel="icon" href="imagens/logo.png">
 
-  <!-- Fontes guardadas na pasta "fontes": funcionam sem internet. -->
-  <link rel="stylesheet" href="fontes/fontes.css">
-  <link rel="stylesheet" href="estilo.css">
-  <link rel="stylesheet" href="video.css">
+  <!-- CSS CRÍTICO (inline): pinta o fundo escuro do tema e segura a tela
+       até os estilos de verdade carregarem. Sem isso, na primeira abertura
+       após instalar (perfil novo do WebView2 + Windows ocupado), a janela
+       pode mostrar a página "crua", sem estilo nenhum. A classe
+       "gg-aguardando" só entra se o JavaScript rodar; o script abaixo
+       revela a tela assim que o estilo aplicar — e, no pior caso, revela
+       sozinho após 3 segundos (nunca fica tela preta para sempre). -->
+  <style>
+    html { background: #14110F; }
+    html.gg-aguardando body { opacity: 0; }
+    html.gg-pronto body { opacity: 1; transition: opacity 180ms ease; }
+  </style>
+  <script>
+    (function () {
+      var raiz = document.documentElement;
+      raiz.classList.add("gg-aguardando");
+      var revelado = false, tentouDeNovo = false;
+      function revelar() {
+        if (revelado) return;
+        revelado = true;
+        raiz.classList.remove("gg-aguardando");
+        raiz.classList.add("gg-pronto");
+      }
+      function estiloAplicou() {
+        // estilo.css e video.css deixam estes marcadores no :root quando carregam
+        var cs = getComputedStyle(raiz);
+        return cs.getPropertyValue("--gg-css-ok").trim() !== "" &&
+               cs.getPropertyValue("--gg-video-css-ok").trim() !== "";
+      }
+      function conferir() {
+        if (estiloAplicou()) return revelar();
+        if (!tentouDeNovo) {
+          tentouDeNovo = true;
+          // Recarrega as folhas de estilo uma única vez, com um parâmetro
+          // novo para furar qualquer cache teimoso do WebView2.
+          document.querySelectorAll('link[rel="stylesheet"]').forEach(function (l) {
+            var novo = l.cloneNode();
+            novo.href = l.getAttribute("href") + "&tentativa=2";
+            novo.addEventListener("load", function () { if (estiloAplicou()) revelar(); });
+            l.replaceWith(novo);
+          });
+          setTimeout(conferir, 900);
+        }
+      }
+      if (document.readyState === "loading")
+        document.addEventListener("DOMContentLoaded", conferir);
+      else conferir();
+      setTimeout(revelar, 3000);   // rede de segurança: revela de qualquer jeito
+    })();
+  </script>
+
+  <!-- Fontes guardadas na pasta "fontes": funcionam sem internet.
+       O "?v=" é só uma segunda proteção contra CSS/JS velho no cache: o main.py já apaga
+       o cache da janela sozinho sempre que algum arquivo da interface muda. Pode deixar
+       igual à VERSAO de legendas/config.py. -->
+  <link rel="stylesheet" href="fontes/fontes.css?v=2.0.1">
+  <link rel="stylesheet" href="estilo.css?v=2.0.1">
+  <link rel="stylesheet" href="video.css?v=2.0.1">
 </head>
 <!-- A classe do <body> diz em que fase estamos: preparar, transcrevendo, revisar, finalizando -->
 <body class="fase-preparar">
@@ -717,6 +771,7 @@
       <label class="narrar-campo">Microfone <select id="narrar-mic"></select></label>
       <div class="narrar-medidor"><i id="narrar-nivel"></i><span class="narrar-alvo"></span></div>
       <label class="narrar-campo narrar-chave"><input type="checkbox" id="narrar-tocar" checked> Tocar o vídeo enquanto gravo (sem som, para não vazar no microfone)</label>
+      <label class="narrar-campo narrar-chave" title="Liga o cancelamento de eco, a supressão de ruído e o ganho automático do sistema — o tratamento de chamada de vídeo. Pode deixar a voz abafada; a limpeza depois, na aba Clipe, costuma soar melhor."><input type="checkbox" id="narrar-limpar"> Limpar o som já na gravação (pode abafar a voz)</label>
       <div class="narrar-centro">
         <button type="button" id="narrar-gravar" class="narrar-botao" aria-label="Gravar"><i></i></button>
         <p id="narrar-estado">Pronto para gravar</p>
@@ -1044,8 +1099,9 @@
 
   <div id="selo-ensaio" class="selo-ensaio" hidden>modo de ensaio</div>
 
-  <script src="app.js"></script>
-  <script src="video.js"></script>
-  <script src="tutorial.js"></script>
+  <!-- ?v= = versão do programa (cache-busting; ver o comentário no <head>) -->
+  <script src="app.js?v=2.0.1"></script>
+  <script src="video.js?v=2.0.1"></script>
+  <script src="tutorial.js?v=2.0.1"></script>
 </body>
 </html>

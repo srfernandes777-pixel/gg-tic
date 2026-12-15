@@ -87,7 +87,8 @@ if ($Etapa -in "tudo", "final") {
     if ($LASTEXITCODE) { throw "Não consegui criar o .zip." }
 
     Passo "SHA-256"
-    $linhas = foreach ($nome in "GG-TIC-Instalador.exe", "GG-TIC-Portatil.zip") {
+    $deb = "gg-tic_amd64.deb"                          # gerado no Linux (linux/construir_deb.sh)
+    $linhas = foreach ($nome in "GG-TIC-Instalador.exe", "GG-TIC-Portatil.zip", $deb) {
         $arq = Join-Path $saida $nome
         if (Test-Path $arq) { "{0}  {1}" -f (Get-FileHash $arq -Algorithm SHA256).Hash.ToLower(), $nome }
     }
@@ -102,6 +103,7 @@ if ($Etapa -in "tudo", "final") {
         data   = (Get-Date -Format "yyyy-MM-dd")
         notas  = $Notas
         url    = "https://github.com/$repo/releases/download/v$versao/GG-TIC-Instalador.exe"
+        url_linux = "https://github.com/$repo/releases/download/v$versao/$deb"
         sha256 = $sha
         minima = "0"
     } | ConvertTo-Json

@@ -26,6 +26,7 @@ import hashlib
 import json
 import logging
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -93,11 +94,21 @@ class Ponte:
         self._fechada = False
         # Quando a janela fecha, paramos de mandar avisos para ela
         # (senão o Windows reclama de "objeto descartado" no terminal)
+        janela.events.closing += self._ao_fechando
         janela.events.closed += self._ao_fechar
         d = recursos.ler_desempenho()
         self._monitor.intervalo = 5.0 if d["efetivo"] == "leve" else 2.5
         if d["indicador"]:
             self._monitor.iniciar()
+
+    def _ao_fechando(self) -> None:
+        """A janela COMEÇOU a fechar: a partir daqui ninguém manda mais nada para a página.
+
+        Se um aviso (CPU/RAM, miniaturas, progresso) chegasse enquanto o Windows desmonta a
+        janela, o .NET reclamava no terminal ("InvalidAsynchronousStateException") ao fechar.
+        """
+        self._fechada = True
+        self._monitor.parar()
 
     def _ao_fechar(self) -> None:
         self._fechada = True
@@ -113,11 +124,16 @@ class Ponte:
         evento = json.dumps({"tipo": tipo, **dados}, ensure_ascii=False)
         try:
             self._janela.evaluate_js(f"window.app && window.app.receber({evento})")
-        except Exception:
-            pass   # a página ainda não carregou (ou já fechou): ignore
+        except Exception as exc:  # noqa: BLE001
+            # a página ainda não carregou (ou já fechou): não derruba nada,
+            # mas deixa rastro no diagnóstico (antes sumia sem deixar pista)
+            registro.debug("Evento %s não entregue à página: %s", tipo, exc)
 
     def _avisar_windows(self) -> None:
         """Se você estiver em outra janela, faz o GG-TIC piscar na barra de tarefas e tocar um som."""
+        if sys.platform.startswith("linux"):
+            self._avisar_linux()
+            return
         if sys.platform != "win32":
             return
         try:
@@ -138,6 +154,23 @@ class Ponte:
             info = FLASHWINFO(ctypes.sizeof(FLASHWINFO), hwnd, 0x3 | 0xC, 0, 0)
             ctypes.windll.user32.FlashWindowEx(ctypes.byref(info))
         except Exception:
+            pass
+
+    def _avisar_linux(self) -> None:
+        """No Linux: pede atenção na barra (o ícone pisca ou fica destacado, conforme a área de trabalho)."""
+        try:
+            from gi.repository import GLib
+            janela_gtk = getattr(getattr(self._janela, "native", None), "window", None)
+            if janela_gtk is None:
+                return
+
+            def marcar() -> bool:
+                if not janela_gtk.is_active():
+                    janela_gtk.set_urgency_hint(True)
+                    janela_gtk.connect("focus-in-event", lambda *_: janela_gtk.set_urgency_hint(False))
+                return False
+            GLib.idle_add(marcar)
+        except Exception:                                  # noqa: BLE001
             pass
 
     def _log(self, texto: str) -> None:
@@ -164,6 +197,7 @@ class Ponte:
             "saida_padrao": config.SAIDA_SRT,
             "estilos": [e.para_tela() for e in estilos.todos()],
             "estilo_padrao": estilos.ESTILO_PADRAO,
+            "sistema": "linux" if sys.platform.startswith("linux") else ("windows" if sys.platform == "win32" else sys.platform),
             "ffmpeg_ok": ffmpeg_utils.verificar_ffmpeg(),
             "hardware": self._hardware,   # None enquanto a detecção ainda roda
         }
@@ -292,6 +326,39 @@ class Ponte:
 
     # ================================================== ateliê de Vídeo
     # As fontes (vídeos e fotos usados na edição) ficam aqui; a tela só conhece os ids ("f1", "f2"…).
+
+    # ----- miniaturas/onda: cache válido já vai junto na abertura da fonte,
+    # sem depender do aviso assíncrono (que pode chegar antes do registro
+    # na tela, se perder, ou vir de um projeto anterior com o mesmo id)
+    @staticmethod
+    def _cache_valido(arquivo: Path) -> bool:
+        try:
+            return arquivo.is_file() and arquivo.stat().st_size > 512
+        except OSError:
+            return False
+
+    def _arquivos_midia(self, caminho: Path, info: dict) -> tuple[Path, Path]:
+        pasta = Path(tempfile.gettempdir()) / "gg-tic"
+        pasta.mkdir(exist_ok=True)
+        marca = hashlib.sha1(f"{caminho}|{caminho.stat().st_size}|{caminho.stat().st_mtime}".encode()).hexdigest()[:16]
+        return pasta / f"tira110_{marca}.jpg", pasta / f"onda_{marca}.png"
+
+    def _midia_em_cache(self, caminho: Path, info: dict) -> dict:
+        """URLs da tira/onda se já existirem (e forem válidas) no cache."""
+        try:
+            if info.get("imagem"):
+                return {"tira": servidor_video.publicar(caminho)}
+            tira, onda = self._arquivos_midia(caminho, info)
+            saida = {}
+            if not info.get("so_audio") and self._cache_valido(tira):
+                saida["tira"] = servidor_video.publicar(tira)
+            if info.get("tem_audio") and self._cache_valido(onda):
+                saida["onda"] = servidor_video.publicar(onda)
+            return saida
+        except Exception as exc:  # noqa: BLE001
+            registro.debug("Cache de mídia indisponível (%s): %s", caminho.name, exc)
+            return {}
+
     def _nova_fonte(self, caminho: Path) -> dict | None:
         info = ffmpeg_utils.obter_info(caminho)
         tem_imagem = info["largura"] and (info["duracao"] or info.get("imagem"))
@@ -306,7 +373,7 @@ class Ponte:
         self._fontes[fid] = (caminho, info)
         threading.Thread(target=self._trabalho_midia, args=(fid, caminho, info), daemon=True).start()
         return {"id": fid, "nome": caminho.name, "caminho": str(caminho), "pasta": str(caminho.parent),
-                "url": servidor_video.publicar(caminho), "info": info}
+                "url": servidor_video.publicar(caminho), "info": info, **self._midia_em_cache(caminho, info)}
 
     def edicao_abrir(self) -> dict | None:
         """Escolher o vídeo principal (começa um projeto novo)."""
@@ -356,29 +423,26 @@ class Ponte:
     def _trabalho_midia(self, fid: str, caminho: Path, info: dict) -> None:
         """Em segundo plano: a tira de quadros e a onda do áudio de uma fonte."""
         if info.get("imagem"):
-            self._enviar("edicao_midia", fonte=fid, tira=servidor_video.publicar(caminho))
+            self._enviar("edicao_midia", fonte=fid, caminho=str(caminho), tira=servidor_video.publicar(caminho))
             return
         if info.get("so_audio"):
-            pasta = Path(tempfile.gettempdir()) / "gg-tic"
-            pasta.mkdir(exist_ok=True)
-            marca = hashlib.sha1(f"{caminho}|{caminho.stat().st_size}".encode()).hexdigest()[:16]
-            onda = pasta / f"onda_{marca}.png"
-            if onda.exists() or edicao.onda_do_audio(caminho, onda):
-                self._enviar("edicao_midia", fonte=fid, onda=servidor_video.publicar(onda))
+            _, onda = self._arquivos_midia(caminho, info)
+            if self._cache_valido(onda) or edicao.onda_do_audio(caminho, onda):
+                self._enviar("edicao_midia", fonte=fid, caminho=str(caminho), onda=servidor_video.publicar(onda))
             return
-        pasta = Path(tempfile.gettempdir()) / "gg-tic"
-        pasta.mkdir(exist_ok=True)
-        marca = hashlib.sha1(f"{caminho}|{caminho.stat().st_size}|{caminho.stat().st_mtime}".encode()).hexdigest()[:16]
-        tira, onda = pasta / f"tira110_{marca}.jpg", pasta / f"onda_{marca}.png"   # 110 px: miniaturas grandes ficam nítidas
+        tira, onda = self._arquivos_midia(caminho, info)   # 110 px: miniaturas grandes ficam nítidas
         try:
-            if not tira.exists():
+            if not self._cache_valido(tira):   # cache vazio/corrompido não pode travar a miniatura p/ sempre
+                tira.unlink(missing_ok=True)
                 edicao.tira_de_quadros(caminho, info["duracao"], tira)
-            self._enviar("edicao_midia", fonte=fid, tira=servidor_video.publicar(tira))
+            if not self._cache_valido(tira):
+                raise RuntimeError("a tira gerada ficou vazia")
+            self._enviar("edicao_midia", fonte=fid, caminho=str(caminho), tira=servidor_video.publicar(tira))
         except Exception as exc:                                  # noqa: BLE001
             registro.warning("Sem tira de quadros (%s): %s", caminho.name, exc)
         try:
-            if info.get("tem_audio") and (onda.exists() or edicao.onda_do_audio(caminho, onda)):
-                self._enviar("edicao_midia", fonte=fid, onda=servidor_video.publicar(onda))
+            if info.get("tem_audio") and (self._cache_valido(onda) or edicao.onda_do_audio(caminho, onda)):
+                self._enviar("edicao_midia", fonte=fid, caminho=str(caminho), onda=servidor_video.publicar(onda))
         except Exception as exc:                                  # noqa: BLE001
             registro.warning("Sem onda do áudio (%s): %s", caminho.name, exc)
         if recursos.precisa_proxy(info):
@@ -578,7 +642,8 @@ class Ponte:
         bruto = getattr(self, "_narracoes", {}).pop(ident, None)
         if not bruto or not bruto.exists() or bruto.stat().st_size < 200:
             return {"problema": {"titulo": "Nada gravado", "mensagem": "O microfone não mandou som.",
-                                 "dica": "Confira se o microfone certo está escolhido e se o Windows deixa o GG-TIC usar o microfone."}}
+                                 "dica": "Confira se o microfone certo está escolhido e se o sistema deixa o GG-TIC usar o microfone"
+                                         + (" (Configurações → Som → Entrada)." if sys.platform.startswith("linux") else ".")}}
         final = bruto.with_suffix(".m4a")
         try:                                            # o .webm do navegador não diz a duração: vira .m4a
             ffmpeg_utils._rodar(["ffmpeg", "-y", "-i", str(bruto), "-vn", "-c:a", "aac", "-b:a", "192k", str(final)])
@@ -629,7 +694,7 @@ class Ponte:
     def _fonte_para_tela(self, fid: str) -> dict:
         caminho, info = self._fontes[fid]
         return {"id": fid, "nome": caminho.name, "caminho": str(caminho), "pasta": str(caminho.parent),
-                "url": servidor_video.publicar(caminho), "info": info}
+                "url": servidor_video.publicar(caminho), "info": info, **self._midia_em_cache(caminho, info)}
 
     def edicao_salvar(self, tela: dict, como: bool = False) -> dict | None:
         """Salvar (Ctrl+S) ou Salvar como (Ctrl+Shift+S)."""
@@ -855,6 +920,12 @@ class Ponte:
 
     def atualizacao_pular(self, versao: str) -> None:
         atualizacao.pular(versao)
+
+    def registrar_pagina(self, nivel: str, texto: str) -> bool:
+        """A página manda para o gg-tic.log o que deu errado nela (erros de JS, estilo que não aplicou)."""
+        texto = str(texto)[:2000]
+        (registro.warning if str(nivel) == "aviso" else registro.info)("[página] %s", texto)
+        return True
 
     def sobre(self) -> dict:
         """Dados da janela "Sobre": versão, licença, links e a preferência de atualização."""
@@ -1326,17 +1397,26 @@ class Ponte:
                     w.writerows(relatorio)
             except OSError:
                 caminho_rel = None
-        desligar = dados.get("ao_terminar") == "desligar" and not cancelado and sys.platform == "win32"
+        desligar = (dados.get("ao_terminar") == "desligar" and not cancelado
+                    and (sys.platform == "win32" or shutil.which("shutdown") is not None))
         self._enviar("fim_lote", prontos=prontos, erros=erros_lote, total=len(videos), cancelado=cancelado,
                      relatorio=str(caminho_rel) if caminho_rel else None, desligando=desligar)
         self._avisar_windows()
         if desligar:                                     # 2 minutos para você desistir (botão na tela)
-            subprocess.run(["shutdown", "/s", "/t", "120", "/c", "GG-TIC: o lote terminou. O computador vai desligar."],
-                           creationflags=ffmpeg_utils._SEM_JANELA)
+            if sys.platform == "win32":
+                subprocess.run(["shutdown", "/s", "/t", "120", "/c", "GG-TIC: o lote terminou. O computador vai desligar."],
+                               creationflags=ffmpeg_utils._SEM_JANELA)
+            else:                                        # Linux: o systemd agenda; a sessão ativa tem permissão
+                r = subprocess.run(["shutdown", "-h", "+2", "GG-TIC: o lote terminou. O computador vai desligar."],
+                                   capture_output=True, text=True)
+                if r.returncode != 0:
+                    registro.warning("Não consegui agendar o desligamento: %s", r.stderr.strip())
 
     def cancelar_desligamento(self) -> None:
         if sys.platform == "win32":
             subprocess.run(["shutdown", "/a"], creationflags=ffmpeg_utils._SEM_JANELA)
+        elif shutil.which("shutdown"):
+            subprocess.run(["shutdown", "-c"], capture_output=True)
 
     def escolher_destino(self) -> str | None:
         """Abre a janela 'Escolher pasta' do Windows (para salvar em outro lugar)."""

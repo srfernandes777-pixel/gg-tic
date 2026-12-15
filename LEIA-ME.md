@@ -92,6 +92,23 @@ Arquivos que mudaram de lugar somem da lista sozinhos.
 - Pelo processador o 4K fica perfeito, mas demora (num i7 de 3ª geração, pode passar de 1 hora
   para 10 minutos de vídeo). Pela placa é bem mais rápido.
 
+## Linux (Ubuntu, Linux Mint, Debian)
+
+O GG-TIC roda também no Linux, com o mesmo visual e os mesmos recursos.
+
+- **Instalar:** `gg-tic_amd64.deb` do site (dois cliques, ou `sudo apt install ./gg-tic_amd64.deb`).
+  Funciona no Ubuntu 22.04+, Mint 21+ e Debian 12+. Tirar: `sudo apt remove gg-tic`.
+- **A janela** é a do próprio sistema (GTK + WebKitGTK), e o vídeo toca pelo GStreamer.
+- **Placa de vídeo:** NVIDIA pelo NVENC (com o driver da NVIDIA); **AMD e Intel pela VA-API**, o
+  caminho padrão do Linux (driver Mesa, que já vem no sistema). Se a placa não aceitar, o processador
+  assume, como no Windows.
+- **Indicador:** CPU e RAM sempre; GPU nas AMD (pelo driver) e NVIDIA (pelo `nvidia-smi`).
+- **Seus arquivos:** preferências, registro (`gg-tic.log`) e versões em `~/.local/state/gg-tic`;
+  os modelos do Whisper em `~/.cache/huggingface`.
+- **FFmpeg antigo** (Ubuntu 22.04 / Mint 21 vêm com o 4.4): as transições mais novas viram um
+  esmaecer simples na exportação. No Ubuntu 24.04 / Mint 22 todas funcionam.
+- **Rodar pelo código:** veja o README.
+
 ## Licença, privacidade e publicação
 
 - O GG-TIC é **software livre (GPL-3.0)**: `LICENSE`, `PRIVACIDADE.md` (LGPD) e `TERCEIROS.md`

@@ -2,6 +2,7 @@
 
 import json
 import logging
+import os
 import shutil
 import subprocess
 import sys
@@ -198,11 +199,16 @@ def rodar_com_progresso(
     Popen (em vez de run) permite ler o progresso enquanto o FFmpeg trabalha.
     Os erros vão para um arquivo temporário (ler duas saídas ao mesmo tempo pode travar).
     """
+    from . import hardware                     # (aqui dentro: evita import circular)
+    cmd = hardware.preparar_vaapi(cmd)         # Linux + AMD/Intel: a placa precisa de ajustes no comando
     registro.info("FFmpeg: %s", " ".join(f'"{c}"' if " " in c else c for c in cmd))
     with tempfile.TemporaryFile(mode="w+", encoding="utf-8", errors="replace") as log_erro:
+        extra = {}
+        if sys.platform != "win32" and getattr(_local, "baixa", False):
+            extra["preexec_fn"] = lambda: os.nice(10)    # Linux: o equivalente do "abaixo do normal"
         proc = subprocess.Popen(
             cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=log_erro,
-            text=True, encoding="utf-8", errors="replace", creationflags=_flags(),
+            text=True, encoding="utf-8", errors="replace", creationflags=_flags(), **extra,
         )
         try:
             for linha in proc.stdout:

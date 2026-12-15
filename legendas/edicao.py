@@ -35,6 +35,7 @@ então os trechos que não entram nem chegam a ser lidos.
 from __future__ import annotations
 
 import logging
+import re
 import subprocess
 from pathlib import Path
 from typing import Callable
@@ -63,6 +64,27 @@ Fontes = dict  # {id: (Path, info)}
 QUALIDADES = {"leve": 26, "boa": 22, "alta": 19, "maxima": 16}
 
 
+_XFADE_DO_FFMPEG: set[str] | None = None
+
+
+def transicao_aceita(tipo: str) -> str:
+    """O FFmpeg mais antigo (ex.: 4.4 do Ubuntu 22.04 / Mint 21) não tem as transições mais novas.
+    Se a escolhida não existir neste FFmpeg, usa o esmaecer ("fade"), que existe em todos."""
+    global _XFADE_DO_FFMPEG
+    if _XFADE_DO_FFMPEG is None:
+        try:
+            r = subprocess.run(["ffmpeg", "-hide_banner", "-h", "filter=xfade"], capture_output=True, text=True,
+                               timeout=10, creationflags=ffmpeg_utils._SEM_JANELA)
+            nomes = set(re.findall(r"^\s+(\w+)\s+-?\d+\s", r.stdout, flags=re.M))
+            _XFADE_DO_FFMPEG = nomes or set()
+        except Exception:                                   # noqa: BLE001
+            _XFADE_DO_FFMPEG = set()
+    if not _XFADE_DO_FFMPEG or tipo in _XFADE_DO_FFMPEG:
+        return tipo
+    registro.info("Transição %s não existe neste FFmpeg: usando fade", tipo)
+    return "fade"
+
+
 def args_video(cfg: dict, placa) -> list[list[str]]:
     """As opções do codificador, na ordem de tentativa: placa de vídeo (se houver) e depois o processador."""
     h265 = cfg["codec"] == "h265"
@@ -77,11 +99,13 @@ def args_video(cfg: dict, placa) -> list[list[str]]:
         if cfg["modo"] == "bitrate":
             gpu = {"nvenc": ["-rc", "vbr", "-b:v", taxa, "-maxrate", pico],
                    "amf": ["-rc", "vbr_peak", "-b:v", taxa, "-maxrate", pico],
-                   "qsv": ["-b:v", taxa, "-maxrate", pico]}.get(familia, ["-b:v", taxa])
+                   "qsv": ["-b:v", taxa, "-maxrate", pico],
+                   "vaapi": ["-rc_mode", "VBR", "-b:v", taxa, "-maxrate", pico]}.get(familia, ["-b:v", taxa])
         else:
             gpu = {"nvenc": ["-rc", "vbr", "-cq", str(crf), "-b:v", "0"],
                    "amf": ["-rc", "cqp", "-qp_i", str(crf), "-qp_p", str(crf + 2)],
-                   "qsv": ["-global_quality", str(crf)]}.get(familia, [])
+                   "qsv": ["-global_quality", str(crf)],
+                   "vaapi": ["-rc_mode", "CQP", "-qp", str(crf)]}.get(familia, [])
         tentativas.append(["-c:v", nome, *gpu, *tag])
     cpu = ["-c:v", "libx265" if h265 else "libx264", "-preset", "medium" if h265 else "fast"]
     if cfg["modo"] == "bitrate":
@@ -466,7 +490,7 @@ def montar_comando(projeto: dict, fontes: Fontes, saida: Path, codec: list[str],
         c = projeto["v1"][i]
         t = c.get("transicao")
         if t:
-            partes.append(f"[{atual_v}][v{i}]xfade=transition={t['tipo']}:duration={t['dur']:.3f}:"
+            partes.append(f"[{atual_v}][v{i}]xfade=transition={transicao_aceita(t['tipo'])}:duration={t['dur']:.3f}:"
                           f"offset={comprimento - t['dur']:.3f}[j{i}]")
             if com_audio:
                 partes.append(f"[{atual_a}][a{i}]acrossfade=d={t['dur']:.3f}[ja{i}]")

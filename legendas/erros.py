@@ -9,6 +9,7 @@ mostra algo como:
 O erro técnico completo continua indo para o gg-tic.log (ver diagnostico.py).
 """
 
+import sys
 import errno
 import subprocess
 
@@ -70,7 +71,9 @@ def traduzir(exc: BaseException) -> ProblemaConhecido:
                                                or getattr(exc, "filename", None) in ("ffmpeg", "ffprobe")):
         return ProblemaConhecido("FFmpeg não encontrado",
                                  "O programa precisa do FFmpeg para ler e gravar vídeos.",
-                                 "No terminal: winget install Gyan.FFmpeg — depois feche e abra o GG-TIC.")
+                                 ("No terminal: sudo apt install ffmpeg — depois feche e abra o GG-TIC."
+                                  if sys.platform.startswith("linux") else
+                                  "No terminal: winget install Gyan.FFmpeg — depois feche e abra o GG-TIC."))
 
     if isinstance(exc, subprocess.CalledProcessError):
         p = _do_ffmpeg(exc.stderr if isinstance(exc.stderr, str) else "")

@@ -39,7 +39,52 @@ env:
   PYTHON_VERSION: "3.12"
 
 jobs:
+  # ------------------------------------------------------------------ Linux (.deb)
+  # Monta o .deb e TESTA de verdade: instala com o apt num Ubuntu 22.04 e num 24.04 (o Mint 21 e 22
+  # usam essas mesmas bases), roda "gg-tic --verificar" e abre a janela numa tela virtual.
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+      - name: Montar o .deb
+        run: bash linux/construir_deb.sh
+      - name: Guardar o .deb
+        uses: actions/upload-artifact@v4
+        with:
+          name: gg-tic-deb
+          path: instalador/Saida/*.deb
+          if-no-files-found: error
+
+  linux-teste:
+    needs: linux
+    strategy:
+      fail-fast: false
+      matrix:
+        sistema: [ubuntu-22.04, ubuntu-24.04]
+    runs-on: ${{ matrix.sistema }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: gg-tic-deb
+      - name: Instalar com o apt (como um usuário faria)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ./gg-tic_*.deb xvfb
+          cat /var/log/gg-tic-instalacao.log | tail -5
+      - name: Conferir (gg-tic --verificar)
+        run: gg-tic --verificar | tee verificacao.txt && grep -q "TUDO CERTO" verificacao.txt
+      - name: Abrir a janela numa tela virtual
+        run: |
+          xvfb-run -a timeout 25 gg-tic > janela.log 2>&1 || test $? -eq 124
+          if grep -q "Traceback" janela.log; then cat janela.log; exit 1; fi
+          grep -q "Janela pronta" ~/.local/state/gg-tic/gg-tic.log || (tail -40 ~/.local/state/gg-tic/gg-tic.log; exit 1)
+      - name: Desinstalar
+        run: sudo apt-get remove -y gg-tic && test ! -e /usr/lib/gg-tic
+
+  # ------------------------------------------------------------------ Windows (.exe) e a Release
   publicar:
+    needs: linux-teste
     runs-on: windows-latest
     timeout-minutes: 90
     defaults:
@@ -185,6 +230,12 @@ jobs:
           Remove-Item instalador\Saida\assinado -Recurse -Force
           Get-AuthenticodeSignature instalador\Saida\GG-TIC-Instalador.exe | Format-List Status, SignerCertificate
 
+      - name: Trazer o .deb do Linux
+        uses: actions/download-artifact@v4
+        with:
+          name: gg-tic-deb
+          path: instalador/Saida
+
       - name: 3 · Zip portátil, SHA-256 e versao.json
         env:
           NOTAS: ${{ github.event.inputs.notas }}
@@ -197,6 +248,7 @@ jobs:
           path: |
             instalador/Saida/GG-TIC-Instalador.exe
             instalador/Saida/GG-TIC-Portatil.zip
+            instalador/Saida/*.deb
             instalador/Saida/SHA256SUMS.txt
             instalador/Saida/versao.json
           retention-days: 14
@@ -207,8 +259,9 @@ jobs:
         with:
           name: GG-TIC ${{ steps.versao.outputs.numero }}
           body: |
-            **Baixar:** `GG-TIC-Instalador.exe` (recomendado) ou `GG-TIC-Portatil.zip` (sem instalar).
-            Windows 10 e 11, 64 bits. Página: https://ggpd.com.br/gg-tic
+            **Windows 10 e 11 (64 bits):** `GG-TIC-Instalador.exe` (recomendado) ou `GG-TIC-Portatil.zip` (sem instalar).
+            **Ubuntu, Linux Mint e Debian:** `gg-tic_amd64.deb` (dois cliques, ou `sudo apt install ./gg-tic_amd64.deb`).
+            Página: https://ggpd.com.br/gg-tic
 
             Confira o download com o SHA-256 em `SHA256SUMS.txt`
             (PowerShell: `Get-FileHash .\GG-TIC-Instalador.exe`).
@@ -219,6 +272,7 @@ jobs:
           files: |
             instalador/Saida/GG-TIC-Instalador.exe
             instalador/Saida/GG-TIC-Portatil.zip
+            instalador/Saida/*.deb
             instalador/Saida/SHA256SUMS.txt
             instalador/Saida/versao.json
           fail_on_unmatched_files: true

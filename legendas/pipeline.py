@@ -336,7 +336,8 @@ def args_da_placa(placa, info: dict, sufixo: str) -> list[list[str]]:
         q = {"nvenc": ["-preset", "p5", "-rc", "vbr", "-cq", "23" if h else "21", "-b:v", "0"],
              "amf": ["-quality", "quality" if grande else "balanced", "-rc", "cqp",
                      "-qp_i", "22" if h else "20", "-qp_p", "24" if h else "22"],
-             "qsv": ["-preset", "medium", "-global_quality", "24" if h else "22"]}.get(familia, [])
+             "qsv": ["-preset", "medium", "-global_quality", "24" if h else "22"],
+             "vaapi": ["-rc_mode", "CQP", "-qp", "23" if h else "21"]}.get(familia, [])
         tag = ["-tag:v", "hvc1"] if h and sufixo.lower() in (".mp4", ".mov", ".m4v") else []
         return ["-c:v", f"{codec}_{familia}", *q, *tag]
 

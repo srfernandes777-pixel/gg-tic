@@ -3,6 +3,8 @@
    Usa as mesmas cores e fontes de estilo.css (variáveis --ouro, --tinta…).
    ===================================================================== */
 
+:root { --gg-video-css-ok: 1; }   /* marcador: o script do index.html confere se este arquivo aplicou */
+
 .atelie-video {
   display: grid;                                  /* troca o "centralizado" das outras seções */
   grid-template-rows: auto 1fr;
@@ -18,8 +20,8 @@
   border-bottom: 1px solid var(--borda);
 }
 .av-voltar {
-  padding: 6px 14px; border-radius: 999px;
-  border: 1px solid var(--borda); color: var(--papel-suave); font-size: 12.5px;
+  min-height: 38px; padding: 8px 16px; border-radius: 999px;
+  border: 1px solid var(--borda); color: var(--papel-suave); font-size: 13px;
   transition: border-color var(--transicao), color var(--transicao);
 }
 .av-voltar:hover { border-color: var(--ouro-escuro); color: var(--ouro-claro); }
@@ -94,6 +96,21 @@
   box-shadow: 0 20px 60px rgba(0,0,0,.6), 0 0 0 1px rgba(201,166,107,.18);
   touch-action: none;
 }
+/* troca de formato/preenchimento: o palco e as camadas deslizam até o tamanho
+   novo (a classe só entra em mudança discreta, nunca no arrasto da janela) */
+.av-palco.animando-tamanho,
+.av-palco.animando-tamanho .av-camadas video,
+.av-palco.animando-tamanho .av-camadas img,
+.av-palco.animando-tamanho .av-texto,
+.av-palco.animando-tamanho .av-caixa,
+.av-palco.animando-tamanho .av-regiao {
+  transition: width .32s ease, height .32s ease, left .32s ease, top .32s ease,
+              font-size .32s ease, line-height .32s ease;
+}
+/* preset de sobreposição (PiP/marca/tela cheia): desliza até o canto */
+#av-sobre > .animando-preset, .av-caixa.animando-preset {
+  transition: left .3s ease, top .3s ease, width .3s ease, height .3s ease;
+}
 .av-palco.arrastavel { cursor: grab; }
 .av-palco.arrastando { cursor: grabbing; }
 .av-fundo { position: absolute; inset: -40px; width: calc(100% + 80px); height: calc(100% + 80px);
@@ -151,7 +168,7 @@
 .av-formatos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .av-formatos button {
   display: grid; grid-template-columns: 34px 1fr; grid-template-rows: auto auto; column-gap: 10px; align-items: center;
-  text-align: left; padding: 9px 10px; border-radius: 10px;
+  text-align: left; min-height: 44px; padding: 10px 11px; border-radius: 10px;
   border: 1px solid var(--borda); background: var(--tinta);
   transition: border-color var(--transicao), background var(--transicao);
 }
@@ -239,7 +256,7 @@
 .av-tempo-final { font-family: var(--serifada); font-style: italic; font-size: 14.5px; color: var(--ouro-claro); }
 .av-ferramentas { display: flex; align-items: center; gap: 4px; margin-left: auto; }
 .av-ferr {
-  padding: 6px 10px; border-radius: 8px; font-size: 12.5px; color: var(--papel-suave);
+  min-height: 36px; padding: 8px 12px; border-radius: 8px; font-size: 13px; color: var(--papel-suave);
   border: 1px solid transparent; display: inline-flex; align-items: center; gap: 6px;
   transition: border-color var(--transicao), color var(--transicao), background var(--transicao);
 }
@@ -249,11 +266,12 @@
 .av-sep { width: 1px; height: 18px; background: var(--borda); margin: 0 4px; }
 .av-chave { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--papel-suave); cursor: var(--cursor-clique); }
 .av-chave input { display: none; }
-.av-chave span { width: 30px; height: 17px; border-radius: 999px; background: var(--borda); position: relative; transition: background var(--transicao); }
-.av-chave span::after { content: ""; position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%;
+.av-chave { min-height: 36px; padding: 6px 2px; }
+.av-chave span { width: 34px; height: 20px; border-radius: 999px; background: var(--borda); position: relative; transition: background var(--transicao); }
+.av-chave span::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
                         background: var(--papel-suave); transition: transform var(--transicao), background var(--transicao); }
 .av-chave input:checked + span { background: var(--ouro-escuro); }
-.av-chave input:checked + span::after { transform: translateX(13px); background: var(--papel); }
+.av-chave input:checked + span::after { transform: translateX(14px); background: var(--papel); }
 .av-zoom-linha { display: inline-flex; align-items: center; gap: 6px; width: 120px; }
 .av-zoom-linha svg { width: 15px; height: 15px; fill: none; stroke: var(--papel-suave); stroke-width: 2; flex: none; }
 
@@ -366,7 +384,7 @@ body.pegando-agulha, body.pegando-agulha * { cursor: grabbing !important; }
               overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .av-midia small { font-size: 11.5px; color: var(--papel-suave); }
 .av-midia-acoes { grid-column: 1 / -1; display: flex; gap: 6px; }
-.av-midia-acoes button { flex: 1; padding: 4px 6px; font-size: 12px; }
+.av-midia-acoes button { flex: 1; min-height: 34px; padding: 7px 8px; font-size: 12.5px; }
 .av-insp-titulo { font-family: var(--serifada); font-size: 19px; color: var(--papel); margin-bottom: 2px; word-break: break-all; }
 .av-insp-sub { font-size: 12px; color: var(--papel-suave); margin-bottom: 12px; }
 .av-campos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; margin-bottom: 12px; }
@@ -379,7 +397,7 @@ body.pegando-agulha, body.pegando-agulha * { cursor: grabbing !important; }
 .av-campo input:focus { outline: none; border-color: var(--ouro-escuro); }
 .av-campo input:disabled { color: var(--papel-apagado); }
 .av-posicoes { display: grid; grid-template-columns: repeat(3, 26px); gap: 4px; margin: 4px 0 12px; }
-.av-posicoes button { width: 26px; height: 18px; border-radius: 4px; border: 1px solid var(--borda); background: var(--tinta); }
+.av-posicoes button { width: 34px; height: 26px; border-radius: 4px; border: 1px solid var(--borda); background: var(--tinta); }
 .av-posicoes button:hover { border-color: #CBB3E6; background: rgba(203,179,230,.15); }
 .av-insp-acoes { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
 .av-atalhos { list-style: none; font-size: 12.5px; color: var(--papel-suave); display: grid; gap: 5px; margin-top: 6px; }
@@ -488,10 +506,10 @@ body.pegando-agulha, body.pegando-agulha * { cursor: grabbing !important; }
 }
 .av-escolhas button:hover { border-color: var(--ouro-escuro); color: var(--papel); }
 .av-escolhas button.ativo { border-color: var(--ouro); color: var(--ouro-claro); background: var(--tinta-3); }
-.av-pequenas button { padding: 3px 8px; font-size: 11.5px; }
+.av-pequenas button { min-height: 32px; padding: 6px 11px; font-size: 12.5px; }
 .av-modelos button { font-family: var(--serifada); font-size: 14px; }
 .av-linha-cor { display: grid; grid-template-columns: 1fr 44px; align-items: center; gap: 10px; margin: 4px 0; font-size: 13px; color: var(--papel-suave); }
-.av-linha-cor input { width: 44px; height: 26px; padding: 0; border: 1px solid var(--borda); border-radius: 6px; background: none; cursor: var(--cursor-clique); }
+.av-linha-cor input { width: 48px; height: 34px; padding: 0; border: 1px solid var(--borda); border-radius: 6px; background: none; cursor: var(--cursor-clique); }
 .av-ajustes[hidden] { display: none; }
 
 /* ------------------------------------------------ Fase D: som */
@@ -537,7 +555,7 @@ body.pegando-agulha, body.pegando-agulha * { cursor: grabbing !important; }
 .av-curva i { position: absolute; width: 13px; height: 13px; margin: -6.5px 0 0 -6.5px; border-radius: 50%;
               background: var(--ouro-claro); border: 2px solid #1b1714; cursor: ns-resize; }
 .av-hsl { display: flex; gap: 8px; margin: 2px 0 6px; }
-.av-hsl button { width: 26px; height: 26px; border-radius: 50%; border: 2px solid transparent; position: relative; }
+.av-hsl button { width: 32px; height: 32px; border-radius: 50%; border: 2px solid transparent; position: relative; }
 .av-hsl button.ativo { border-color: var(--papel); box-shadow: 0 0 0 2px rgba(0,0,0,.5); }
 .av-hsl button.mudado::after { content: ""; position: absolute; right: -2px; top: -2px; width: 8px; height: 8px; border-radius: 50%;
                                background: var(--ouro-claro); border: 1px solid #000; }
@@ -559,7 +577,7 @@ body.pegando-agulha, body.pegando-agulha * { cursor: grabbing !important; }
 .av-estimativa-curta { font-size: 12px; color: var(--ouro-claro); margin-left: auto; }
 .av-pop-exportar { width: 470px; }
 .av-presets { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; }
-.av-presets button { text-align: left; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--borda); background: var(--tinta);
+.av-presets button { text-align: left; min-height: 40px; padding: 9px 11px; border-radius: 9px; border: 1px solid var(--borda); background: var(--tinta);
                      display: flex; flex-direction: column; gap: 1px; transition: border-color .15s; }
 .av-presets button:hover { border-color: var(--ouro-escuro); }
 .av-presets button.ativo { border-color: var(--ouro); background: var(--tinta-3); }
@@ -575,14 +593,14 @@ body.pegando-agulha, body.pegando-agulha * { cursor: grabbing !important; }
 .av-atalhos-lista { list-style: none; overflow-y: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 18px; margin: 6px 0 12px; }
 .av-atalhos-lista li { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px;
                        color: var(--papel-suave); padding: 4px 0; border-bottom: 1px solid rgba(53,45,37,.5); }
-.av-tecla { min-width: 92px; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--borda); background: var(--tinta);
+.av-tecla { min-width: 92px; min-height: 34px; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--borda); background: var(--tinta);
             font-size: 12px; color: var(--papel); font-variant-numeric: tabular-nums; }
 .av-tecla:hover { border-color: var(--ouro-escuro); }
 .av-tecla.mudada { color: var(--ouro-claro); }
 .av-tecla.conflito { border-color: var(--vinho); color: #F0B9BE; }
 
 .av-pop { position: fixed; }
-.av-pop-fechar { position: absolute; top: 8px; right: 10px; width: 28px; height: 28px; border-radius: 50%;
+.av-pop-fechar { position: absolute; top: 8px; right: 10px; width: 36px; height: 36px; border-radius: 50%;
                  display: grid; place-items: center; font-size: 20px; line-height: 1; color: var(--papel-suave);
                  border: 1px solid transparent; transition: color .15s, border-color .15s, background .15s; }
 .av-pop-fechar:hover { color: var(--papel); border-color: var(--borda); background: var(--tinta); }
@@ -595,7 +613,7 @@ body.pegando-agulha, body.pegando-agulha * { cursor: grabbing !important; }
 
 /* ================================================ Fase J: animação, câmera, faixas, tela cheia */
 .av-kf-lista { display: flex; flex-wrap: wrap; gap: 6px; }
-.av-kf-lista button { padding: 3px 9px; border-radius: 999px; border: 1px solid rgba(201,166,107,.35); color: var(--ouro-claro); font-size: 12px; font-variant-numeric: tabular-nums; }
+.av-kf-lista button { min-height: 32px; padding: 6px 12px; border-radius: 999px; border: 1px solid rgba(201,166,107,.35); color: var(--ouro-claro); font-size: 12px; font-variant-numeric: tabular-nums; }
 .av-kf-lista button.ativo { background: rgba(201,166,107,.16); border-color: var(--ouro); }
 .av-movimento .av-insp-acoes, .av-camera .av-ajustes { width: 100%; }
 .av-kf { position: absolute; bottom: 3px; width: 8px; height: 8px; margin-left: -4px; transform: rotate(45deg);
@@ -609,7 +627,7 @@ body.pegando-agulha, body.pegando-agulha * { cursor: grabbing !important; }
 .av-tam-faixas span { font-size: 11px; letter-spacing: .06em; }
 /* tela cheia */
 .av-palco-area { position: relative; }
-.av-botao-cheia { position: absolute; right: 10px; bottom: 8px; z-index: 6; width: 30px; height: 26px; border-radius: 6px;
+.av-botao-cheia { position: absolute; right: 10px; bottom: 8px; z-index: 6; width: 38px; height: 34px; border-radius: 6px;
   color: var(--papel-suave); background: rgba(10,9,8,.6); border: 1px solid rgba(255,255,255,.08); font-size: 15px; }
 .av-botao-cheia:hover { color: var(--ouro-claro); border-color: var(--ouro-escuro); }
 .av-cheia-controles { display: none; }
@@ -623,7 +641,7 @@ body.pegando-agulha, body.pegando-agulha * { cursor: grabbing !important; }
 }
 .av-palco-area.cheia.ocioso .av-cheia-controles { opacity: 0; pointer-events: none; }
 .av-palco-area.cheia.ocioso { cursor: none; }
-.av-cheia-controles button { color: var(--papel); padding: 4px 8px; border-radius: 8px; font-size: 14px; }
+.av-cheia-controles button { color: var(--papel); min-width: 38px; min-height: 38px; padding: 8px 10px; border-radius: 8px; font-size: 14px; }
 .av-cheia-controles button:hover { background: rgba(201,166,107,.15); color: var(--ouro-claro); }
 .av-cheia-controles #av-cheia-tocar { width: 38px; height: 38px; border-radius: 50%; background: var(--ouro); color: var(--tinta); font-size: 15px; }
 .av-cheia-controles input[type=range] { flex: 1; accent-color: var(--ouro); }
@@ -631,8 +649,8 @@ body.pegando-agulha, body.pegando-agulha * { cursor: grabbing !important; }
 .av-presets-seus { display: flex; flex-wrap: wrap; gap: 6px; }
 .av-presets-seus .av-preset-seu { display: inline-flex; align-items: center; border: 1px solid var(--borda); border-radius: 999px; overflow: hidden; }
 .av-presets-seus .av-preset-seu.ativo { border-color: var(--ouro); }
-.av-presets-seus .av-preset-seu button { padding: 4px 10px; font-size: 12.5px; color: var(--papel); }
-.av-presets-seus .av-preset-seu button + button { padding: 4px 8px; color: var(--papel-suave); border-left: 1px solid var(--borda); }
+.av-presets-seus .av-preset-seu button { min-height: 34px; padding: 7px 12px; font-size: 12.5px; color: var(--papel); }
+.av-presets-seus .av-preset-seu button + button { min-width: 34px; padding: 7px 10px; color: var(--papel-suave); border-left: 1px solid var(--borda); }
 .av-salvar-preset { display: flex; gap: 6px; width: 100%; }
 .av-salvar-preset input { flex: 1; min-width: 0; background: rgba(0,0,0,.25); border: 1px solid var(--borda); border-radius: 8px; padding: 5px 9px; color: var(--papel); font-size: 13px; }
 
@@ -646,7 +664,7 @@ body.pegando-agulha, body.pegando-agulha * { cursor: grabbing !important; }
   max-height: calc(100% - 16px); overflow-y: auto; }
 .av-monitores[hidden] { display: none; }
 .av-mon-cab { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; color: var(--papel); font-size: 13px; }
-.av-mon-cab button { color: var(--papel-suave); font-size: 18px; padding: 0 4px; }
+.av-mon-cab button { color: var(--papel-suave); font-size: 18px; min-width: 34px; min-height: 34px; padding: 5px 8px; }
 .av-mon-som { display: flex; gap: 12px; align-items: center; }
 .av-mon-som div { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--papel-suave); font-variant-numeric: tabular-nums; }
 .av-mon-som b { font-size: 20px; color: var(--papel); font-weight: 600; }
@@ -685,3 +703,6 @@ body.pegando-agulha, body.pegando-agulha * { cursor: grabbing !important; }
   .av-topo .recursos > span { letter-spacing: 0; }
 }
 .av-arquivo[hidden] + .av-projeto { margin-left: auto; }
+
+/* aparar o começo de um clipe do Vídeo 1: ao soltar, o vão fecha deslizando */
+#av-trilha.av-deslizando .av-clipe { transition: left .22s ease, width .22s ease, background-position .22s ease; }

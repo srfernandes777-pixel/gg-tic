@@ -28,9 +28,14 @@ O GG-TIC tem dois ateliês:
 
 ## Baixar
 
-Windows 10 e 11 (64 bits): <https://ggpd.com.br/gg-tic>, ou direto na
-[última Release](https://github.com/srfernandes777-pixel/gg-tic/releases/latest)
-(`GG-TIC-Instalador.exe` ou `GG-TIC-Portatil.zip`). Confira o download com o `SHA256SUMS.txt`.
+<https://ggpd.com.br/gg-tic>, ou direto na
+[última Release](https://github.com/srfernandes777-pixel/gg-tic/releases/latest).
+Confira o download com o `SHA256SUMS.txt`.
+
+- **Windows 10 e 11 (64 bits):** `GG-TIC-Instalador.exe` ou `GG-TIC-Portatil.zip`.
+- **Ubuntu 22.04+, Linux Mint 21+ e Debian 12+:** `gg-tic_amd64.deb` — dois cliques, ou
+  `sudo apt install ./gg-tic_amd64.deb`. As bibliotecas de IA (cerca de 200 MB) são baixadas na
+  instalação. Para tirar: `sudo apt remove gg-tic`.
 
 ## Rodar pelo código
 
@@ -42,12 +47,22 @@ python main.py
 ```
 
 Precisa do [FFmpeg](https://ffmpeg.org/) no PATH ou na pasta `ffmpeg\` do projeto.
+
+No Linux, use o Python do sistema com a janela GTK:
+
+```bash
+sudo apt install python3-venv python3-gi gir1.2-webkit2-4.1 ffmpeg gstreamer1.0-libav
+python3 -m venv --system-site-packages .venv
+.venv/bin/pip install -r linux/requirements-linux.txt
+.venv/bin/python main.py
+```
 Detalhes de cada recurso no [LEIA-ME.md](LEIA-ME.md).
 
 ## Gerar o instalador
 
 - **No seu PC:** instale o [Inno Setup 6](https://jrsoftware.org/isdl.php) e dê dois cliques em
   `construir_tudo.bat`. Sai tudo em `instalador\Saida\`.
+- **No Linux:** `bash linux/construir_deb.sh` gera o `.deb` em `instalador/Saida/`.
 - **No GitHub:** mude `VERSAO` em `legendas/config.py`, crie a tag (`git tag v2.0.1`,
   `git push origin v2.0.1`) e o GitHub Actions publica a Release sozinho. Passo a passo em
   [PUBLICAR.md](PUBLICAR.md).

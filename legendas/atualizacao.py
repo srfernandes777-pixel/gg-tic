@@ -21,6 +21,7 @@ import json
 import logging
 import re
 import time
+import sys
 import urllib.request
 
 from . import config, modelos
@@ -79,6 +80,8 @@ def verificar(forcar: bool = False) -> dict:
     if not isinstance(dados, dict) or "versao" not in dados:
         return base | {"erro": "O arquivo de versão do site está num formato inesperado."}
     link = str(dados.get("url") or "")
+    if sys.platform.startswith("linux") and dados.get("url_linux"):   # Linux baixa o .deb
+        link = str(dados["url_linux"])
     nova = maior(dados["versao"], config.VERSAO) and link.lower().startswith("https://")
     pulada = prefs.get("atualizacao_pular") == dados["versao"]
     return base | {"nova": nova and (forcar or not pulada), "versao": str(dados["versao"])[:20],

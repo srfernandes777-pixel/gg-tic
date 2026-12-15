@@ -1,0 +1,30 @@
+#!/bin/sh
+# GG-TIC: abre o programa (é este o comando do menu de aplicativos).
+APP=/usr/lib/gg-tic
+REQ="$APP/requirements-linux.txt"
+ESPERADO=$(sha256sum "$REQ" | cut -d' ' -f1)
+
+pronto() { [ -x "$1/bin/python" ] && [ "$(cat "$1/.pronto" 2>/dev/null)" = "$ESPERADO" ]; }
+
+VENV="$APP/venv"
+if ! pronto "$VENV"; then
+    # a instalação não conseguiu preparar (sem internet?): prepara na pasta do usuário
+    VENV="${XDG_DATA_HOME:-$HOME/.local/share}/gg-tic/venv"
+    if ! pronto "$VENV"; then
+        LOG="${XDG_STATE_HOME:-$HOME/.local/state}/gg-tic/preparar.log"
+        mkdir -p "$(dirname "$LOG")"
+        if command -v zenity >/dev/null 2>&1 && [ -n "$DISPLAY$WAYLAND_DISPLAY" ]; then
+            ( "$APP/preparar.sh" "$VENV" 2>&1 | tee "$LOG" ) | zenity --progress --pulsate --auto-close --no-cancel \
+                --title="GG-TIC" --width=420 --text="Preparando o GG-TIC (só na primeira vez, precisa de internet)…"
+        else
+            echo "Preparando o GG-TIC (só na primeira vez, precisa de internet)…"
+            "$APP/preparar.sh" "$VENV" 2>&1 | tee "$LOG"
+        fi
+        if ! pronto "$VENV"; then
+            MSG="Não consegui baixar as bibliotecas do GG-TIC. Confira a internet e abra de novo. Detalhes: $LOG"
+            command -v zenity >/dev/null 2>&1 && zenity --error --title="GG-TIC" --width=420 --text="$MSG" || echo "$MSG" >&2
+            exit 1
+        fi
+    fi
+fi
+exec "$VENV/bin/python" "$APP/main.py" "$@"

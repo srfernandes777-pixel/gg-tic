@@ -1,9 +1,10 @@
 """Desempenho: o indicador de CPU/GPU/RAM e o "modo leve" para computadores mais fracos.
 
 - CPU e RAM: pelo psutil (se faltar, usa as funções do próprio Windows).
-- GPU: pelos contadores de desempenho do Windows (os mesmos do Gerenciador de Tarefas),
+- GPU no Windows: pelos contadores de desempenho (os mesmos do Gerenciador de Tarefas),
   lidos por UM PowerShell que fica aberto em segundo plano (não abre um a cada leitura).
-  Se não der para ler, a tela mostra "—".
+- GPU no Linux: AMD pelo próprio driver (/sys/class/drm/.../gpu_busy_percent),
+  NVIDIA pelo nvidia-smi. Intel não informa: a tela mostra "—".
 """
 
 from __future__ import annotations
@@ -167,8 +168,35 @@ class _Gpu:
     def __init__(self) -> None:
         self.valor: float | None = None
         self._proc: subprocess.Popen | None = None
+        self._parar = threading.Event()
         if sys.platform == "win32":
             threading.Thread(target=self._ler, daemon=True).start()
+        elif sys.platform.startswith("linux"):
+            threading.Thread(target=self._ler_linux, daemon=True).start()
+
+    def _ler_linux(self) -> None:
+        import glob
+        import shutil
+        amd = sorted(glob.glob("/sys/class/drm/card*/device/gpu_busy_percent"))
+        nvidia = shutil.which("nvidia-smi")
+        if not amd and not nvidia:
+            registro.info("Sem leitura da GPU neste Linux (nem AMD nem NVIDIA)")
+            return
+        while not self._parar.is_set():
+            try:
+                if amd:
+                    valores = []
+                    for arq in amd:
+                        with open(arq, encoding="ascii") as f:
+                            valores.append(float(f.read().strip()))
+                    self.valor = max(valores)
+                else:
+                    r = subprocess.run([nvidia, "--query-gpu=utilization.gpu", "--format=csv,noheader,nounits"],
+                                       capture_output=True, text=True, timeout=5)
+                    self.valor = max(float(x) for x in r.stdout.split() if x.strip())
+            except Exception:                          # noqa: BLE001
+                self.valor = None
+            self._parar.wait(1.5)
 
     def _ler(self) -> None:
         try:
@@ -187,6 +215,7 @@ class _Gpu:
         self.valor = None
 
     def parar(self) -> None:
+        self._parar.set()
         if self._proc and self._proc.poll() is None:
             try:
                 self._proc.kill()

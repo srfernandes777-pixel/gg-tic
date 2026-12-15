@@ -45,6 +45,13 @@ recebem o seu endereço IP, como em qualquer download. As estatísticas de uso d
 Hugging Face ficam **desligadas** no GG-TIC. Políticas desses serviços:
 [Hugging Face](https://huggingface.co/privacy) · [GitHub](https://docs.github.com/pt/site-policy/privacy-policies/github-general-privacy-statement).
 
+### No Linux: as bibliotecas, na instalação
+
+No Linux, o instalador `.deb` baixa uma vez as bibliotecas do programa (Whisper, IA, janela) do
+repositório oficial do Python, o [PyPI](https://pypi.org/) (`pypi.org` e `files.pythonhosted.org`),
+e o próprio sistema baixa pelo `apt` o que faltar (FFmpeg e a janela). Nada seu é enviado: só os
+pedidos dos arquivos. Política do PyPI: <https://policies.python.org/pypi.org/Privacy-Notice/>.
+
 ### 3. Links que você clica
 
 Os botões **Apoiar**, **Site** e **Código-fonte** abrem o seu navegador. A partir daí vale a
@@ -54,7 +61,7 @@ para doações). O GG-TIC não recebe nenhum dado do pagamento.
 ## O que fica guardado no seu computador
 
 Para lembrar das suas escolhas, o programa guarda na sua pasta de usuário
-(`%LOCALAPPDATA%\GG-TIC`):
+(no Windows, `%LOCALAPPDATA%\GG-TIC`; no Linux, `~/.local/state/gg-tic`):
 
 - preferências (estilo, idioma, pasta de saída, atalhos), lista de arquivos recentes, vocabulário,
   rascunhos de recuperação, versões de projetos e um registro técnico (`gg-tic.log`) para ajudar a

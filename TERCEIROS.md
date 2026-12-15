@@ -24,7 +24,13 @@ autores.
 | Fontes Cormorant Garamond, Inter, Caveat e Chakra Petch | interface e estilos de legenda | SIL Open Font License 1.1 (textos em `interface/fontes/`) |
 | Microsoft Edge WebView2 | mostra a interface (já vem no Windows 10/11) | componente do sistema |
 
-### FFmpeg e o código-fonte (GPL)
+### No Linux
+
+O pacote `.deb` não leva o FFmpeg nem a janela: o `apt` instala as versões do próprio sistema
+(`ffmpeg`, GTK, WebKitGTK e GStreamer), com as licenças e o código-fonte da sua distribuição. As
+bibliotecas Python da tabela acima são baixadas do PyPI na instalação.
+
+### FFmpeg e o código-fonte (GPL) — instalador do Windows
 
 O instalador leva os programas `ffmpeg.exe` e `ffprobe.exe` sem modificação, compilados por
 gyan.dev com bibliotecas GPL (como x264 e x265). Pela GPL, você tem direito ao código-fonte:

@@ -27,7 +27,8 @@ from legendas.ponte import Ponte
 EMPACOTADO = getattr(sys, "frozen", False)
 PASTA = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 PASTA_DO_EXE = Path(sys.executable).parent if EMPACOTADO else PASTA
-ICONE = PASTA / "recursos" / "gg-tic.ico"
+ICONE = PASTA / "recursos" / ("gg-tic.ico" if sys.platform == "win32" else "gg-tic.png")
+LINUX = sys.platform.startswith("linux")
 
 
 def ffmpeg_junto() -> None:
@@ -36,6 +37,92 @@ def ffmpeg_junto() -> None:
     pasta = PASTA_DO_EXE / "ffmpeg"
     if (pasta / "ffmpeg.exe").exists() or (pasta / "ffmpeg").exists():
         os.environ["PATH"] = str(pasta) + os.pathsep + os.environ.get("PATH", "")
+
+
+def tipos_de_arquivo() -> None:
+    """Garante o tipo certo (MIME) de cada arquivo da interface.
+
+    O servidor interno do pywebview pergunta ao Windows o tipo de cada arquivo, e o Windows
+    responde pelo registro. Em alguns PCs algum programa trocou o ".css" para "text/plain":
+    aí o WebView2 IGNORA a folha de estilo inteira e a tela aparece crua (fundo branco, letra
+    padrão). Fixar os tipos aqui deixa o GG-TIC imune a isso.
+    """
+    import mimetypes
+    mimetypes.init()
+    for ext, tipo in ((".html", "text/html"), (".css", "text/css"), (".js", "text/javascript"),
+                      (".mjs", "text/javascript"), (".json", "application/json"), (".svg", "image/svg+xml"),
+                      (".png", "image/png"), (".jpg", "image/jpeg"), (".webp", "image/webp"),
+                      (".ico", "image/x-icon"), (".woff2", "font/woff2"), (".woff", "font/woff"),
+                      (".ttf", "font/ttf"), (".otf", "font/otf")):
+        mimetypes.add_type(tipo, ext)
+
+
+def limpar_cache_da_janela(pasta_janela: Path) -> None:
+    """Apaga o cache de páginas do WebView2 quando a interface mudou.
+
+    A janela guarda os arquivos dela numa pasta fixa (para lembrar preferências). Depois de
+    atualizar o programa, o WebView2 podia reaproveitar o CSS/JS VELHO do cache e misturar com o
+    HTML novo, quebrando a tela. Aqui a "assinatura" da interface (versão + tamanho e data de cada
+    arquivo) é comparada com a da última abertura; se mudou, só o cache é apagado (as preferências
+    guardadas pela página ficam).
+    """
+    import hashlib
+    import shutil
+    h = hashlib.sha1(config.VERSAO.encode())
+    for arq in sorted((PASTA / "interface").rglob("*")):
+        if arq.is_file() and arq.suffix.lower() in (".html", ".css", ".js", ".woff2", ".png", ".svg"):
+            st = arq.stat()
+            h.update(f"{arq.relative_to(PASTA)}|{st.st_size}|{int(st.st_mtime)}".encode())
+    assinatura = h.hexdigest()
+    marca = pasta_janela / "interface.assinatura"
+    try:
+        if marca.exists() and marca.read_text(encoding="utf-8").strip() == assinatura:
+            return
+    except OSError:
+        pass
+    perfil = pasta_janela / "EBWebView" / "Default"         # Windows (WebView2)
+    for nome in ("Cache", "Code Cache", "GPUCache"):
+        shutil.rmtree(perfil / nome, ignore_errors=True)
+    shutil.rmtree(pasta_janela / "cache", ignore_errors=True)  # Linux (WebKitGTK)
+    try:
+        marca.write_text(assinatura, encoding="utf-8")
+    except OSError:
+        pass
+
+
+def identidade_no_linux() -> None:
+    """Nome do programa para o GNOME/Cinnamon/KDE: casa a janela com o atalho do menu (gg-tic.desktop)."""
+    try:
+        import gi
+        from gi.repository import GLib
+        GLib.set_prgname("gg-tic")
+        GLib.set_application_name(config.NOME_PROGRAMA)
+    except Exception:                                   # noqa: BLE001
+        pass
+
+
+def permitir_microfone_no_linux(janela) -> None:
+    """O WebKitGTK nega o microfone se ninguém responder ao pedido. Aqui o GG-TIC responde "sim"
+    só para o microfone (gravar narração) e a lista de microfones; o resto continua negado."""
+    try:
+        import gi
+        gi.require_version("WebKit2", "4.1")
+        from gi.repository import GLib, WebKit2
+    except Exception:                                   # noqa: BLE001
+        return
+
+    def ao_pedir(_view, pedido) -> bool:
+        if isinstance(pedido, (WebKit2.UserMediaPermissionRequest, WebKit2.DeviceInfoPermissionRequest)):
+            pedido.allow()
+            return True
+        return False
+
+    def ligar() -> bool:
+        view = getattr(janela.native, "webview", None)
+        if view is not None:
+            view.connect("permission-request", ao_pedir)
+        return False                                    # roda uma vez só
+    GLib.idle_add(ligar)
 
 
 def identidade_no_windows() -> None:
@@ -70,6 +157,10 @@ def verificar() -> int:
     for rel in ("interface/index.html", "interface/app.js", "interface/estilo.css", "interface/fontes/fontes.css",
                 "interface/imagens/logo.png", "recursos/gg-tic.ico", "LICENSE", "PRIVACIDADE.md", "TERCEIROS.md"):
         item((PASTA / rel).exists(), rel)
+    import mimetypes
+    tipos_de_arquivo()
+    item(mimetypes.guess_type("a.css")[0] == "text/css" and mimetypes.guess_type("a.js")[0] == "text/javascript",
+         "tipos de arquivo da interface (.css e .js)")
     from legendas import estilos
     for e in estilos.ESTILOS:
         item(any(e.pasta_fonte.glob("*.ttf")), f"fonte do estilo {e.nome} ({e.pasta_fonte.name})")
@@ -135,6 +226,7 @@ if __name__ == "__main__":
         maximized=True,               # abre ocupando a tela toda (F11: tela cheia, sem a barra)
     )
     ponte._conectar(janela)
+    janela.events.loaded += lambda: diagnostico.log.info("Janela pronta (%s)", sys.platform)
 
     # debug=True abre as Ferramentas do Desenvolvedor (F12): ótimo para aprender e achar erros.
     # Quando estiver tudo pronto, deixe False.
@@ -144,5 +236,22 @@ if __name__ == "__main__":
     # "Failed to delete user data folder" (inofensivo, mas feio).
     pasta_janela = diagnostico.PASTA / "janela"
     pasta_janela.mkdir(parents=True, exist_ok=True)
-    webview.start(debug=False, icon=str(ICONE), private_mode=False, storage_path=str(pasta_janela))
+    tipos_de_arquivo()
+    limpar_cache_da_janela(pasta_janela)
+    if LINUX:
+        identidade_no_linux()
+        janela.events.shown += lambda: permitir_microfone_no_linux(janela)
+    # No Linux, a janela é a do GTK (WebKitGTK): é ela que toca vídeo H.264 pelo GStreamer do sistema.
+    # (A alternativa, o Qt, vem sem os codecs de vídeo comuns.)
+    extra = {"gui": "gtk"} if LINUX else {}
+    webview.start(debug=os.environ.get("GG_TIC_DEBUG") == "1", icon=str(ICONE), private_mode=False,
+                  storage_path=str(pasta_janela), **extra)
     trabalhador.obter().encerrar()     # garante que o processo do Whisper não fique para trás
+    if sys.platform == "win32":
+        # Sai na hora, sem a "faxina" final do Python: alguma linha de fundo (miniaturas,
+        # indicador de CPU) ainda podia chamar a janela .NET já desmontada e imprimir
+        # "InvalidAsynchronousStateException" no terminal. Os registros são salvos antes.
+        import logging
+        logging.shutdown()
+        sys.stdout.flush() if sys.stdout else None
+        os._exit(0)

@@ -234,6 +234,7 @@ function atualizarResumo() {
     ? "legenda aberta (sem transcrever)" : `${modelo} · ${NOMES_IDIOMA[estado.idioma] || estado.idioma}`;
   $("resumo-texto").innerHTML = `<b></b> · ${origem}${formato}`;
   $("resumo-texto").querySelector("b").textContent = estado.video.nome;
+  $("resumo-texto").title = estado.video.caminho || estado.video.nome;
 }
 
 function atualizarSaidaVisual() {
@@ -1108,6 +1109,7 @@ function definirSoAudio(sim, video) {
   $("palco-audio-onda").removeAttribute("src");
   $("palco-audio").hidden = !sim;
   $("palco-audio-nome").textContent = sim ? video.nome : "";
+  $("palco-audio-nome").title = sim ? (video.caminho || video.nome) : "";
   if (sim && estado.saida !== "srt") $("grupo-saida").querySelector('[data-valor="srt"]')?.click();
   $("grupo-saida").querySelectorAll(".pilula").forEach((el) => {
     el.disabled = el.dataset.indisponivel === "sim" || queimaImpossivel(el);
@@ -1944,6 +1946,7 @@ function desenharFila() {
       <span class="detalhe"></span>
       <div class="mini-trilho"><div style="width:${Math.round((v.valor || 0) * 100)}%"></div></div>`;
     li.querySelector(".nome").textContent = v.nome;
+    li.querySelector(".nome").title = v.caminho || v.nome;   // nome completo no tooltip (a tela trunca)
     li.querySelector(".detalhe").textContent = detalhe;
     if (estado.fase === "preparar") {                 // mudar a ordem e tirar da fila
       const mover = document.createElement("span");
@@ -2206,6 +2209,8 @@ function aplicarVideoEscolhido(video, veioDoAtelieVideo = false) {
   definirSoAudio(!!video.info?.so_audio, video);
   $("btn-video").classList.add("tem-video");
   $("video-nome").textContent = video.nome;
+  $("btn-video").title = video.caminho || video.nome;   // nome comprido: o inteiro aparece ao passar o mouse
+  $("btn-video").title = video.caminho || video.nome;   // nome completo no tooltip (a tela trunca)
   const { largura, altura } = video.info || {};
   $("video-caminho").textContent = largura ? `${video.caminho}  ·  ${largura}×${altura}`
     : video.info?.so_audio ? `${video.caminho}  ·  só áudio · ${tempoCurto(video.info.duracao || 0)}` : video.caminho;
@@ -2279,6 +2284,7 @@ function mostrarLegendaPronta(nomeVizinha) {
   $("legenda-pronta").hidden = !estado.video;
   $("legenda-achada").hidden = !nomeVizinha;
   $("legenda-achada-nome").textContent = nomeVizinha || "";
+  $("legenda-achada-nome").title = nomeVizinha || "";
 }
 
 async function abrirLegenda(vizinha) {
@@ -2463,7 +2469,7 @@ $("atu-depois").addEventListener("click", () => ($("menu-atualizacao").hidden = 
 $("atu-pular").addEventListener("click", () => { api?.atualizacao_pular?.(atualizacao?.versao); $("menu-atualizacao").hidden = true; });
 
 /* ======================================================= sobre e apoio ao projeto */
-const SOBRE_ENSAIO = { versao: "2.0.0", autor: "Daniel Alves Fernandes · GGPD", licenca: "GPL-3.0",
+const SOBRE_ENSAIO = { versao: "2.0.1", autor: "Daniel Alves Fernandes · GGPD", licenca: "GPL-3.0",
   site: "https://ggpd.com.br/gg-tic", codigo: "https://github.com/srfernandes777-pixel/gg-tic",
   doacao: "https://link.mercadopago.com.br/apoieggpdeducacao", atualizacao_auto: true };
 let sobre = SOBRE_ENSAIO;
@@ -3075,7 +3081,7 @@ function criarApiDeEnsaio() {
       return { texto: melhor };
     },
     criar_previa: async () => false,
-    abrir_pasta: async () => mostrarStatus("(ensaio) Aqui o Explorador abriria a pasta do vídeo."),
+    abrir_pasta: async () => mostrarStatus("(ensaio) Aqui o gerenciador de arquivos abriria a pasta do vídeo."),
     modelos_listar: async () => ({
       memoria_gb: 16, baixando: ensaioBaixando, na_tela: ensaioModelos.filter((m) => m.baixado || m.padrao).map((m) => m.id),
       modelos: ensaioModelos,
@@ -3115,9 +3121,9 @@ function criarApiDeEnsaio() {
       }, 350);
       return true;
     },
-    abrir_pasta_de: async () => mostrarStatus("(ensaio) Aqui o Explorador abriria a pasta."),
+    abrir_pasta_de: async () => mostrarStatus("(ensaio) Aqui o gerenciador de arquivos abriria a pasta."),
     escolher_destino: async () => "D:\\Legendas prontas",
-    abrir_diagnostico: async () => mostrarStatus("(ensaio) Aqui o Explorador mostraria o arquivo gg-tic.log."),
+    abrir_diagnostico: async () => mostrarStatus("(ensaio) Aqui o gerenciador de arquivos mostraria o arquivo gg-tic.log."),
     ajustar: async (txt, palavras, inicio, fim) => {
       // versão simplificada (o Python real mantém os tempos das palavras que não mudaram)
       const { texto } = await apiEnsaio.quebrar(txt);
@@ -3193,8 +3199,28 @@ function mostrarErro(msg) {
   registrar(`Erro na tela: ${msg}`, true);
   mostrarStatus("Algo deu errado. Veja o Registro.", true);
 }
-window.addEventListener("error", (e) => mostrarErro(e.message));
-window.addEventListener("unhandledrejection", (e) => mostrarErro(e.reason && e.reason.message || e.reason));
+window.addEventListener("error", (e) => {
+  mostrarErro(e.message);
+  api?.registrar_pagina?.("aviso", `Erro de JS: ${e.message} (${e.filename || "?"}:${e.lineno || "?"})`);
+});
+window.addEventListener("unhandledrejection", (e) => {
+  const msg = e.reason && e.reason.message || e.reason;
+  mostrarErro(msg);
+  api?.registrar_pagina?.("aviso", `Promessa rejeitada: ${msg}`);
+});
+
+// Se a tela abrir "crua" (sem as cores do tema), deixa no gg-tic.log o que o WebView2
+// recebeu de cada folha de estilo, para dar para descobrir a causa.
+function conferirEstilo() {
+  const raiz = getComputedStyle(document.documentElement);
+  if (raiz.getPropertyValue("--tinta").trim()) return;
+  const folhas = [...document.styleSheets].map((f) => {
+    let regras = "?";
+    try { regras = f.cssRules.length; } catch { /* outra origem */ }
+    return `${f.href || "(inline)"} regras=${regras}`;
+  });
+  api?.registrar_pagina?.("aviso", `Estilo não aplicou. Folhas: ${folhas.join(" | ")} · ${navigator.userAgent}`);
+}
 
 
 /* ================================== quem está do outro lado? */
@@ -3205,6 +3231,7 @@ function conectar(qual) {
   if (conectado) return;
   conectado = true;
   api = qual;
+  setTimeout(conferirEstilo, 4000);   // depois da nova tentativa do index.html
   iniciar().finally(fecharAbertura);
 }
 const pronto = () => window.pywebview && window.pywebview.api &&

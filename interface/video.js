@@ -151,8 +151,41 @@
   const temSom = (c) => !!fonte(c)?.info?.tem_audio && !fonte(c)?.info?.imagem;
 
   /* ============================================= abrir e importar */
+  // a tira/onda são geradas em thread no Python e podem chegar ANTES de a
+  // fonte ser registrada aqui (principalmente quando já estão em cache no
+  // disco e a resposta é instantânea): guarda o aviso e aplica no registro,
+  // senão as miniaturas da linha do tempo somem sem deixar rastro
+  const midiaPendente = {};
+  const GG_TIC_MINIATURAS_V3 = "2.0.2";   // marcador: confirma que esta versão entrou
+  window.GG_TIC_MINIATURAS_V3 = GG_TIC_MINIATURAS_V3;
+  // confere se a imagem da tira/onda realmente carrega; se falhar, tenta
+  // uma vez com endereço novo e avisa no console (antes falhava em silêncio)
+  function conferirMidia(f, tipo, url) {
+    if (!url || url.startsWith("data:")) return;
+    const img = new Image();
+    img.onerror = () => {
+      if (!url.includes("tentativa=2")) {
+        const nova = url + (url.includes("?") ? "&" : "?") + "tentativa=2";
+        if (ev.fontes[f.id]?.[tipo] === url) ev.fontes[f.id][tipo] = nova;
+        conferirMidia(f, tipo, nova);
+        desenharLinha(); desenharMidias();
+      } else {
+        console.warn(`GG-TIC: ${tipo} de "${f.nome}" não carregou (${url})`);
+        status(`Miniaturas de "${f.nome}" não carregaram — veja o diagnóstico.`, true);
+      }
+    };
+    img.src = url;
+  }
   function registrarFonte(f) {
-    ev.fontes[f.id] = { ...f, tira: ev.fontes[f.id]?.tira || null, onda: ev.fontes[f.id]?.onda || null };
+    const pend = midiaPendente[f.id] || {};
+    delete midiaPendente[f.id];
+    // aviso pendente de OUTRO arquivo com o mesmo id (projeto anterior) é descartado
+    const pendOk = !pend.caminho || !f.caminho || pend.caminho === f.caminho;
+    ev.fontes[f.id] = { ...f,
+      tira: f.tira || (pendOk ? pend.tira : null) || ev.fontes[f.id]?.tira || null,
+      onda: f.onda || (pendOk ? pend.onda : null) || ev.fontes[f.id]?.onda || null };
+    conferirMidia(ev.fontes[f.id], "tira", ev.fontes[f.id].tira);
+    conferirMidia(ev.fontes[f.id], "onda", ev.fontes[f.id].onda);
     desenharMidias();
   }
 
@@ -179,6 +212,7 @@
     nomeProjeto = null; marcarNaoSalvo(false);
     $("av-pronto").hidden = true; $("av-capa-salva").hidden = true;
     $("av-nome").textContent = f.nome;
+    $("av-nome").title = f.caminho || f.nome;   // nome completo no tooltip (a tela trunca)
     const { largura, altura, duracao: d } = f.info;
     $("av-info").textContent = `${largura}×${altura} · ${relogio(d, false)}${altura > largura ? " · em pé" : ""}`;
     $("av-destino-nome").textContent = f.pasta;
@@ -715,13 +749,24 @@
     return a >= 1 ? [par(menor * a), par(menor)] : [par(menor), par(menor / a)];
   }
 
-  function desenharPalco() {
+  let palcoAnimRelogio = null;
+  function desenharPalco(animar = false) {
     if (!ev.principal) return;
     const area = $("av-palco-area");
     const maxW = area.clientWidth - 40, maxH = area.clientHeight - 46;
     const a = proporcaoFinal();
     let pw = maxW, ph = pw / a;
     if (ph > maxH) { ph = maxH; pw = ph * a; }
+    // animação só em mudança discreta (troca de formato/preenchimento): no
+    // arrasto da janela o ResizeObserver chama sem animar, sem sensação de atraso
+    const animando = animar && palco.clientWidth > 0 &&
+      (Math.abs(pw - palco.clientWidth) > 2 || Math.abs(ph - palco.clientHeight) > 2);
+    palco.classList.toggle("animando-tamanho", !!animando);
+    clearTimeout(palcoAnimRelogio);
+    if (animando) palcoAnimRelogio = setTimeout(() => {
+      palco.classList.remove("animando-tamanho");
+      posicionarSobre();                       // acerta caixa/textos no tamanho final
+    }, 360);
     palco.style.width = `${pw}px`;
     palco.style.height = `${ph}px`;
     base.forEach((el) => {
@@ -740,7 +785,7 @@
     $("av-dica-palco").textContent = livres().some((o) => ev.sel.has(o.id))
       ? "Arraste no palco para mover · a bolinha muda o tamanho · duplo clique num texto para editar"
       : arrastavel ? "Arraste a imagem para enquadrar · roda do mouse aproxima" : "";
-    posicionarSobre();
+    posicionarSobre(pw, ph);                   // tamanho final, mesmo durante a animação
     desenharFundo();
   }
   new ResizeObserver(() => desenharPalco()).observe($("av-palco-area"));
@@ -771,8 +816,7 @@
     if (o.fade_out) k = Math.min(k, (d - u) / o.fade_out);
     return limitar(k, 0, 1);
   }
-  function posicionarSobre() {
-    const pw = palco.clientWidth, ph = palco.clientHeight;
+  function posicionarSobre(pw = palco.clientWidth, ph = palco.clientHeight) {
     ev.v2.forEach((o) => {
       sincronizarMovimento(o);
       const el = sobre.get(o.id);
@@ -789,12 +833,12 @@
       if (!o.chroma?.ligado) el.style.visibility = "";
     });
     atualizarTelasVerdes();
-    desenharTextos();
-    desenharFx();
-    desenharCaixa();
+    desenharTextos(pw, ph);
+    desenharFx(pw, ph);
+    desenharCaixa(pw, ph);
   }
   // a caixa lilás em volta do item escolhido no palco (sobreposição ou texto)
-  function desenharCaixa() {
+  function desenharCaixa(pw = palco.clientWidth, ph = palco.clientHeight) {
     const cx = $("av-caixa");
     const id = ev.sel.size === 1 ? [...ev.sel][0] : null;
     const c = id && achar(id);
@@ -804,8 +848,14 @@
     if (c && faixaDe(id) === "fx" && ativoV2(c, ev.T)) el = fxEl.get(id);
     cx.hidden = !el;
     if (!el) return;
+    const b = faixaDe(id) === "v2" ? (c.borda?.largura || 0) * c.escala * pw : 0;
+    if (faixaDe(id) === "v2") {                // pelo modelo: acompanha preset/palco animando
+      const info = fonte(c).info, w = c.escala * pw, h = w * info.altura / info.largura;
+      Object.assign(cx.style, { left: `${c.x * pw - w / 2 - b}px`, top: `${c.y * ph - h / 2 - b}px`,
+                                width: `${w + 2 * b}px`, height: `${h + 2 * b}px` });
+      return;
+    }
     const r = el.getBoundingClientRect(), pr = palco.getBoundingClientRect();
-    const b = faixaDe(id) === "v2" ? (c.borda?.largura || 0) * c.escala * pr.width : 0;
     Object.assign(cx.style, { left: `${r.left - pr.left - b}px`, top: `${r.top - pr.top - b}px`,
                               width: `${r.width + 2 * b}px`, height: `${r.height + 2 * b}px` });
   }
@@ -847,9 +897,8 @@
     }
     return r;
   }
-  function desenharTextos() {
+  function desenharTextos(pw = palco.clientWidth, ph = palco.clientHeight) {
     const camadaT = $("av-textos");
-    const pw = palco.clientWidth, ph = palco.clientHeight;
     const [, H] = ev.v1.length ? tamanhoFinal() : [0, 1080];
     const vivos = new Set(ev.tx.map((t) => t.id));
     textosEl.forEach((el, id) => { if (!vivos.has(id)) { el.remove(); textosEl.delete(id); } });
@@ -1002,7 +1051,7 @@
     $("av-zoom-linha").hidden = ev.preenchimento === "desfocar";
     $("av-centralizar").hidden = ev.preenchimento === "desfocar";
     prenderCentro();
-    desenharPalco();
+    desenharPalco(mudar);
     if (mudar) marcarMudanca();
   }
   document.querySelectorAll("#av-formatos button").forEach((b) =>
@@ -1156,6 +1205,13 @@
   const linha = $("av-linha"), trilha = $("av-trilha");
   const GUT = () => parseFloat(getComputedStyle(linha).getPropertyValue("--gut")) || 96;
   let pps = 50;                                     // pixels por segundo
+  // Depois de aparar, a escala da linha não pula para o novo tamanho: ela desliza até lá.
+  // Enquanto isso, ppsFixo segura os pixels por segundo de antes.
+  let ppsFixo = null;
+  // Aparando o COMEÇO de um clipe do Vídeo 1: enquanto o mouse arrasta, a borda esquerda anda
+  // (o clipe encurta do começo, como se vê em qualquer editor) e os clipes seguintes ficam
+  // parados. Ao soltar, tudo desliza para fechar o buraco. {idx, desloc} durante o arraste.
+  let aparoVisual = null;
   const tx = (t) => t * pps;                        // tempo → x (dentro do conteúdo da faixa)
   function xTempo(clientX) {                        // posição do mouse → tempo
     const r = $("av-f-v1").getBoundingClientRect();
@@ -1166,7 +1222,7 @@
     if (!ev.principal) return;
     const T = Math.max(total(), 1);
     const util = linha.clientWidth - GUT() - 24;
-    pps = (util / T) * ev.escala;
+    pps = ppsFixo ?? (util / T) * ev.escala;
     trilha.style.width = `${GUT() + T * pps + 24}px`;
 
     // régua e marcadores
@@ -1381,13 +1437,60 @@
     }
   }
 
-  // zoom da linha do tempo
+  // zoom da linha do tempo: ancora na agulha (se ela estiver visível e longe
+  // das bordas) ou no centro da área visível, e desliza a escala até o alvo
+  // em vez de saltar. Agulha colada no começo/fim não ancora: ancorar nela
+  // fazia o clipe encolher grudado na parede, igual ao comportamento antigo.
+  // No zoom mínimo (escala 1 = tudo cabe) a rolagem é 0 e o começo encosta na
+  // parede esquerda — é o início da linha; a animação faz chegar lá deslizando.
+  let escalaAnim = null;             // {alvo, refT, refX} enquanto desliza
   function definirEscala(e) {
-    const centro = (linha.scrollLeft + linha.clientWidth / 2 - GUT()) / pps;
-    ev.escala = limitar(e, 1, 40);
-    $("av-escala").value = ev.escala;
+    const alvo = limitar(e, 1, 40);
+    $("av-escala").value = alvo;
+    const xAgulha = GUT() + tx(ev.T) - linha.scrollLeft;
+    const agulhaAncora = xAgulha > GUT() + 40 && xAgulha < linha.clientWidth - 40;
+    const refT = agulhaAncora ? ev.T : (linha.scrollLeft + linha.clientWidth / 2 - GUT()) / pps;
+    const refX = agulhaAncora ? xAgulha : linha.clientWidth / 2;
+    if (escalaAnim) {                // já deslizando (arrasto do slider): só muda o destino
+      Object.assign(escalaAnim, { alvo, refT, refX });
+      return;
+    }
+    if (Math.abs(alvo - ev.escala) < 0.001) return;
+    escalaAnim = { alvo, refT, refX };
+    const passo = () => {
+      if (!escalaAnim) return;
+      const falta = escalaAnim.alvo - ev.escala;
+      ev.escala = Math.abs(falta) < 0.002 ? escalaAnim.alvo : ev.escala + falta * 0.16;
+      desenharLinha();
+      linha.scrollLeft = GUT() + escalaAnim.refT * pps - escalaAnim.refX;
+      if (ev.escala === escalaAnim.alvo) { escalaAnim = null; desenharLinha(); return; }
+      requestAnimationFrame(passo);
+    };
+    requestAnimationFrame(passo);
+  }
+  // apertar na linha (arrastar clipe/agulha) cancela a animação do zoom na hora
+  linha.addEventListener("pointerdown", () => {
+    escalaAnim = null;
+    if (ppsFixo !== null) { ppsFixo = null; desenharLinha(); }
+  }, true);
+
+  // depois de mudar o tamanho do Vídeo 1 (aparar), a linha não "pula" para caber de novo:
+  // a escala desliza do tamanho antigo até o novo, e dá para ver o que encurtou
+  function reencaixarSuave(ppsAntes) {
+    const T = Math.max(total(), 1);
+    const alvo = ((linha.clientWidth - GUT() - 24) / T) * ev.escala;
+    if (!(ppsAntes > 0) || Math.abs(alvo - ppsAntes) < 0.5) { ppsFixo = null; desenharLinha(); return; }
+    ppsFixo = ppsAntes;
     desenharLinha();
-    linha.scrollLeft = GUT() + centro * pps - linha.clientWidth / 2;
+    const passo = () => {
+      if (ppsFixo === null) return;
+      const falta = alvo - ppsFixo;
+      if (Math.abs(falta) < 0.3) { ppsFixo = null; desenharLinha(); return; }
+      ppsFixo += falta * 0.18;
+      desenharLinha();
+      requestAnimationFrame(passo);
+    };
+    setTimeout(() => requestAnimationFrame(passo), 120);
   }
   $("av-escala").max = 40;
   $("av-escala").addEventListener("input", (e) => definirEscala(Number(e.target.value)));
@@ -1545,6 +1648,8 @@
     const alvo = e.currentTarget;
     alvo.setPointerCapture(e.pointerId);
     pausar();
+    const idxV1 = faixa === "v1" ? ev.v1.indexOf(c) : -1;
+    const ppsAntes = pps;
     const mover = (m) => {
       let dt = (m.clientX - e.clientX) / pps;
       if (orig.congelado) {                       // quadro congelado: as bordas só mudam a duração
@@ -1568,22 +1673,37 @@
         }
         previaAparar(c, c.ini);
       } else {
-        // Vídeo 1, começo: o clipe fica no lugar e o conteúdo muda (os seguintes andam)
+        // Vídeo 1, começo: a borda esquerda acompanha o mouse; ao soltar, tudo encosta
         if (foto) c.fim = limitar(orig.fim - dt, MINIMO, lim);
         else c.ini = limitar(orig.ini + dt * vel(c), 0, orig.fim - MINIMO);
         previaAparar(c, c.ini);
       }
+      // o que saiu do começo vira um vão visível só durante o arraste
+      aparoVisual = faixa === "v1" && lado === "esq" ? { idx: idxV1, desloc: Math.max(0, dur(orig) - dur(c)) } : null;
       desenharLinhaRapida();
     };
     const fim = () => {
       alvo.removeEventListener("pointermove", mover);
       mostrarLinhaEncaixe(null);
-      if (faixa === "v1") {
-        const delta = dur(c) - dur(orig);
-        if (delta) empurrarSobreposicoes(posA + dur(orig) - 0.001, delta);
-        irPara(lado === "dir" ? posA + dur(c) - 0.001 : posA);
-      }
-      depoisDeMudar();
+      const finalizar = () => {
+        if (faixa === "v1") {
+          const delta = dur(c) - dur(orig);
+          if (delta) empurrarSobreposicoes(posA + dur(orig) - 0.001, delta);
+          if (delta) ppsFixo = ppsAntes;       // segura a escala; reencaixarSuave desliza depois
+          irPara(lado === "dir" ? posA + dur(c) - 0.001 : posA);
+        }
+        depoisDeMudar();
+        if (faixa === "v1" && dur(c) !== dur(orig)) reencaixarSuave(ppsAntes);
+      };
+      const vao = aparoVisual?.desloc || 0;
+      aparoVisual = null;
+      if (vao > 0) {                            // fecha o vão deslizando, depois termina
+        trilha.classList.add("av-deslizando");
+        requestAnimationFrame(() => {
+          desenharLinhaRapida();
+          setTimeout(() => { trilha.classList.remove("av-deslizando"); finalizar(); }, 240);
+        });
+      } else finalizar();
     };
     alvo.addEventListener("pointermove", mover);
     alvo.addEventListener("pointerup", fim, { once: true });
@@ -1609,9 +1729,10 @@
       const rot = el.querySelector(".av-rot");
       if (rot) rot.lastChild && (rot.childNodes[1].textContent = ` · ${relogio(dur(c))}${selos(c)}`);
     };
-    posicoes().forEach(({ c, a }) => {
-      lugar(document.querySelector(`#av-f-v1 .av-clipe[data-id="${c.id}"]`), c, a);
-      lugar(document.querySelector(`#av-f-a1 .av-clipe[data-aid="${c.id}"]`), c, a);
+    posicoes().forEach(({ c, i, a }) => {
+      const x = a + (aparoVisual && i >= aparoVisual.idx ? aparoVisual.desloc : 0);
+      lugar(document.querySelector(`#av-f-v1 .av-clipe[data-id="${c.id}"]`), c, x);
+      lugar(document.querySelector(`#av-f-a1 .av-clipe[data-aid="${c.id}"]`), c, x);
     });
     livres().forEach((o) => lugar(document.querySelector(`.av-clipe[data-id="${o.id}"]`), o, o.inicio));
     document.querySelectorAll("#av-f-v1 .av-trans, #av-f-v1 .av-junta-t").forEach((el) => el.remove());
@@ -2574,6 +2695,14 @@
       c.escala = aInfo >= aFinal ? 1 : aInfo / aFinal;
       c.x = 0.5; c.y = 0.5; c.borda = { cor: "#FFFFFF", largura: 0 };
     }
+    // desliza até o canto/tamanho do preset; a classe sai logo depois para o
+    // arrasto manual e os keyframes não ganharem atraso
+    const el = sobre.get(c.id), cx = $("av-caixa");
+    if (el) {
+      el.classList.add("animando-preset");
+      cx.classList.add("animando-preset");
+      setTimeout(() => { el.classList.remove("animando-preset"); cx.classList.remove("animando-preset"); posicionarSobre(); }, 340);
+    }
     depoisDeMudar();
   }
   function marcaDagua(fid) {
@@ -3036,9 +3165,8 @@
     abrirAba("clipe");
     status("Arraste a região no palco até o que quer esconder; a bolinha muda o tamanho.");
   }
-  function desenharFx() {
+  function desenharFx(pw = palco.clientWidth, ph = palco.clientHeight) {
     const camadaF = $("av-fx");
-    const pw = palco.clientWidth, ph = palco.clientHeight;
     const vivos = new Set(ev.fx.map((f) => f.id));
     fxEl.forEach((el, id) => { if (!vivos.has(id)) { el.remove(); fxEl.delete(id); } });
     ev.fx.forEach((f) => {
@@ -3561,6 +3689,7 @@
     const f = ev.fontes[ev.principal];
     if (f) {
       $("av-nome").textContent = f.nome;
+      $("av-nome").title = f.caminho || f.nome;
       $("av-info").textContent = `${f.info.largura}×${f.info.altura} · ${relogio(f.info.duracao, false)}`;
       $("av-destino-nome").textContent = f.pasta;
     }
@@ -3768,9 +3897,16 @@
     switch (e.tipo) {
       case "edicao_midia": {
         const f = ev.fontes[e.fonte];
-        if (!f) break;
-        if (e.tira) f.tira = e.tira;
-        if (e.onda) f.onda = e.onda;
+        if (!f) {                      // chegou antes do registro: guarda p/ registrarFonte
+          const pend = midiaPendente[e.fonte] || (midiaPendente[e.fonte] = {});
+          pend.caminho = e.caminho || pend.caminho;
+          if (e.tira) pend.tira = e.tira;
+          if (e.onda) pend.onda = e.onda;
+          break;
+        }
+        if (e.caminho && f.caminho && e.caminho !== f.caminho) break;  // aviso de projeto anterior
+        if (e.tira) { f.tira = e.tira; conferirMidia(f, "tira", e.tira); }
+        if (e.onda) { f.onda = e.onda; conferirMidia(f, "onda", e.onda); }
         desenharLinha();
         desenharMidias();
         break;
@@ -3881,12 +4017,20 @@
   }
   async function prepararMic(id) {
     pararMic();
+    // Microfone "cru" por padrão: o tratamento de chamada (eco/ruído/ganho) abafa a voz,
+    // tipo ligação. Quem quiser liga em "Limpar o som já na gravação"; a limpeza fina
+    // continua disponível depois, na aba Clipe. 48 kHz é o ideal (sem exigir: se o
+    // microfone não oferecer, o sistema escolhe a taxa dele).
+    const limpar = $("narrar-limpar")?.checked === true;
     try {
       narr.stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: id ? { exact: id } : undefined,
-        echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+        sampleRate: { ideal: 48000 }, channelCount: { ideal: 1 },
+        echoCancellation: limpar, noiseSuppression: limpar, autoGainControl: limpar } });
     } catch (erro) {
       $("narrar-estado").textContent = "Sem acesso ao microfone";
-      $("narrar-dica").textContent = "No Windows: Configurações → Privacidade → Microfone → deixe os apps da área de trabalho usarem.";
+      $("narrar-dica").textContent = /Linux/.test(navigator.userAgent) && !/Windows/.test(navigator.userAgent)
+        ? "No Linux: Configurações → Som → Entrada — confira se o microfone está ligado e escolhido."
+        : "No Windows: Configurações → Privacidade → Microfone → deixe os apps da área de trabalho usarem.";
       return;
     }
     narr.ctx = narr.ctx || new AudioContext();
@@ -3966,13 +4110,15 @@
     registrarFonte(f);
     guardar();
     const inicio = limitar(narr.inicioT, 0, Math.max(0, total() - MINIMO));
+    // Entra "crua", sem redução de ruído nem voz mais clara: somadas ao tratamento do
+    // microfone, abafavam a narração. Quem quiser, liga na aba Clipe.
     const c = { id: novoId(), fonte: f.id, ini: 0, fim: Math.min(f.info.duracao, total() - inicio), inicio, vel: 1, vol: 1,
-                fade_in: 0, fade_out: 0, ruido: 1, voz: true };
+                fade_in: 0, fade_out: 0, ruido: 0, voz: false };
     ev.a2.push(c);
     ev.sel = new Set([c.id]);
     depoisDeMudar();
     $("narrar-estado").textContent = `Pronto: ${relogio(f.info.duracao)} gravados`;
-    status(`Narração na faixa Música, em ${relogio(inicio)}. Já vem com redução leve de ruído e voz mais clara (aba Clipe).`);
+    status(`Narração na faixa Música, em ${relogio(inicio)}, sem limpeza automática. Se precisar, redução de ruído e voz mais clara ficam na aba Clipe.`);
   }
   function fecharNarracao() {
     if (narr.gravando) pararGravacao();
@@ -3983,6 +4129,7 @@
   $("narrar-gravar").addEventListener("click", gravarOuParar);
   $("narrar-fechar").addEventListener("click", fecharNarracao);
   $("narrar-mic").addEventListener("change", (e) => prepararMic(e.target.value));
+  $("narrar-limpar").addEventListener("change", () => { if (!narr.gravando) prepararMic($("narrar-mic").value || undefined); });
   window.addEventListener("keydown", (e) => {
     if ($("janela-narrar").hidden) return;
     if (e.code === "Space") { e.preventDefault(); e.stopPropagation(); gravarOuParar(); }

@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=GG-TIC
+GenericName=Legendas e edição de vídeo
+Comment=Legendas automáticas com o Whisper e editor de vídeo, no seu computador
+Exec=gg-tic
+Icon=gg-tic
+Terminal=false
+Categories=AudioVideo;Video;AudioVideoEditing;
+Keywords=legenda;subtitle;whisper;vídeo;video;editor;karaokê;
+StartupWMClass=gg-tic
+StartupNotify=true
