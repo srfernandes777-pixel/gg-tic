@@ -112,7 +112,31 @@
   function status(texto, erro = false) {
     $("av-status").textContent = texto || "";
     $("av-status").classList.toggle("erro", erro);
+    // com o cartão de exportar fechado, o recado aparece um instante sobre o palco
+    const r = $("av-recado");
+    if (!r) return;
+    clearTimeout(status.relogio);
+    if (!texto || !$("av-cartao-exportar").hidden) { r.classList.remove("visivel"); return; }
+    r.textContent = texto;
+    r.classList.toggle("erro", erro);
+    r.classList.add("visivel");
+    status.relogio = setTimeout(() => r.classList.remove("visivel"), erro ? 9000 : 6000);
   }
+  /* o cartão de exportar (abre pelo botão do topo) */
+  function cartaoExportar(abrir = $("av-cartao-exportar").hidden) {
+    $("av-cartao-exportar").hidden = !abrir;
+    $("av-abrir-exportar").setAttribute("aria-expanded", String(abrir));
+    if (abrir) { $("av-recado")?.classList.remove("visivel"); $("av-abrir-exportar").classList.remove("pronto"); }
+  }
+  $("av-abrir-exportar").addEventListener("click", () => cartaoExportar());
+  $("av-exp-fechar").addEventListener("click", () => cartaoExportar(false));
+  document.addEventListener("pointerdown", (e) => {
+    if (!$("av-cartao-exportar").hidden && !e.target.closest(".av-exp-ancora") && !e.target.closest(".av-pop, .janela, .modal, [role=dialog]:not(#av-cartao-exportar)"))
+      cartaoExportar(false);
+  }, true);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !$("av-cartao-exportar").hidden) { e.stopPropagation(); cartaoExportar(false); $("av-abrir-exportar").focus(); }
+  }, true);
 
   // onde cada clipe do Vídeo 1 começa na sequência. Uma transição faz o clipe
   // começar ANTES do fim do anterior (os dois se misturam). Mesmas contas de edicao.posicoes().
@@ -209,7 +233,7 @@
     ev.historico = []; ev.refazer = [];
     ev.enq = { x: 0.5, y: 0.5, zoom: 1 };
     ev.T = 0; ev.exportado = null; ev.mudou = false; ev.destino = null;
-    nomeProjeto = null; marcarNaoSalvo(false);
+    nomeProjeto = null; autoSalvar.projeto = null; ultimaHora = ""; marcarNaoSalvo(false);
     $("av-pronto").hidden = true; $("av-capa-salva").hidden = true;
     $("av-nome").textContent = f.nome;
     $("av-nome").title = f.caminho || f.nome;   // nome completo no tooltip (a tela trunca)
@@ -220,14 +244,28 @@
     $("av-vazio").hidden = true;
     $("av-editor").hidden = false;
     escolherFormato("original", false);
+    ritmoVideo = null;
+    document.querySelectorAll("#av-ritmos button").forEach((b) => b.classList.remove("ativo"));
     status("");
     aviso(null);
     tudo();
     irPara(0);
+    if (kitPendente) { const k = kitPendente; setTimeout(() => { if (aplicarKit(k)) status("O kit visual escolhido antes foi aplicado a este vídeo (Ctrl+Z desfaz)."); }, 50); }
   }
   $("av-abrir").addEventListener("click", abrir);
   $("av-trocar").addEventListener("click", abrir);
 
+  async function importarCaminhos(caminhos) {
+    if (!api?.edicao_importar_caminhos) return;
+    let novas = [];
+    try { novas = await api.edicao_importar_caminhos(caminhos); }
+    catch (erro) { return avisar("Não consegui adicionar", String(erro?.message || erro), true); }
+    novas.forEach(registrarFonte);
+    if (novas.length) {
+      status(`${novas.length === 1 ? "1 arquivo adicionado" : `${novas.length} arquivos adicionados`} à Mídia.`);
+      abrirAba("midia");
+    }
+  }
   $("av-importar").addEventListener("click", async () => {
     if (!api?.edicao_importar) return;
     let novas = [];
@@ -1044,6 +1082,49 @@
   $("av-centralizar").addEventListener("click", () => { ev.enq.x = ev.enq.y = 0.5; definirZoom(1); });
 
   /* ============================================= formato */
+  /* ritmo: formato + movimento de câmera sutil em todos os clipes do Vídeo 1 (Ctrl+Z desfaz de uma vez) */
+  const RITMOS_VIDEO = {
+    curto:    { nome: "Corte curto", formato: "9:16", zoom: (i) => (i % 2 ? { de: 1.12, para: 1 } : { de: 1, para: 1.12 }) },
+    tutorial: { nome: "Tutorial", formato: "original", zoom: () => null },
+    ensaio:   { nome: "Ensaio", formato: "original", zoom: () => ({ de: 1, para: 1.06 }) },
+  };
+  let ritmoVideo = null, kitPendente = null;
+  function estadoKit() {
+    if (!ev.principal) return kitPendente;              // nada aberto: o que veio do último kit (se houver)
+    return { cor: { ...ev.cor }, formato: ev.formato, ritmo: ritmoVideo };
+  }
+  // devolve true se aplicou agora; false se ficou guardado para o próximo vídeo aberto
+  function aplicarKit(v) {
+    if (!v || !Object.keys(v).length) return false;
+    if (!ev.principal || !ev.v1.length) { kitPendente = v; return false; }
+    kitPendente = null;
+    guardar();
+    if (v.cor) { ev.cor = { ...corZerada(), ...v.cor }; aplicarCor(); if (abaAtual === "cor") desenharCorAvancada(); }
+    if (v.ritmo) aplicarRitmoVideo(v.ritmo, false);
+    else if (v.formato) escolherFormato(v.formato);
+    depoisDeMudar();
+    return true;
+  }
+  function aplicarRitmoVideo(id, guardarAntes = true) {
+    const r = RITMOS_VIDEO[id];
+    if (!r || !ev.v1.length) return;
+    ritmoVideo = id;
+    if (guardarAntes) guardar();
+    let n = 0;
+    ev.v1.forEach((c, i) => {
+      const z = r.zoom(i);
+      const antes = c.zoom || {};
+      c.zoom = z ? { x: antes.x ?? 0.5, y: antes.y ?? 0.5, suave: true, ...z } : null;
+      n++;
+    });
+    escolherFormato(r.formato);
+    document.querySelectorAll("#av-ritmos button").forEach((b) => b.classList.toggle("ativo", b.dataset.ritmo === id));
+    depoisDeMudar();
+    status(`Ritmo ${r.nome}: formato ${r.formato === "original" ? "original" : r.formato}, câmera ${r.zoom(0) ? "com movimento sutil" : "parada"} em ${n} clipe${n === 1 ? "" : "s"}. `
+      + "Para as legendas do mesmo ritmo, escolha o Ritmo no ateliê de Legendas. Ctrl+Z desfaz.");
+  }
+  document.querySelectorAll("#av-ritmos button").forEach((b) => b.addEventListener("click", () => aplicarRitmoVideo(b.dataset.ritmo)));
+
   function escolherFormato(f, mudar = true) {
     ev.formato = f;
     document.querySelectorAll("#av-formatos button").forEach((b) => b.classList.toggle("ativo", b.dataset.formato === f));
@@ -1233,10 +1314,13 @@
     $("av-regua").innerHTML = html;
     ev.marcadores.forEach((m) => {
       const el = document.createElement("div");
-      el.className = "av-marco";
+      el.className = `av-marco${m.auto ? ` auto-${m.auto}` : ""}`;
       el.style.left = `${tx(m.t)}px`;
-      el.title = "Clique: ir · arraste: mover · duplo clique: dar nome ou apagar";
-      el.innerHTML = `<i></i>${m.nome ? `<b>${escapar(m.nome)}</b>` : ""}`;
+      el.title = (m.auto === "pausa" ? "Pausa longa (bom lugar para cortar) · " : m.auto === "pico" ? "Pico de energia do som (bom para destaque) · " : "")
+        + "Clique: ir · arraste: mover · duplo clique: dar nome ou apagar";
+      // a pausa mostra a faixa inteira do silêncio
+      const faixa = m.fim != null && m.fim > m.t ? `<s style="width:${Math.max(2, tx(m.fim) - tx(m.t))}px"></s>` : "";
+      el.innerHTML = `${faixa}<i></i>${m.nome ? `<b>${escapar(m.nome)}</b>` : ""}`;
       el.addEventListener("pointerdown", (e) => arrastarMarcador(e, m));
       el.addEventListener("dblclick", (e) => { e.stopPropagation(); nomearMarcador(m); });
       $("av-regua").appendChild(el);
@@ -1421,7 +1505,7 @@
   function aplicarTamFaixas() {
     TAMANHOS.forEach((t) => linha.classList.toggle(`faixas-${t}`, t === tamFaixas && t !== "m"));
     $("av-tam-faixas").querySelector("span").textContent = tamFaixas.toUpperCase();
-    $("av-tam-faixas").title = `Miniaturas: ${{ p: "pequenas", m: "médias", g: "grandes" }[tamFaixas]} (clique para trocar)`;
+    $("av-tam-faixas").dataset.dica = `Miniaturas ${{ p: "pequenas", m: "médias", g: "grandes" }[tamFaixas]} · clique para trocar (P · M · G)`;
   }
   $("av-tam-faixas").addEventListener("click", () => {
     tamFaixas = TAMANHOS[(TAMANHOS.indexOf(tamFaixas) + 1) % 3];
@@ -1494,6 +1578,9 @@
   }
   $("av-escala").max = 40;
   $("av-escala").addEventListener("input", (e) => definirEscala(Number(e.target.value)));
+  $("av-zoom-menos").addEventListener("click", () => definirEscala(ev.escala / 1.3));
+  $("av-zoom-mais").addEventListener("click", () => definirEscala(ev.escala * 1.3));
+  $("av-zoom-ajustar").addEventListener("click", () => definirEscala(1));
   linha.addEventListener("wheel", (e) => {
     if (!e.ctrlKey) return;
     e.preventDefault();
@@ -1820,13 +1907,14 @@
   function arrastarMarcador(e, m) {
     e.stopPropagation();
     const el = e.currentTarget;
-    const x0 = e.clientX, t0 = m.t;
+    const x0 = e.clientX, t0 = m.t, f0 = m.fim;
     let moveu = false;
     el.setPointerCapture(e.pointerId);
     const mover = (mm) => {
       if (!moveu && Math.abs(mm.clientX - x0) < 4) return;
       if (!moveu) { moveu = true; guardar(); }
       m.t = limitar(t0 + (mm.clientX - x0) / pps, 0, total());
+      if (f0 != null) m.fim = f0 + (m.t - t0);
       el.style.left = `${tx(m.t)}px`;
     };
     el.addEventListener("pointermove", mover);
@@ -1834,6 +1922,50 @@
       el.removeEventListener("pointermove", mover);
       if (moveu) { ev.marcadores.sort((a, b) => a.t - b.t); depoisDeMudar(); } else irPara(m.t);
     }, { once: true });
+  }
+  /* marcação inteligente: pausas longas e picos de energia do som (o Python analisa; aqui vira marcador) */
+  async function marcarMomentos() {
+    if (!api?.edicao_momentos || !ev.v1.length) return;
+    const autos = ev.marcadores.filter((m) => m.auto);
+    if (autos.length) {                               // segundo clique: tira os automáticos (os seus ficam)
+      guardar();
+      ev.marcadores = ev.marcadores.filter((m) => !m.auto);
+      depoisDeMudar();
+      $("av-momentos").classList.remove("ativo");
+      return status(`${autos.length} marcadores automáticos removidos (os seus continuam).`);
+    }
+    const fids = [...new Set(ev.v1.filter((c) => !c.congelado).map((c) => c.fonte))];
+    const botao = $("av-momentos");
+    botao.disabled = true; botao.classList.add("trabalhando");
+    status("Ouvindo o som para achar pausas e picos de energia…");
+    let r = {};
+    try { r = (await api.edicao_momentos(fids, 0.8)) || {}; }
+    catch (erro) { status(`Não consegui analisar o som: ${erro?.message || erro}`, true); }
+    finally { botao.disabled = false; botao.classList.remove("trabalhando"); }
+    const novos = [];
+    const virgula = (n) => n.toFixed(1).replace(".", ",");
+    posicoes().forEach(({ c, a }) => {
+      const m = r[c.fonte];
+      if (!m || c.congelado) return;
+      const paraT = (s) => a + (s - c.ini) / vel(c);
+      m.pausas.forEach(([pi, pf]) => {
+        const ini = Math.max(pi, c.ini), fim = Math.min(pf, c.fim);
+        if (fim - ini < 0.6) return;                  // a pausa quase toda ficou fora deste clipe
+        novos.push({ id: novoId(), t: paraT(ini), fim: paraT(fim), nome: `pausa ${virgula((fim - ini) / vel(c))} s`, auto: "pausa" });
+      });
+      m.picos.forEach((p) => {
+        if (p.t >= c.ini && p.t < c.fim) novos.push({ id: novoId(), t: paraT(p.t), nome: "pico", auto: "pico" });
+      });
+    });
+    const livres = novos.filter((n) => !ev.marcadores.some((m) => Math.abs(m.t - n.t) < 0.1));
+    if (!livres.length) return status(Object.keys(r).length ? "Não achei pausas longas nem picos de energia neste som." : "Estes clipes não têm som para analisar.");
+    guardar();
+    ev.marcadores.push(...livres);
+    ev.marcadores.sort((x, y) => x.t - y.t);
+    depoisDeMudar();
+    $("av-momentos").classList.add("ativo");
+    const np = livres.filter((m) => m.auto === "pausa").length, nk = livres.length - np;
+    status(`${np} pausa${np === 1 ? "" : "s"} e ${nk} pico${nk === 1 ? "" : "s"} marcados. As teclas , e . pulam entre eles; clique de novo no botão para tirar.`);
   }
   function pularMarcador(dir) {
     const lista = ev.marcadores.map((m) => m.t);
@@ -2003,7 +2135,7 @@
       ev.tx = ev.tx.filter((o) => dur(o) >= 0.02);
       ev.a2 = ev.a2.filter((o) => dur(o) >= 0.02);
       ev.fx = ev.fx.filter((o) => dur(o) >= 0.02);
-      ev.marcadores = ev.marcadores.filter((m) => m.t >= t).map((m) => ({ ...m, t: m.t - t }));
+      ev.marcadores = ev.marcadores.filter((m) => m.t >= t).map((m) => ({ ...m, t: m.t - t, ...(m.fim != null ? { fim: m.fim - t } : {}) }));
       ev.T = 0;
     } else {
       ev.v2 = ev.v2.filter((o) => o.inicio < t - 0.02);
@@ -2181,6 +2313,7 @@
   $("av-antes").addEventListener("click", () => cortarLado("antes"));
   $("av-depois").addEventListener("click", () => cortarLado("depois"));
   $("av-marcador").addEventListener("click", adicionarMarcador);
+  $("av-momentos").addEventListener("click", marcarMomentos);
   $("av-congelar").addEventListener("click", congelar);
   $("av-desfazer").addEventListener("click", desfazer);
   $("av-refazer").addEventListener("click", refazerOp);
@@ -3383,6 +3516,11 @@
     $("av-tempo-final").textContent = ev.marcadores.length ? `${ev.marcadores.length} marcador${ev.marcadores.length > 1 ? "es" : ""}` : "";
     $("av-total").textContent = relogio(T, false);
     $("av-exportar").disabled = T < 0.05;
+    // sem nada na linha do tempo, as ferramentas que agem na agulha ficam apagadas (antes pareciam ativas)
+    for (const id of ["av-dividir", "av-antes", "av-depois", "av-texto", "av-desfocar", "av-congelar", "av-marcador", "av-narrar"])
+      $(id).disabled = T < 0.05;
+    $("av-momentos").disabled = T < 0.05;
+    $("av-momentos").classList.toggle("ativo", ev.marcadores.some((m) => m.auto));
   }
   function marcarMudanca() {
     ev.mudou = true;
@@ -3439,6 +3577,8 @@
     $("av-fila").hidden = !ev.exportando;
     $("av-cancelar").hidden = !ev.exportando;
     $("av-exportar").textContent = ev.exportando ? "Exportar de novo (fila)" : "Exportar vídeo";
+    $("av-abrir-exportar").classList.toggle("exportando", ev.exportando);
+    if (!ev.exportando) { $("av-btn-exportar-texto").textContent = "Exportar"; $("av-btn-prog").style.width = "0"; }
     if (ev.exportando) $("av-pronto").hidden = true;
     textoFila(atual?.valor || 0);
     resumo();
@@ -3450,6 +3590,8 @@
     const espera = ev.fila.filter((t) => t.estado === "na fila").length;
     $("av-fila").textContent = `Exportando ${Math.round(valor * 100)}%${resta != null ? ` · falta ${relogio(resta, false)}` : ""}`
       + (espera ? ` · mais ${espera} na fila` : "") + " · pode continuar editando";
+    $("av-btn-exportar-texto").textContent = `Exportando ${Math.round(valor * 100)}%`;
+    $("av-btn-prog").style.width = `${(valor * 100).toFixed(1)}%`;
   }
   function terminarExport() { mostrarFila([]); }
   $("av-pronto-pasta").addEventListener("click", () => ev.exportado && api?.abrir_pasta_de?.(ev.exportado));
@@ -3515,6 +3657,37 @@
   const mostrarCombo = (c) => !c ? "—" : c.split("+").map((x) => ({ ctrl: "Ctrl", shift: "Shift", alt: "Alt" }[x]
     || NOMES_TECLA[x] || (x.length === 1 ? x.toUpperCase() : x))).join(" + ");
 
+  /* dica rápida das ferramentas: nome + o atalho que está valendo (os atalhos são personalizáveis) */
+  (() => {
+    const dica = document.createElement("div");
+    dica.className = "av-dica"; dica.setAttribute("role", "tooltip");
+    document.body.appendChild(dica);
+    let alvo = null, relogioDica = 0;
+    const esconder = () => { clearTimeout(relogioDica); alvo = null; dica.classList.remove("visivel"); };
+    const mostrar = (el) => {
+      const tecla = el.dataset.acao && atalhos[el.dataset.acao];
+      dica.innerHTML = "";
+      dica.append(el.dataset.dica);
+      if (tecla) { const k = document.createElement("kbd"); k.textContent = mostrarCombo(tecla); dica.append(k); }
+      dica.style.left = "0px"; dica.style.top = "0px";
+      const r = el.getBoundingClientRect(), d = dica.getBoundingClientRect();
+      dica.style.left = `${Math.max(8, Math.min(r.left + r.width / 2 - d.width / 2, innerWidth - d.width - 8))}px`;
+      dica.style.top = `${r.bottom + 8 + d.height > innerHeight ? r.top - d.height - 8 : r.bottom + 8}px`;
+      dica.classList.add("visivel");
+    };
+    document.addEventListener("pointerover", (e) => {
+      const el = e.target.closest?.("#secao-video [data-dica]");
+      if (el === alvo) return;
+      esconder();
+      if (!el) return;
+      alvo = el;
+      relogioDica = setTimeout(() => alvo === el && el.isConnected && mostrar(el), 280);
+    });
+    document.addEventListener("pointerdown", esconder, true);
+    document.addEventListener("keydown", esconder, true);
+    addEventListener("blur", esconder);
+  })();
+
   const FAZER = {
     tocar: alternarTocar, dividir, remover, duplicar, copiar, recortar: () => { if (copiar()) remover(); }, colar,
     desfazer, refazer: refazerOp, tudo: () => selecionar(todos().map((c) => c.id)),
@@ -3534,7 +3707,7 @@
     inicio: () => irPara(0), fim: () => irPara(total()),
     aproximar: () => definirEscala(ev.escala * 1.3), afastar: () => definirEscala(ev.escala / 1.3),
     salvar: () => salvarProjeto(false), salvarComo: () => salvarProjeto(true), abrirProj: () => abrirProjeto(false),
-    exportar: () => $("av-exportar").click(),
+    exportar: () => { cartaoExportar(true); $("av-exportar").click(); },
   };
 
   window.addEventListener("keydown", (e) => {
@@ -3631,10 +3804,78 @@
              formato: ev.formato, preenchimento: ev.preenchimento, enq: ev.enq, cor: ev.cor, som: ev.som,
              resolucao: ev.resolucao, exportar: ev.exportar, T: ev.T, proximoId, principal: ev.principal };
   }
+  const semExtensao = (n) => String(n || "").replace(/\.ggtic$/i, "");
+  let autoSalvar = { ligado: true, pasta: "", projeto: null }, ultimaHora = "";
   function marcarNaoSalvo(sim = true) {
     ev.naoSalvo = sim;
     $("av-salvar").classList.toggle("pendente", sim);
-    $("av-projeto-nome").textContent = nomeProjeto ? `${nomeProjeto}${sim ? " •" : ""}` : (sim ? "não salvo" : "");
+    const chip = $("av-salvo");
+    $("av-projeto-nome").textContent = nomeProjeto ? semExtensao(nomeProjeto) : "não salvo";
+    chip.dataset.estado = sim ? "pendente" : nomeProjeto ? "salvo" : "vazio";
+    chip.title = sim
+      ? (autoSalvar.ligado ? "Há mudanças · o salvamento automático guarda em instantes (clique para ver)" : "Há mudanças não salvas (Ctrl+S)")
+      : `Salvo${ultimaHora ? ` às ${ultimaHora}` : ""} · ${autoSalvar.projeto || nomeProjeto || ""}`;
+    if (!$("av-salvo-cartao").hidden) desenharCartaoSalvo();
+  }
+  /* indicador + cartão do salvamento automático */
+  function desenharCartaoSalvo() {
+    const sit = $("av-salvo-situacao");
+    sit.innerHTML = "";
+    if (!ev.principal) sit.textContent = "Abra um vídeo para começar.";
+    else if (ev.naoSalvo) sit.textContent = autoSalvar.ligado ? "Há mudanças: o projeto é salvo sozinho em instantes." : "Há mudanças não salvas. Use Salvar (Ctrl+S).";
+    else if (autoSalvar.projeto) {
+      const b = document.createElement("b"); b.textContent = `Salvo${ultimaHora ? ` às ${ultimaHora}` : ""}`;
+      sit.append(b, ` · ${autoSalvar.projeto}`);
+    } else sit.textContent = "Nada para salvar ainda.";
+    $("av-autosalvar").checked = autoSalvar.ligado;
+    $("av-salvo-pasta").textContent = autoSalvar.pasta;
+    $("av-salvo-padrao").hidden = !!autoSalvar.padrao;
+  }
+  async function carregarAutoSalvar() {
+    try { const i = await api?.autosalvar_info?.(); if (i) autoSalvar = { ...i, projeto: i.projeto || autoSalvar.projeto }; } catch { /* mantém */ }
+  }
+  function cartaoSalvo(abrir = $("av-salvo-cartao").hidden) {
+    $("av-salvo-cartao").hidden = !abrir;
+    $("av-salvo").setAttribute("aria-expanded", String(abrir));
+    if (abrir) { desenharCartaoSalvo(); carregarAutoSalvar().then(desenharCartaoSalvo); }
+  }
+  $("av-salvo").addEventListener("click", () => cartaoSalvo());
+  $("av-salvo-fechar").addEventListener("click", () => cartaoSalvo(false));
+  document.addEventListener("pointerdown", (e) => {
+    if (!$("av-salvo-cartao").hidden && !e.target.closest(".av-salvo-ancora")) cartaoSalvo(false);
+  }, true);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !$("av-salvo-cartao").hidden) { e.stopPropagation(); cartaoSalvo(false); }
+  }, true);
+  $("av-autosalvar").addEventListener("change", async (e) => {
+    autoSalvar = (await api?.autosalvar_config?.(e.target.checked)) || { ...autoSalvar, ligado: e.target.checked };
+    desenharCartaoSalvo(); marcarNaoSalvo(ev.naoSalvo);
+  });
+  $("av-salvo-alterar").addEventListener("click", async () => {
+    autoSalvar = (await api?.autosalvar_config?.(null, true)) || autoSalvar; desenharCartaoSalvo();
+  });
+  $("av-salvo-padrao").addEventListener("click", async () => {
+    autoSalvar = (await api?.autosalvar_config?.(null, false, true)) || autoSalvar; desenharCartaoSalvo();
+  });
+  $("av-salvo-abrir").addEventListener("click", () => api?.autosalvar_abrir_pasta?.());
+  carregarAutoSalvar();
+  let salvandoAuto = false;
+  async function salvarSozinho() {
+    if (salvandoAuto || !autoSalvar.ligado || !ev.naoSalvo || !ev.principal || !api?.edicao_autosalvar) return;
+    salvandoAuto = true;
+    $("av-salvo").dataset.estado = "salvando";
+    let r = null;
+    try { r = await api.edicao_autosalvar(estadoTela()); } catch { r = null; }
+    salvandoAuto = false;
+    if (!r) { marcarNaoSalvo(ev.naoSalvo); return; }
+    if (r.problema) { $("av-salvo").dataset.estado = "erro"; $("av-salvo").title = `${r.problema.titulo}: ${r.problema.mensagem}`; return; }
+    nomeProjeto = r.nome; ultimaHora = r.hora; autoSalvar.projeto = r.caminho;
+    marcarNaoSalvo(false);
+    const chip = $("av-salvo");
+    $("av-projeto-nome").textContent = "salvo automaticamente";
+    chip.classList.add("recem");
+    setTimeout(() => { chip.classList.remove("recem"); if (!ev.naoSalvo) $("av-projeto-nome").textContent = semExtensao(nomeProjeto); }, 3000);
+    if (r.novo) status(`Projeto guardado sozinho em ${r.pasta} (${r.nome}). Clique no indicador ao lado de Salvar para mudar a pasta.`);
   }
   async function salvarProjeto(como) {
     if (!api?.edicao_salvar || !ev.principal) return;
@@ -3643,7 +3884,7 @@
     catch (erro) { return avisar("Não consegui salvar", String(erro?.message || erro), true, "Veja o diagnóstico; o rascunho automático continua guardando."); }
     if (!r) return;
     if (r.problema) return avisar(r.problema.titulo, r.problema.mensagem, true, r.problema.dica);
-    nomeProjeto = r.nome;
+    nomeProjeto = r.nome; ultimaHora = new Date().toTimeString().slice(0, 5); autoSalvar.projeto = r.caminho;
     marcarNaoSalvo(false);
     status(`Projeto salvo: ${r.nome}`);
   }
@@ -3663,7 +3904,7 @@
     ev.fontes = {};
     r.fontes.forEach(registrarFonte);
     carregarTela(r.tela, r.principal);
-    nomeProjeto = r.nome;
+    nomeProjeto = r.nome; ultimaHora = ""; autoSalvar.projeto = rascunho ? null : (r.caminho || r.nome);
     marcarNaoSalvo(!!rascunho);
     if (r.faltando.length) procurarFaltando(r.faltando);
     else status(rascunho ? "Rascunho recuperado: continue de onde parou." : `Projeto aberto: ${r.nome}`);
@@ -3728,6 +3969,7 @@
   // rascunho automático: a cada 20 s, se algo mudou
   let rascunhoMudou = false;
   setInterval(() => {
+    salvarSozinho();                                  // projeto de verdade, na pasta padrão (se ligado)
     if (!rascunhoMudou || !ev.principal) return;
     rascunhoMudou = false;
     api?.edicao_rascunho?.(estadoTela());
@@ -3772,9 +4014,13 @@
     api?.presets_listar?.().then((l) => { presetsSeus = l || []; if (!popExp.hidden) desenharExportar(); }).catch(() => {});
     desenharExportar();
     popExp.hidden = false;
+    // abre ao lado do cartão de exportar (que fica no alto da tela), sem cobrir o cartão
     const r = $("av-opcoes-exportar").getBoundingClientRect();
-    popExp.style.left = `${Math.max(10, r.right - popExp.offsetWidth)}px`;
-    popExp.style.top = `${Math.max(10, r.top - popExp.offsetHeight - 10)}px`;
+    const c = $("av-cartao-exportar").getBoundingClientRect();
+    const w = popExp.offsetWidth, h = popExp.offsetHeight;
+    const esquerda = c.width && c.left - w - 12 >= 10 ? c.left - w - 12 : Math.max(10, r.right - w);
+    popExp.style.left = `${esquerda}px`;
+    popExp.style.top = `${Math.max(10, Math.min(r.top - 24, innerHeight - h - 10))}px`;
   }
   function aplicarPresetExportar(id) {
     const p = PRESETS[id];
@@ -3955,10 +4201,13 @@
           $("av-pronto-nome").textContent = e.nome;
           $("av-pronto").hidden = false;
           status(`Pronto em ${relogio(e.segundos, false)}.`);
+          $("av-abrir-exportar").classList.add("pronto");
+          cartaoExportar(true);                      // mostra "Vídeo pronto" com os botões de pasta e de legendar
           avisar("Vídeo pronto", e.nome);
         } else if (e.cancelado) {
           status("Exportação cancelada. Nada foi salvo.");
         } else if (e.problema) {
+          cartaoExportar(true);
           status(e.problema.titulo, true);
           avisar(e.problema.titulo, e.problema.mensagem, true, e.problema.dica);
         }
@@ -4206,7 +4455,21 @@
     $("av-mon-pico").textContent = mon.pico < -59 ? "pico —" : `pico ${mon.pico.toFixed(1).replace(".", ",")} dB${mon.pico > -1 ? " · alto demais!" : ""}`;
   }
   const amostra = document.createElement("canvas"); amostra.width = 160; amostra.height = 90;
+  // qual medidor de imagem aparece (um só, ou nenhum). Lembrado entre as aberturas.
+  let escopo = "nada";
+  try { escopo = localStorage.getItem("gg-tic.medidor-imagem") || "nada"; } catch { /* ok */ }
+  function escolherEscopo(nome) {
+    escopo = nome;
+    try { localStorage.setItem("gg-tic.medidor-imagem", nome); } catch { /* ok */ }
+    document.querySelectorAll(".av-mon-escolha button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.escopo === nome)));
+    document.querySelectorAll(".av-mon-escopo").forEach((d) => (d.hidden = d.dataset.escopo !== nome));
+    $("av-mon-nota").hidden = nome === "nada";
+    mon.ultimo = 0;
+  }
+  document.querySelectorAll(".av-mon-escolha button").forEach((b) => b.addEventListener("click", () => escolherEscopo(b.dataset.escopo)));
+  escolherEscopo(escopo);
   function desenharEscopos() {
+    if (escopo === "nada") return;                        // só o som: nem lê a imagem (mais leve)
     const p = clipeEm(ev.T), el = p && base.get(chave(p.c, p.i));
     const g = amostra.getContext("2d", { willReadFrequently: true });
     let dados;
@@ -4215,6 +4478,7 @@
       g.drawImage(el, 0, 0, amostra.width, amostra.height);
       dados = g.getImageData(0, 0, amostra.width, amostra.height).data;
     } catch { return; }                                   // sem imagem ainda (ou sem permissão de leitura)
+    if (escopo === "hist") {
     // histograma RGB
     const hR = new Uint32Array(256), hG = new Uint32Array(256), hB = new Uint32Array(256);
     for (let i = 0; i < dados.length; i += 4) { hR[dados[i]]++; hG[dados[i + 1]]++; hB[dados[i + 2]]++; }
@@ -4227,6 +4491,9 @@
       for (let x = 0; x < 256; x++) { const a = Math.sqrt(h[x] / max) * ch.height; gh.fillRect(x, ch.height - a, 1, a); }
     });
     gh.globalCompositeOperation = "source-over";
+    return;
+    }
+    if (escopo === "onda") {
     // forma de onda do brilho: cada coluna da imagem, de 0 (embaixo) a 100% (em cima)
     const co = $("av-mon-onda"), go = co.getContext("2d"), H = co.height;
     go.fillStyle = "#050505"; go.fillRect(0, 0, co.width, H);
@@ -4237,6 +4504,8 @@
     for (let i = 0, n = 0; i < dados.length; i += 4, n++) {
       const luz = 0.2126 * dados[i] + 0.7152 * dados[i + 1] + 0.0722 * dados[i + 2];
       go.fillRect((n % W0) * k, H - 2 - luz / 255 * (H - 4), k, 1.2);
+    }
+    return;
     }
     // vetorscópio: a cor de cada ponto (U, V) num círculo
     const cv = $("av-mon-vetor"), gv = cv.getContext("2d"), R = cv.width / 2;
@@ -4322,5 +4591,5 @@
     } catch { /* ok */ }
   }
 
-  window.atelieVideo = { receber, abrirRecente, aoConectar, temMudancas: () => ev.mudou, ocupado: () => ev.exportando, _ev: ev, projeto };
+  window.atelieVideo = { receber, abrirRecente, aoConectar, importarCaminhos, estadoKit, aplicarKit, status, temVideo: () => !$("av-editor").hidden, temMudancas: () => ev.mudou, ocupado: () => ev.exportando, _ev: ev, projeto };
 })();

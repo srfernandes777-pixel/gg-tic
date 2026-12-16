@@ -1,0 +1,28 @@
+# Quebras de linha iguais para todo mundo (acaba com os avisos "LF will be replaced by CRLF").
+# O Git guarda LF; cada tipo de arquivo sai no seu computador do jeito que precisa.
+* text=auto eol=lf
+
+# Arquivos do Windows precisam de CRLF
+*.bat  text eol=crlf
+*.cmd  text eol=crlf
+*.ps1  text eol=crlf
+*.iss  text eol=crlf
+
+# Scripts do Linux precisam de LF (com CRLF o bash não roda)
+*.sh            text eol=lf
+linux/gg-tic    text eol=lf
+linux/*.desktop text eol=lf
+
+# Binários: nunca mexer
+*.png   binary
+*.jpg   binary
+*.ico   binary
+*.woff2 binary
+*.ttf   binary
+*.webm  binary
+*.ogg   binary
+*.wav   binary
+*.mp4   binary
+*.zip   binary
+*.exe   binary
+*.deb   binary

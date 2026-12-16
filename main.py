@@ -25,7 +25,7 @@ from legendas.ponte import Ponte
 #  - rodando pelo Python: a pasta deste arquivo;
 #  - empacotado pelo PyInstaller: a pasta interna do .exe (sys._MEIPASS).
 EMPACOTADO = getattr(sys, "frozen", False)
-PASTA = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+PASTA = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))   # = config.PASTA_BASE
 PASTA_DO_EXE = Path(sys.executable).parent if EMPACOTADO else PASTA
 ICONE = PASTA / "recursos" / ("gg-tic.ico" if sys.platform == "win32" else "gg-tic.png")
 LINUX = sys.platform.startswith("linux")
@@ -161,7 +161,15 @@ def verificar() -> int:
     tipos_de_arquivo()
     item(mimetypes.guess_type("a.css")[0] == "text/css" and mimetypes.guess_type("a.js")[0] == "text/javascript",
          "tipos de arquivo da interface (.css e .js)")
-    from legendas import estilos
+    from legendas import blindagem, config as cfg, estilos
+    item(cfg.PASTA_BASE.resolve() == PASTA.resolve(), "caminho dos recursos (config.recurso)")
+    for d in ("pt", "en", "es"):
+        item(cfg.recurso("legendas", "dicionarios", f"{d}.txt").exists(), f"dicionário {d}")
+    try:
+        blindagem.conferir_pasta_gravavel(blindagem.PASTA_TEMP)
+        item(True, f"pasta temporária ({blindagem.PASTA_TEMP})")
+    except Exception:                                    # noqa: BLE001
+        item(False, f"pasta temporária ({blindagem.PASTA_TEMP}) não aceita gravar")
     for e in estilos.ESTILOS:
         item(any(e.pasta_fonte.glob("*.ttf")), f"fonte do estilo {e.nome} ({e.pasta_fonte.name})")
     for modulo in ("webview", "srt", "numpy", "faster_whisper", "ctranslate2", "onnxruntime", "huggingface_hub"):
@@ -238,6 +246,8 @@ if __name__ == "__main__":
     pasta_janela.mkdir(parents=True, exist_ok=True)
     tipos_de_arquivo()
     limpar_cache_da_janela(pasta_janela)
+    from legendas import blindagem
+    blindagem.limpar_em_segundo_plano()      # sobras de tarefas interrompidas e caches velhos da pasta temporária
     if LINUX:
         identidade_no_linux()
         janela.events.shown += lambda: permitir_microfone_no_linux(janela)

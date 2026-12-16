@@ -21,11 +21,11 @@ import threading
 import unicodedata
 from pathlib import Path
 
-from . import modelos
+from . import config, modelos
 
 registro = logging.getLogger(__name__)
 
-PASTA = Path(__file__).resolve().parent / "dicionarios"
+PASTA = config.recurso("legendas", "dicionarios")
 IDIOMAS = ("pt", "en", "es")
 # erros que viram DUAS palavras (o dicionário não teria como sugerir sozinho)
 JUNTAS = {"pt": {"concerteza": "com certeza", "derrepente": "de repente", "derrepende": "de repente", "apartir": "a partir",

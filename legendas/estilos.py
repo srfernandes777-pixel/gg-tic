@@ -28,7 +28,9 @@ from dataclasses import asdict, dataclass, fields
 from functools import lru_cache
 from pathlib import Path
 
-PASTA_FONTES = Path(__file__).resolve().parent / "fontes_legenda"
+from . import config
+
+PASTA_FONTES = config.recurso("legendas", "fontes_legenda")
 REFERENCIA = 1080        # as medidas abaixo valem para um vídeo de 1080 linhas, deitado
 
 

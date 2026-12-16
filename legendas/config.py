@@ -4,6 +4,20 @@ Quer mudar algo (modelos, idiomas, threads)? Mexa só aqui.
 """
 
 import os
+import sys
+from pathlib import Path
+
+# ---------------------------------------------------------------- onde estão os arquivos do programa
+# Um lugar só para achar interface/, recursos/, fontes_legenda/, dicionarios/ e os documentos,
+# funcionando igual pelo Python (pasta do projeto) e no .exe/instalador (pasta interna do PyInstaller).
+EMPACOTADO = bool(getattr(sys, "frozen", False))
+PASTA_BASE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
+
+
+def recurso(*partes: str) -> Path:
+    """recurso("legendas", "dicionarios") → caminho certo, rodando pelo Python ou empacotado."""
+    return PASTA_BASE.joinpath(*partes)
+
 
 # Identidade do programa
 NOME_PROGRAMA = "GG-TIC"
@@ -39,7 +53,7 @@ BEAM_SIZE = 5
 
 # ---- versão e atualizações (Fase M)
 # Ao lançar uma versão nova: mude VERSAO aqui E "Versao" em instalador/GG-TIC.iss.
-VERSAO = "2.0.2"
+VERSAO = "2.1.0"
 # Endereço do arquivo de versão no site (um JSON pequeno; veja o LEIA-ME, "Atualizações").
 # Vazio = o programa não procura atualizações. Quem usa pode desligar a busca automática em "Sobre".
 ATUALIZACAO_URL = "https://ggpd.com.br/downloads/gg-tic/versao.json"

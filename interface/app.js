@@ -270,6 +270,7 @@ function selecionar(containerId, botao, chave, valor) {
   botao.setAttribute("aria-checked", "true");
   estado[chave] = valor;
   if (["estilo", "karaoke", "animacao"].includes(chave) && !restaurandoFoto && estado.plataforma) { estado.plataforma = null; marcarPlataforma?.(); }
+  if (["estilo", "karaoke", "animacao"].includes(chave) && !restaurandoFoto && estado.ritmo) { estado.ritmo = null; marcarRitmo?.(); }
   if (chave === "saida") atualizarSaidaVisual();
   if (chave === "estilo") {
     // a altura acompanha o estilo, a não ser que você já tenha mexido nela
@@ -1514,6 +1515,121 @@ function aplicarPlataforma(id) {
   registrar(msg);
 }
 const ESTILO_NOME = (id) => estado.estilos[id]?.nome || id;
+
+/* ===================================== ritmo: quanto texto por vez + destaque + movimento + margem segura */
+const RITMOS = {
+  curto:    { nome: "Corte curto", estilo: "tecnologico", karaoke: "preencher", animacao: "zoom", destaque: "#FFD23F",
+              posicao: { emPe: 30, deitado: 14 }, palavras: 3 },
+  tutorial: { nome: "Tutorial", estilo: "classico", karaoke: "desligado", animacao: "suave", destaque: null,
+              posicao: { emPe: 24, deitado: 8 }, longas: true },
+  ensaio:   { nome: "Ensaio", estilo: "filosofico", karaoke: "desligado", animacao: "desfoque", destaque: null,
+              posicao: { emPe: 20, deitado: 10 } },
+};
+// junta as palavras (com seus tempos) em blocos curtos; quebra também na pontuação
+function reagruparEmBlocos(maxPalavras) {
+  const novas = [];
+  let mexeu = 0;
+  for (const f of estado.falas) {
+    const pal = (f.palavras || []).filter((p) => String(p[2] || "").trim());
+    if (pal.length <= maxPalavras) { novas.push(f); continue; }
+    let bloco = [];
+    const fechar = () => {
+      if (!bloco.length) return;
+      const texto = bloco.map((p) => String(p[2]).trim()).join(" ");
+      novas.push(Object.assign(novaFala(bloco[0][0], bloco[bloco.length - 1][1], texto, "", bloco), { estrutural: true }));
+      bloco = [];
+    };
+    pal.forEach((p) => {
+      bloco.push(p);
+      if (bloco.length >= maxPalavras || /[.!?,;:…]$/.test(String(p[2]).trim())) fechar();
+    });
+    fechar();
+    mexeu++;
+  }
+  if (mexeu) estado.falas = novas;
+  return mexeu;
+}
+async function aplicarRitmo(id, depoisDaTranscricao = false) {
+  const r = RITMOS[id];
+  if (!r) return;
+  estado.ritmo = id;
+  marcarRitmo();
+  if (!depoisDaTranscricao) guardarParaDesfazer(`ritmo ${r.nome}`);
+  restaurandoFoto = true;                       // um passo só no Ctrl+Z
+  try {
+    for (const [grupo, chave] of [["grupo-estilo", "estilo"], ["grupo-karaoke", "karaoke"], ["grupo-animacao", "animacao"]]) {
+      const b = [...$(grupo).querySelectorAll("button")].find((x) => x.dataset.valor === r[chave]);
+      if (b && estado[chave] !== r[chave]) selecionar(grupo, b, chave, r[chave]);
+    }
+    const info = estado.video?.info;
+    const emPe = info?.altura > info?.largura;
+    estado.posicaoMexida = true;
+    definirPosicao(emPe ? r.posicao.emPe : r.posicao.deitado);   // margem segura do formato
+    if (r.destaque) { estado.corDestaque = r.destaque; $("cor-destaque").value = r.destaque; atualizarCorDestaque(); }
+  } finally { restaurandoFoto = false; }
+  let extra = "";
+  if (estado.falas.length) {
+    if (r.palavras) {
+      const n = reagruparEmBlocos(r.palavras);
+      if (n) { renderizarFalas(); extra = ` ${plural(n, "fala foi dividida", "falas foram divididas")} em blocos de até ${r.palavras} palavras.`; }
+    } else if (r.longas) {
+      await dividirTodasLongas();
+    }
+  } else if (r.palavras) {
+    extra = ` Quando a transcrição terminar, as falas viram blocos de até ${r.palavras} palavras.`;
+  }
+  const msg = `Ritmo ${r.nome}: ${ESTILO_NOME(r.estilo)}, ${r.karaoke === "desligado" ? "sem karaokê" : "palavra em destaque"}, entrada "${r.animacao}".${extra} Ctrl+Z desfaz.`;
+  mostrarStatus(msg);
+  registrar(msg);
+}
+/* ===================================== kit visual (.ggkit): a identidade do canal num arquivo só */
+function coletarKit() {
+  return {
+    legenda: { estilo_id: estado.estilo, karaoke: estado.karaoke, animacao: estado.animacao,
+               cor_destaque: estado.corDestaque, posicao: estado.posicao, ritmo: estado.ritmo || null },
+    video: window.atelieVideo?.estadoKit?.() || undefined,
+  };
+}
+function avisoKit(texto, erro = false) {
+  if (estado.atelie === "video") window.atelieVideo?.status?.(texto, erro);
+  else mostrarStatus(texto, erro);
+}
+async function salvarKit() {
+  if (!api?.kit_exportar) return;
+  const r = await api.kit_exportar(coletarKit());
+  if (!r) return;
+  if (r.problema) return avisar(r.problema.titulo, r.problema.mensagem, true, r.problema.dica);
+  avisoKit(`Kit salvo: ${r.nome} (${r.partes.map((p) => (p === "video" ? "vídeo" : p)).join(" + ")}). Mande o arquivo para quem quiser usar a mesma identidade.`);
+}
+async function usarKit(caminho) {
+  if (!api?.kit_importar) return;
+  const r = await api.kit_importar(caminho || null);
+  if (!r) return;
+  if (r.problema) return avisar(r.problema.titulo, r.problema.mensagem, true, r.problema.dica);
+  const L = r.legenda || {};
+  if (r.estilos?.length) montarEstilos(r.estilos, L.estilo_id || estado.estilo);
+  if (estado.falas.length) guardarParaDesfazer(`kit ${r.nome}`);
+  restaurandoFoto = true;
+  try {
+    for (const [grupo, chave, valor] of [["grupo-estilo", "estilo", L.estilo_id], ["grupo-karaoke", "karaoke", L.karaoke], ["grupo-animacao", "animacao", L.animacao]]) {
+      const b = valor && [...$(grupo).querySelectorAll("button")].find((x) => x.dataset.valor === valor);
+      if (b && estado[chave] !== valor) selecionar(grupo, b, chave, valor);
+    }
+    if (L.posicao != null) { estado.posicaoMexida = true; definirPosicao(L.posicao); }
+    if (L.cor_destaque) { estado.corDestaque = L.cor_destaque; $("cor-destaque").value = L.cor_destaque; atualizarCorDestaque(); }
+  } finally { restaurandoFoto = false; }
+  estado.ritmo = L.ritmo || null;                    // o ritmo fica escolhido (não redivide as falas sozinho)
+  marcarRitmo();
+  const noVideo = window.atelieVideo?.aplicarKit?.(r.video);
+  avisoKit(`Kit "${r.nome}" aplicado: legenda${r.video && Object.keys(r.video).length ? (noVideo ? " e vídeo" : "; a cor e o ritmo do vídeo valem para o próximo vídeo aberto no ateliê de Vídeo") : ""}.`);
+}
+document.querySelectorAll("[data-kit]").forEach((b) => b.addEventListener("click", () => (b.dataset.kit === "salvar" ? salvarKit() : usarKit())));
+window.usarKit = usarKit;
+
+function marcarRitmo() {
+  $("grupo-ritmo").querySelectorAll(".pilula").forEach((b) => b.classList.toggle("ativa", b.dataset.valor === estado.ritmo));
+}
+$("grupo-ritmo").querySelectorAll(".pilula").forEach((b) => b.addEventListener("click", () => aplicarRitmo(b.dataset.valor)));
 function marcarPlataforma() {
   $("grupo-plataforma").querySelectorAll(".pilula").forEach((b) => b.classList.toggle("ativa", b.dataset.valor === estado.plataforma));
 }
@@ -1973,9 +2089,9 @@ function desenharFila() {
     (prontos ? ` · ${prontos} pronto${prontos > 1 ? "s" : ""}` : "");
 }
 
-async function escolherLote(somar = false) {
+async function escolherLote(somar = false, prontos = null) {
   if (!api) return;
-  const itens = await api.escolher_videos();
+  const itens = prontos || await api.escolher_videos();
   if (!itens?.length) return;
   const novos = itens.map((v) => ({ ...v, estado: v.problema ? "problema" : "aguardando",
                                     mensagem: v.problema ? `${v.problema.titulo}. ${v.problema.dica || ""}` : "" }));
@@ -2072,6 +2188,7 @@ const app = {
         break;
       case "transcrito":
         mudarFase("revisar");
+        if (estado.ritmo && RITMOS[estado.ritmo]?.palavras) aplicarRitmo(estado.ritmo, true);   // escolhido antes de transcrever
         salvarRascunhoLegendas();
         mostrarStatus(evento.status);
         avisar("Transcrição finalizada", `${estado.falas.length} falas prontas para revisar.`);
@@ -2084,6 +2201,9 @@ const app = {
         break;
       case "onda":
         mostrarOnda(evento.url);
+        break;
+      case "soltos":
+        receberSoltos(evento.arquivos || []);
         break;
       case "traducao":
         receberTraducao(evento);
@@ -2469,7 +2589,7 @@ $("atu-depois").addEventListener("click", () => ($("menu-atualizacao").hidden = 
 $("atu-pular").addEventListener("click", () => { api?.atualizacao_pular?.(atualizacao?.versao); $("menu-atualizacao").hidden = true; });
 
 /* ======================================================= sobre e apoio ao projeto */
-const SOBRE_ENSAIO = { versao: "2.0.2", autor: "Daniel Alves Fernandes · GGPD", licenca: "GPL-3.0",
+const SOBRE_ENSAIO = { versao: "2.1.0", autor: "Daniel Alves Fernandes · GGPD", licenca: "GPL-3.0",
   site: "https://ggpd.com.br/gg-tic", codigo: "https://github.com/srfernandes777-pixel/gg-tic",
   doacao: "https://link.mercadopago.com.br/apoieggpdeducacao", atualizacao_auto: true };
 let sobre = SOBRE_ENSAIO;
@@ -2610,6 +2730,89 @@ async function abrirRecente(r) {
     entrarNoAtelie("video");
     window.atelieVideo?.abrirRecente(r.tipo, r.caminho);
   }
+}
+
+/* ============================ arrastar arquivos para dentro da janela
+   A página só mostra o aviso e decide para onde vai; o caminho completo vem do Python
+   (evento "soltos"), porque o navegador não entrega o caminho do arquivo. */
+const soltar = { destino: null, profundidade: 0 };
+function destinoDoSoltar(x) {
+  if (estado.atelie) return estado.atelie;
+  return x < innerWidth / 2 ? "legendas" : "video";   // no menu: metade esquerda = Legendas, direita = Vídeo
+}
+function avisoSoltar(x) {
+  const el = $("aviso-soltar");
+  const destino = destinoDoSoltar(x);
+  if (soltar.destino === destino && !el.hidden) return;
+  soltar.destino = destino;
+  el.dataset.destino = destino;
+  el.dataset.menu = estado.atelie ? "nao" : "sim";
+  const temVideo = destino === "video" ? window.atelieVideo?.temVideo?.() : !!estado.video;
+  $("aviso-soltar-texto").textContent = destino === "legendas"
+    ? (estado.modoLote ? "Solte para somar à fila do lote" : "Solte o vídeo ou áudio para legendar · vários de uma vez vão para o lote")
+    : (temVideo ? "Solte para adicionar à Mídia · um projeto .ggtic abre no lugar" : "Solte o vídeo para editar · os demais vão para a Mídia");
+  $("aviso-soltar-titulo").textContent = destino === "legendas" ? "Ateliê de Legendas" : "Ateliê de Vídeo";
+  el.hidden = false;
+}
+const temArquivos = (e) => [...(e.dataTransfer?.types || [])].includes("Files");
+addEventListener("dragenter", (e) => { if (!temArquivos(e)) return; e.preventDefault(); soltar.profundidade++; avisoSoltar(e.clientX); });
+addEventListener("dragover", (e) => {
+  if (!temArquivos(e)) return;
+  e.preventDefault();                                  // sem isto o navegador abriria o arquivo no lugar do programa
+  e.dataTransfer.dropEffect = "copy";
+  avisoSoltar(e.clientX);
+});
+addEventListener("dragleave", (e) => {
+  if (!temArquivos(e)) return;
+  soltar.profundidade = Math.max(0, soltar.profundidade - 1);
+  if (!soltar.profundidade || (e.clientX <= 0 && e.clientY <= 0)) $("aviso-soltar").hidden = true;
+});
+addEventListener("drop", (e) => {
+  if (!temArquivos(e)) return;
+  e.preventDefault();                                  // não para a propagação: o pywebview também escuta o drop
+  soltar.destino = destinoDoSoltar(e.clientX);
+  soltar.profundidade = 0;
+  $("aviso-soltar").hidden = true;
+  if (!api) mostrarStatus("Ainda preparando… tente de novo em um instante.");
+});
+
+async function receberSoltos(arquivos) {
+  const destino = soltar.destino || estado.atelie || "legendas";
+  soltar.destino = null;
+  const kitSolto = arquivos.find((a) => /\.ggkit$/i.test(a.nome));
+  if (kitSolto) return usarKit(kitSolto.caminho);
+  const projeto = arquivos.find((a) => a.tipo === "projeto");
+  if (projeto) return abrirRecente({ tipo: "projeto", caminho: projeto.caminho });
+  const midia = arquivos.filter((a) => a.tipo === "video" || a.tipo === "audio");
+  const ignorados = arquivos.length - midia.length - arquivos.filter((a) => a.tipo === "imagem").length;
+
+  if (destino === "legendas") {
+    if (!midia.length) return avisar("Arquivo não suportado", "Para legendar, solte um vídeo ou um áudio (mp4, mkv, mov, mp3, wav…).", true);
+    if (midia.length > 1 || estado.modoLote) {
+      if (["transcrevendo", "finalizando", "lote"].includes(estado.fase)) return avisar("Há um trabalho em andamento", "Espere terminar ou clique em Cancelar.");
+      entrarNoAtelie("legendas");
+      const itens = await api.lote_de_caminhos(midia.map((a) => a.caminho));
+      if (itens?.length) await escolherLote(estado.modoLote, itens);
+      return;
+    }
+    return abrirRecente({ tipo: "legendas", caminho: midia[0].caminho });
+  }
+
+  // ateliê de Vídeo
+  const v = window.atelieVideo;
+  if (!v) return;
+  if (estado.atelie !== "video") entrarNoAtelie("video");
+  const paraMidia = arquivos.filter((a) => ["video", "audio", "imagem"].includes(a.tipo));
+  if (!v.temVideo()) {
+    const principal = paraMidia.find((a) => a.tipo === "video");
+    if (!principal) return avisar("Comece por um vídeo", "Solte primeiro um vídeo; fotos e músicas entram depois, na aba Mídia.", true);
+    await v.abrirRecente("video", principal.caminho);
+    const resto = paraMidia.filter((a) => a !== principal);
+    if (resto.length && v.temVideo()) await v.importarCaminhos(resto.map((a) => a.caminho));
+  } else if (paraMidia.length) {
+    await v.importarCaminhos(paraMidia.map((a) => a.caminho));
+  }
+  if (ignorados > 0) mostrarStatus(`${ignorados === 1 ? "1 arquivo ignorado" : `${ignorados} arquivos ignorados`} (tipo não suportado).`);
 }
 
 /* ============================ rascunho da revisão: se o programa fechar, continua de onde parou */
@@ -2886,6 +3089,18 @@ function criarApiDeEnsaio() {
                pasta: "E:\\Videos", url: "ensaio/amostra_edicao.webm",
                info: { largura: 1920, altura: 1080, duracao: 30, tem_audio: true, fps: 24 } };
     },
+    edicao_importar_caminhos: async () => apiEnsaio.edicao_importar(),
+    kit_exportar: async (d) => { apiEnsaio._kit = d; return { nome: "Meu canal.ggkit", caminho: "C:\\Users\\Você\\Documents\\GG-TIC\\Kits\\Meu canal.ggkit", partes: d.video ? ["legenda", "video"] : ["legenda"] }; },
+    kit_importar: async () => ({ nome: "Canal GGPD", estilos: await apiEnsaio.estilos_listar?.(),
+      legenda: { estilo_id: "filosofico", karaoke: "atual", animacao: "desfoque", cor_destaque: "#7FD1B9", posicao: 12, ritmo: "ensaio" },
+      video: { cor: { contraste: 22, saturacao: -18, temperatura: 12, vinheta: 45 }, formato: "original", ritmo: "ensaio" } }),
+    edicao_momentos: async (fids) => Object.fromEntries(fids.map((f) => [f, { pausas: [[3.2, 4.6], [11.0, 12.1], [19.4, 21.0]], picos: [{ t: 7.5, acima: 9 }, { t: 15.8, acima: 7 }, { t: 25.2, acima: 11 }] }])),
+    autosalvar_info: async () => ({ ligado: apiEnsaio._auto ?? true, pasta: "C:\\Users\\Você\\Documents\\GG-TIC\\Projetos", padrao: true, projeto: null }),
+    autosalvar_config: async (ligado) => { if (ligado !== null && ligado !== undefined) apiEnsaio._auto = ligado; return apiEnsaio.autosalvar_info(); },
+    autosalvar_abrir_pasta: async () => null,
+    edicao_autosalvar: async () => ({ nome: "Entre o silêncio e a palavra.ggtic", caminho: "C:\\Users\\Você\\Documents\\GG-TIC\\Projetos\\Entre o silêncio e a palavra.ggtic",
+                                      pasta: "C:\\Users\\Você\\Documents\\GG-TIC\\Projetos", novo: true, hora: new Date().toTimeString().slice(0, 5) }),
+    lote_de_caminhos: async () => apiEnsaio.escolher_videos(),
     edicao_importar: async () => {
       setTimeout(() => app.receber({ tipo: "edicao_midia", fonte: "f3", tira: "ensaio/em_pe_tira.jpg" }), 400);
       setTimeout(() => app.receber({ tipo: "edicao_midia", fonte: "f4", onda: "ensaio/musica_onda.png" }), 500);

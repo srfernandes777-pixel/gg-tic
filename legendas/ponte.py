@@ -32,12 +32,13 @@ import sys
 import tempfile
 import threading
 import time
+from dataclasses import asdict
 from pathlib import Path
 
 import webview
 import webview.util
 
-from . import config, diagnostico, erros, estilos, ffmpeg_utils, hardware, modelos, pipeline, servidor_video, texto, trabalhador, vocabulario, importar, edicao, projeto, recentes, rascunho_legendas, recursos, ortografia, ia, plugins, atualizacao
+from . import blindagem, config, diagnostico, kit, momentos, erros, estilos, ffmpeg_utils, hardware, modelos, pipeline, servidor_video, texto, trabalhador, vocabulario, importar, edicao, projeto, recentes, rascunho_legendas, recursos, ortografia, ia, plugins, atualizacao
 
 registro = logging.getLogger("gg-tic.ponte")
 
@@ -96,6 +97,7 @@ class Ponte:
         # (senão o Windows reclama de "objeto descartado" no terminal)
         janela.events.closing += self._ao_fechando
         janela.events.closed += self._ao_fechar
+        janela.events.loaded += self._ligar_soltar
         d = recursos.ler_desempenho()
         self._monitor.intervalo = 5.0 if d["efetivo"] == "leve" else 2.5
         if d["indicador"]:
@@ -116,6 +118,41 @@ class Ponte:
         self._monitor.parar()
         trabalhador.obter().encerrar()
         registro.info("Janela fechada")
+
+    # ============================================= arrastar arquivos para dentro da janela
+    def _ligar_soltar(self) -> None:
+        """O pywebview entrega o caminho completo dos arquivos soltos na janela (o navegador sozinho não dá)."""
+        try:
+            self._janela.dom.document.events.drop += self._ao_soltar
+        except Exception as exc:                                  # noqa: BLE001
+            registro.warning("Arrastar e soltar indisponível: %s", exc)
+
+    @staticmethod
+    def _tipo_de_arquivo(c: Path) -> str:
+        ext = c.suffix.lower()
+        lista = lambda txt: {e.strip().lstrip("*").lower() for e in txt.replace(";", " ").split()}
+        if ext == ".ggtic":
+            return "projeto"
+        if ext in lista(config.EXTENSOES_VIDEO):
+            return "video"
+        if ext in lista(config.EXTENSOES_AUDIO):
+            return "audio"
+        if ext in ffmpeg_utils.EXTENSOES_IMAGEM:
+            return "imagem"
+        return "outro"
+
+    def _ao_soltar(self, evento: dict) -> None:
+        arquivos = []
+        for f in (evento.get("dataTransfer") or {}).get("files") or []:
+            caminho = f.get("pywebviewFullPath")
+            if not caminho:
+                continue
+            c = Path(caminho)
+            if c.is_file():
+                arquivos.append({"caminho": str(c), "nome": c.name, "tipo": self._tipo_de_arquivo(c)})
+        registro.info("Arquivos soltos na janela: %s", [a["nome"] for a in arquivos])
+        if arquivos:
+            self._enviar("soltos", arquivos=arquivos)
 
     # ============================================= Python → Página (eventos)
     def _enviar(self, tipo: str, **dados) -> None:
@@ -412,8 +449,17 @@ class Ponte:
         tipos = (filtro("Vídeos imagens e músicas", config.EXTENSOES_VIDEO + ";" + imagens + ";" + sons), TODOS)
         resultado = self._janela.create_file_dialog(webview.FileDialog.OPEN, allow_multiple=True,
                                                     directory=str(self._edicao_principal.parent), file_types=tipos)
+        return self._importar_caminhos(resultado or [])
+
+    def edicao_importar_caminhos(self, caminhos: list[str]) -> list[dict]:
+        """Mesma coisa que edicao_importar, mas com arquivos arrastados para a janela."""
+        if self._ocupado or not getattr(self, "_edicao_principal", None):
+            return []
+        return self._importar_caminhos(caminhos or [])
+
+    def _importar_caminhos(self, caminhos: list[str]) -> list[dict]:
         novas, recusadas = [], []
-        for c in resultado or []:
+        for c in caminhos:
             f = self._nova_fonte(Path(c))
             (novas if f else recusadas).append(f or Path(c).name)
         if recusadas:
@@ -571,7 +617,9 @@ class Ponte:
             self._enviar("edicao_progresso", valor=f, tarefa=job)
         try:
             pasta = Path(destino) if destino else principal.parent
-            pipeline.verificar_espaco(principal, pasta / "x.mp4")
+            usados = {f["fonte"] for faixa in ("v1", "v2", "a2") for f in (projeto_.get(faixa) or []) if isinstance(f, dict) and f.get("fonte")}
+            entradas = [principal] + [c for fid, (c, _i) in tarefa["fontes"].items() if fid in usados and c != principal]
+            blindagem.conferir_tarefa(entradas, pasta, espaco_bytes=blindagem.tamanho(principal))
             saida = edicao.exportar(
                 projeto_, tarefa["fontes"], pasta, principal.stem,
                 ao_progresso=progresso,
@@ -724,6 +772,93 @@ class Ponte:
         registro.info("Projeto salvo: %s", destino)
         return {"nome": destino.name, "caminho": str(destino)}
 
+    # ------------------------------------------- marcação inteligente de momentos
+    def edicao_momentos(self, fids: list, pausa_min: float = 0.8) -> dict:
+        """Pausas longas e picos de energia do som de cada fonte (tempos do arquivo). Guardado em cache."""
+        saida = {}
+        if not hasattr(self, "_cache_momentos"):
+            self._cache_momentos = {}
+        for fid in fids or []:
+            if fid not in self._fontes:
+                continue
+            caminho, info = self._fontes[fid]
+            if not info.get("tem_audio") or info.get("imagem"):
+                continue
+            chave = (str(caminho), round(float(pausa_min), 2), blindagem.tamanho(caminho))
+            if chave not in self._cache_momentos:
+                try:
+                    self._cache_momentos[chave] = momentos.analisar(Path(caminho), float(pausa_min), info.get("duracao", 0))
+                except Exception as exc:                          # noqa: BLE001
+                    registro.warning("Momentos de %s: %s", Path(caminho).name, exc)
+                    continue
+            saida[fid] = self._cache_momentos[chave]
+        return saida
+
+    # ------------------------------------------- salvamento automático (pasta padrão)
+    def _prefs_autosalvar(self) -> dict:
+        prefs = modelos._ler_prefs().get("autosalvar") or {}
+        pasta = prefs.get("pasta") or str(projeto.pasta_autosalvar_padrao())
+        return {"ligado": prefs.get("ligado", True), "pasta": pasta}
+
+    def autosalvar_info(self) -> dict:
+        p = self._prefs_autosalvar()
+        atual = getattr(self, "_projeto_arquivo", None)
+        return {**p, "padrao": p["pasta"] == str(projeto.pasta_autosalvar_padrao()),
+                "projeto": str(atual) if atual else None}
+
+    def autosalvar_config(self, ligado: bool | None = None, escolher_pasta: bool = False, padrao: bool = False) -> dict:
+        prefs = modelos._ler_prefs()
+        atual = prefs.get("autosalvar") or {}
+        if ligado is not None:
+            atual["ligado"] = bool(ligado)
+        if padrao:
+            atual.pop("pasta", None)
+        if escolher_pasta and self._janela is not None:
+            inicio = self._prefs_autosalvar()["pasta"]
+            r = self._janela.create_file_dialog(webview.FileDialog.FOLDER,
+                                                directory=inicio if Path(inicio).is_dir() else str(Path.home()))
+            if r:
+                atual["pasta"] = str(r if isinstance(r, str) else r[0])
+        prefs["autosalvar"] = atual
+        modelos._gravar_prefs(prefs)
+        return self.autosalvar_info()
+
+    def autosalvar_abrir_pasta(self) -> None:
+        alvo = getattr(self, "_projeto_arquivo", None)
+        if alvo and Path(alvo).exists():
+            self._mostrar_no_explorador(Path(alvo))
+            return
+        pasta = Path(self._prefs_autosalvar()["pasta"])
+        pasta.mkdir(parents=True, exist_ok=True)
+        if sys.platform == "win32":
+            os.startfile(str(pasta))                              # noqa: S606
+        else:
+            subprocess.Popen(["xdg-open", str(pasta)])
+
+    def edicao_autosalvar(self, tela: dict) -> dict | None:
+        """Salva o projeto sozinho. Projeto ainda sem arquivo: cria um na pasta padrão (sem sobrescrever outro)."""
+        if not getattr(self, "_edicao_principal", None) or not self._prefs_autosalvar()["ligado"]:
+            return None
+        destino = getattr(self, "_projeto_arquivo", None)
+        novo = destino is None
+        try:
+            if novo:
+                pasta = Path(self._prefs_autosalvar()["pasta"])
+                pasta.mkdir(parents=True, exist_ok=True)
+                destino = projeto.destino_livre(pasta, self._edicao_principal.stem)
+            projeto.salvar(destino, tela, self._fontes, self._id_principal())
+        except OSError as exc:
+            registro.warning("Salvamento automático falhou (%s): %s", destino, exc)
+            return {"problema": {"titulo": "O salvamento automático falhou", "mensagem": str(exc),
+                                 "dica": "Escolha outra pasta no indicador ao lado de Salvar."}}
+        self._projeto_arquivo = destino
+        if novo:
+            recentes.adicionar("projeto", destino)
+            registro.info("Projeto guardado automaticamente em %s", destino)
+        projeto.guardar_versao(destino, destino, "auto")
+        return {"nome": destino.name, "caminho": str(destino), "pasta": str(destino.parent), "novo": novo,
+                "hora": time.strftime("%H:%M")}
+
     def _id_principal(self) -> str | None:
         alvo = getattr(self, "_edicao_principal", None)
         return next((fid for fid, (c, _) in self._fontes.items() if c == alvo), None)
@@ -843,8 +978,7 @@ class Ponte:
         if destino.suffix.lower() != ".ggestilo":
             destino = destino.with_suffix(".ggestilo")
         dados = {k: v for k, v in e.para_tela()["editar"].items() if k not in ("proprio", "fonte", "fonte_web", "peso_web")}
-        destino.write_text(json.dumps({"app": "GG-TIC", "tipo": "estilo de legenda", "estilo": dados},
-                                      ensure_ascii=False, indent=1), encoding="utf-8")
+        blindagem.gravar_json(destino, {"app": "GG-TIC", "tipo": "estilo de legenda", "estilo": dados}, indent=1)
         return {"nome": destino.name, "caminho": str(destino)}
 
     def estilos_importar(self) -> dict | None:
@@ -866,6 +1000,64 @@ class Ponte:
                 registro.warning("Estilo não importado (%s): %s", c, exc)
                 ruins.append(Path(c).name)
         return {"novos": novos, "ruins": ruins, "estilos": self.estilos_listar()}
+
+    # ------------------------------------------- kit visual (.ggkit)
+    def kit_exportar(self, dados: dict) -> dict | None:
+        """Salva o kit: o estilo de legenda escolhido (completo) + destaque/animação/altura/ritmo + cor e ritmo do vídeo."""
+        if self._janela is None or not isinstance(dados, dict):
+            return None
+        leg = dict(dados.get("legenda") or {})
+        id_estilo = leg.pop("estilo_id", None)
+        e = next((x for x in estilos.todos() if x.id == id_estilo), None)
+        if e is not None:
+            leg["estilo"] = {**asdict(e), "base": e.base or e.id}     # estilo do programa: a fonte é a dele mesmo
+        nome = " ".join(str(dados.get("nome") or (e.nome if e else "Meu kit")).split())[:40] or "Meu kit"
+        pasta = projeto.pasta_documentos() / "GG-TIC" / "Kits"
+        try:
+            pasta.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            pasta = Path.home()
+        r = self._janela.create_file_dialog(webview.FileDialog.SAVE, directory=str(pasta), save_filename=f"{nome}{kit.EXTENSAO}",
+                                            file_types=(filtro("Kit visual do GG TIC", f"*{kit.EXTENSAO}"), TODOS))
+        if not r:
+            return None
+        destino = Path(r if isinstance(r, str) else r[0])
+        if destino.suffix.lower() != kit.EXTENSAO:
+            destino = destino.with_suffix(kit.EXTENSAO)
+        try:
+            k = kit.salvar(destino, {"nome": destino.stem, "legenda": leg, "video": dados.get("video")})
+        except (OSError, ValueError) as exc:
+            return {"problema": {"titulo": "Não consegui salvar o kit", "mensagem": str(exc), "dica": "Tente outra pasta."}}
+        registro.info("Kit salvo: %s", destino)
+        return {"nome": destino.name, "caminho": str(destino), "partes": [p for p in ("legenda", "video") if p in k]}
+
+    def kit_importar(self, caminho: str | None = None) -> dict | None:
+        """Abre um .ggkit. O estilo vira um estilo seu (sem repetir se você já tem um igual)."""
+        if not caminho:
+            if self._janela is None:
+                return None
+            r = self._janela.create_file_dialog(webview.FileDialog.OPEN,
+                                                file_types=(filtro("Kit visual do GG TIC", f"*{kit.EXTENSAO}"), TODOS))
+            if not r:
+                return None
+            caminho = r[0]
+        try:
+            k = kit.ler(Path(caminho))
+        except (OSError, ValueError) as exc:
+            return {"problema": {"titulo": "Kit não aberto", "mensagem": f"{Path(caminho).name}: {exc}",
+                                 "dica": "Confira se o arquivo é um .ggkit salvo pelo GG-TIC."}}
+        leg = dict(k.get("legenda") or {})
+        if "estilo" in leg:
+            pedido = leg.pop("estilo")
+            comparar = lambda x: {**{c: v for c, v in asdict(x).items() if c not in ("id", "nome", "descricao", "proprio")},
+                                  "base": x.base or x.id}
+            novo = estilos.de_dict({**pedido, "id": ""})
+            igual = next((x for x in estilos.todos() if comparar(x) == comparar(novo)), None)
+            if igual is None:
+                igual = estilos.salvar_proprio({**asdict(novo), "nome": pedido.get("nome") or k["nome"]}, novo=True)
+            leg["estilo_id"] = igual.id
+        registro.info("Kit aberto: %s", caminho)
+        return {"nome": k["nome"], "legenda": leg, "video": k.get("video") or {}, "estilos": self.estilos_listar()}
 
     # ------------------------------------------- plugins e atualizações (Fase M)
     def plugins_listar(self) -> list[dict]:
@@ -943,8 +1135,7 @@ class Ponte:
         arq = permitidos.get(str(nome))
         if not arq:
             return False
-        base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
-        caminho = base / arq
+        caminho = config.recurso(arq)
         if not caminho.exists():
             return False
         try:
@@ -1260,8 +1451,14 @@ class Ponte:
             return []
         tipos = (filtro("Vídeos e áudios", config.EXTENSOES_VIDEO + " " + config.EXTENSOES_AUDIO), TODOS)
         resultado = self._janela.create_file_dialog(webview.FileDialog.OPEN, allow_multiple=True, file_types=tipos)
+        return self.lote_de_caminhos(resultado or [])
+
+    def lote_de_caminhos(self, caminhos: list[str]) -> list[dict]:
+        """Descreve vídeos para a fila do lote (da janela de arquivos ou arrastados)."""
+        if self._ocupado:
+            return []
         itens = []
-        for caminho in resultado or []:
+        for caminho in caminhos or []:
             p = Path(caminho)
             info = ffmpeg_utils.obter_info(p)
             problema = None
@@ -1284,10 +1481,18 @@ class Ponte:
 
     def _trabalho_lote(self, dados: dict) -> None:
         videos = [Path(v) for v in dados["videos"]]
+        blindagem.conferir_ffmpeg()                         # sem FFmpeg nenhum item anda: avisa uma vez só
+        if dados.get("destino"):
+            blindagem.conferir_pasta_gravavel(dados["destino"])
         lista_vocabulario = self._vocabulario(dados)
         idioma = dados.get("idioma", config.IDIOMA_PADRAO)
         queimar = dados.get("saida", config.SAIDA_SRT) != config.SAIDA_SRT
-        duracoes = [max(1.0, ffmpeg_utils.obter_info(v)["duracao"]) for v in videos]
+        def duracao_de(v: Path) -> float:
+            try:
+                return max(1.0, ffmpeg_utils.obter_info(v)["duracao"])
+            except Exception:                              # noqa: BLE001 — sumiu/ilegível: o item avisa na vez dele
+                return 1.0
+        duracoes = [duracao_de(v) for v in videos]
         total = sum(duracoes)
         feito = 0.0
         relogio = pipeline.Relogio()
@@ -1328,6 +1533,8 @@ class Ponte:
                                        f"{relogio.restante(geral)}")
 
             try:
+                blindagem.conferir_entrada(video)              # sumiu da pasta desde que entrou na fila?
+                blindagem.conferir_pasta_gravavel(pasta_saida)
                 segmentos = []
                 pipeline.transcrever(
                     pipeline.Opcoes(video=video, modelo=dados.get("modelo", modelos.modelo_padrao()),
@@ -1535,6 +1742,7 @@ class Ponte:
         threading.Thread(target=self._proteger, args=(alvo, *args), daemon=True).start()
 
     def _trabalho_transcrever(self, opcoes: pipeline.Opcoes) -> None:
+        blindagem.conferir_tarefa([opcoes.video])          # vídeo ainda lá? FFmpeg ok? (avisa em 1 s, não em 20 min)
         def ao_segmento(leg) -> None:
             self._enviar("segmento", i=leg.index,
                          inicio=leg.start.total_seconds(), fim=leg.end.total_seconds(),
@@ -1547,6 +1755,10 @@ class Ponte:
 
     def _trabalho_finalizar(self, falas: list, saida: str, estilo: str, posicao, arquivos, karaoke, destino,
                             animacao: str = "nenhuma") -> None:
+        pasta = Path(destino) if destino else self._video.parent
+        queimar = saida != config.SAIDA_SRT and bool(self._info.get("largura"))
+        blindagem.conferir_tarefa([self._video], pasta, espaco_bytes=blindagem.tamanho(self._video) if queimar else 0,
+                                  ffmpeg=queimar)
         salvos = pipeline.finalizar(
             self._video, falas, saida, estilo,
             self._log, self._progresso, lambda: self._cancelar,

@@ -12,10 +12,12 @@ from __future__ import annotations
 
 import json
 import logging
+import os
+import sys
 import time
 from pathlib import Path
 
-from . import diagnostico
+from . import blindagem, diagnostico
 
 registro = logging.getLogger(__name__)
 
@@ -23,6 +25,47 @@ EXTENSAO = ".ggtic"
 VERSAO = 1
 RASCUNHO = diagnostico.PASTA / "rascunho.ggtic"
 TAMANHO_MAXIMO = 50 * 1024 * 1024
+
+
+def pasta_documentos() -> Path:
+    """A pasta Documentos do usuário (Windows: a de verdade, mesmo se foi movida; Linux: a do XDG)."""
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            from ctypes import wintypes
+            buf = ctypes.create_unicode_buffer(wintypes.MAX_PATH)
+            if ctypes.windll.shell32.SHGetFolderPathW(None, 5, None, 0, buf) == 0 and buf.value:   # 5 = CSIDL_PERSONAL
+                return Path(buf.value)
+        except Exception:                                         # noqa: BLE001
+            pass
+    else:
+        try:
+            linha = next((l for l in (Path.home() / ".config" / "user-dirs.dirs").read_text(encoding="utf-8").splitlines()
+                          if l.startswith("XDG_DOCUMENTS_DIR=")), "")
+            valor = linha.split("=", 1)[1].strip().strip('"').replace("$HOME", str(Path.home())) if linha else ""
+            if valor and Path(valor).is_dir() and Path(valor) != Path.home():
+                return Path(valor)
+        except (OSError, IndexError):
+            pass
+        for nome in ("Documentos", "Documents"):
+            if (Path.home() / nome).is_dir():
+                return Path.home() / nome
+    return Path.home() / "Documents"
+
+
+def pasta_autosalvar_padrao() -> Path:
+    return pasta_documentos() / "GG-TIC" / "Projetos"
+
+
+def destino_livre(pasta: Path, nome_base: str) -> Path:
+    """Um arquivo novo na pasta, sem passar por cima de outro projeto: nome.ggtic, nome (2).ggtic…"""
+    nome_base = "".join(c for c in nome_base if c not in '<>:"/\\|?*').strip(" .") or "projeto"
+    alvo = pasta / f"{nome_base}{EXTENSAO}"
+    n = 2
+    while alvo.exists():
+        alvo = pasta / f"{nome_base} ({n}){EXTENSAO}"
+        n += 1
+    return alvo
 
 
 def salvar(caminho: Path, tela: dict, fontes: dict, principal: str | None) -> None:
@@ -33,10 +76,7 @@ def salvar(caminho: Path, tela: dict, fontes: dict, principal: str | None) -> No
         "fontes": {fid: {"caminho": str(c), "nome": Path(c).name} for fid, (c, _info) in fontes.items()},
         "tela": tela,
     }
-    caminho.parent.mkdir(parents=True, exist_ok=True)
-    temporario = caminho.with_name(caminho.name + ".tmp")
-    temporario.write_text(json.dumps(dados, ensure_ascii=False, indent=1), encoding="utf-8")
-    temporario.replace(caminho)                       # troca de uma vez: nunca fica um arquivo pela metade
+    blindagem.gravar_json(caminho, dados, indent=1)   # troca de uma vez: nunca fica um arquivo pela metade
 
 
 def ler(caminho: Path) -> dict:

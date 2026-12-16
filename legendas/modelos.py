@@ -17,7 +17,7 @@ import time
 from pathlib import Path
 from typing import Callable
 
-from . import config, diagnostico
+from . import blindagem, config, diagnostico
 
 registro = logging.getLogger("gg-tic.modelos")
 
@@ -42,17 +42,20 @@ ARQUIVO_PREFS = diagnostico.PASTA / "preferencias.json"
 
 
 # ======================================================== preferências
+_trava_prefs = threading.RLock()     # várias threads (recentes, atalhos, salvamento automático) gravam aqui
+
+
 def _ler_prefs() -> dict:
-    try:
-        return json.loads(ARQUIVO_PREFS.read_text(encoding="utf-8"))
-    except Exception:
-        return {}
+    with _trava_prefs:
+        dados = blindagem.ler_json_seguro(ARQUIVO_PREFS, {})
+    return dados if isinstance(dados, dict) else {}
 
 
 def _gravar_prefs(prefs: dict) -> None:
+    # atômico + cópia .bak: queda de energia no meio não apaga as preferências
     try:
-        ARQUIVO_PREFS.parent.mkdir(parents=True, exist_ok=True)
-        ARQUIVO_PREFS.write_text(json.dumps(prefs, indent=2, ensure_ascii=False), encoding="utf-8")
+        with _trava_prefs:
+            blindagem.gravar_json(ARQUIVO_PREFS, prefs, copia=True)
     except OSError:
         registro.warning("Não consegui gravar as preferências")
 

@@ -69,9 +69,9 @@
        O "?v=" é só uma segunda proteção contra CSS/JS velho no cache: o main.py já apaga
        o cache da janela sozinho sempre que algum arquivo da interface muda. Pode deixar
        igual à VERSAO de legendas/config.py. -->
-  <link rel="stylesheet" href="fontes/fontes.css?v=2.0.2">
-  <link rel="stylesheet" href="estilo.css?v=2.0.2">
-  <link rel="stylesheet" href="video.css?v=2.0.2">
+  <link rel="stylesheet" href="fontes/fontes.css?v=2.1.0">
+  <link rel="stylesheet" href="estilo.css?v=2.1.0">
+  <link rel="stylesheet" href="video.css?v=2.1.0">
 </head>
 <!-- A classe do <body> diz em que fase estamos: preparar, transcrevendo, revisar, finalizando -->
 <body class="fase-preparar">
@@ -275,10 +275,49 @@
         <button id="av-trocar" class="botao-pequeno" type="button">Trocar vídeo</button>
       </div>
       <div class="av-projeto">
-        <span class="av-projeto-nome" id="av-projeto-nome"></span>
+        <span class="av-salvo-ancora">
+          <button class="av-salvo" id="av-salvo" type="button" aria-haspopup="dialog" aria-expanded="false" data-estado="vazio">
+            <i class="av-salvo-ponto" aria-hidden="true"></i><span class="av-projeto-nome" id="av-projeto-nome"></span></button>
+          <div class="av-salvo-cartao" id="av-salvo-cartao" role="dialog" aria-label="Salvamento automático" hidden>
+            <p class="av-exp-titulo">Salvamento automático <button class="av-exp-fechar" id="av-salvo-fechar" type="button" aria-label="Fechar">×</button></p>
+            <p class="av-salvo-situacao" id="av-salvo-situacao"></p>
+            <label class="av-salvo-chave"><input type="checkbox" id="av-autosalvar" checked><span></span>
+              Salvar sozinho a cada 20 segundos, quando algo mudar</label>
+            <p class="av-salvo-rot">Pasta dos projetos novos</p>
+            <p class="av-salvo-pasta" id="av-salvo-pasta"></p>
+            <p class="av-salvo-acoes"><button class="link" id="av-salvo-alterar" type="button">alterar</button>
+              <button class="link" id="av-salvo-padrao" type="button" hidden>voltar para a padrão</button>
+              <button class="link" id="av-salvo-abrir" type="button">abrir a pasta</button></p>
+            <p class="av-salvo-nota">Um projeto que você já salvou em outro lugar continua sendo salvo lá. Ctrl+Shift+S salva uma cópia com outro nome.</p>
+          </div>
+        </span>
         <button id="av-abrir-projeto" class="botao-pequeno" type="button" title="Abrir um projeto salvo (Ctrl+O)">Abrir projeto</button>
         <button id="av-versoes" class="botao-pequeno" type="button" title="Versões anteriores deste projeto">⟲ Versões</button>
         <button id="av-salvar" class="botao-pequeno" type="button" title="Salvar o projeto (Ctrl+S) · Salvar como: Ctrl+Shift+S">Salvar</button>
+        <span class="av-exp-ancora">
+          <button id="av-abrir-exportar" class="botao-pequeno dourado av-btn-exportar" type="button" title="Exportar o vídeo final (Ctrl+E)" aria-haspopup="dialog" aria-expanded="false"><span id="av-btn-exportar-texto">Exportar</span> <i aria-hidden="true">▾</i><b class="av-btn-prog" id="av-btn-prog"></b></button>
+          <div class="av-exportar" id="av-cartao-exportar" role="dialog" aria-label="Exportar vídeo" hidden>
+          <p class="av-exp-titulo">Exportar vídeo <button class="av-exp-fechar" id="av-exp-fechar" type="button" title="Fechar (Esc)" aria-label="Fechar">×</button></p>
+          <p class="av-resumo" id="av-resumo"></p>
+          <p class="av-destino">Salvar em <b id="av-destino-nome"></b> <button class="link" id="av-destino" type="button">alterar</button></p>
+          <p class="av-destino"><button class="link" id="av-opcoes-exportar" type="button">⚙ Automático</button>
+            <span class="av-estimativa-curta" id="av-estimativa-curta"></span></p>
+          <div class="av-progresso" id="av-progresso" hidden><i id="av-progresso-barra"></i></div>
+          <p class="av-fila" id="av-fila" hidden></p>
+          <p class="av-status" id="av-status"></p>
+          <div class="av-botoes">
+            <button class="botao-principal" id="av-exportar" type="button">Exportar vídeo</button>
+            <button class="botao-secundario" id="av-cancelar" type="button" hidden>Cancelar</button>
+          </div>
+          <div class="av-pronto" id="av-pronto" hidden>
+            <p><span>Vídeo pronto</span><b id="av-pronto-nome"></b></p>
+            <div>
+              <button class="botao-pequeno" id="av-pronto-pasta" type="button">Mostrar na pasta</button>
+              <button class="botao-pequeno dourado" id="av-legendar" type="button">Legendar este vídeo →</button>
+            </div>
+          </div>
+          </div>
+        </span>
         <button id="av-btn-atalhos" class="botao-pequeno" type="button" title="Mudar as teclas de atalho">⌨</button>
       </div>
       <span id="av-slot-recursos" class="slot-recursos"></span>
@@ -346,6 +385,7 @@
     <!-- o editor -->
     <div class="av-editor" id="av-editor" hidden>
       <div class="av-palco-area" id="av-palco-area">
+        <p class="av-recado" id="av-recado" role="status" aria-live="polite"></p>
         <div class="av-palco" id="av-palco">
           <!-- as camadas: fundo borrado, Vídeo 1 (um player por fonte) e as sobreposições -->
           <div class="av-camadas" id="av-camadas">
@@ -369,10 +409,19 @@
           <div class="av-mon-cab"><b>Medidores</b><button type="button" id="av-mon-fechar" aria-label="Fechar">×</button></div>
           <div class="av-mon-som"><canvas id="av-mon-vu" width="70" height="120"></canvas>
             <div><span>Som</span><b id="av-mon-db">— dB</b><small id="av-mon-pico">pico —</small></div></div>
-          <p class="av-mon-rot">Histograma</p><canvas id="av-mon-hist" width="256" height="60"></canvas>
-          <p class="av-mon-rot">Forma de onda (brilho)</p><canvas id="av-mon-onda" width="256" height="72"></canvas>
-          <p class="av-mon-rot">Vetorscópio (cor)</p><canvas id="av-mon-vetor" width="112" height="112"></canvas>
-          <p class="av-mon-nota">A cor é a da prévia (ajustes básicos). A prévia exata mostra o final.</p>
+          <!-- os medidores de imagem ficam guardados: um de cada vez, só quando você escolhe -->
+          <div class="av-mon-escolha" role="tablist" aria-label="Medidor de imagem">
+            <span>Imagem</span>
+            <button type="button" role="tab" data-escopo="nada" title="Só o som">—</button>
+            <button type="button" role="tab" data-escopo="hist" title="Histograma (RGB)">Histograma</button>
+            <button type="button" role="tab" data-escopo="onda" title="Forma de onda do brilho">Onda</button>
+            <button type="button" role="tab" data-escopo="vetor" title="Vetorscópio (cor)">Vetor</button>
+          </div>
+          <div class="av-mon-escopo" data-escopo="hist" hidden><canvas id="av-mon-hist" width="256" height="70"></canvas></div>
+          <div class="av-mon-escopo" data-escopo="onda" hidden><canvas id="av-mon-onda" width="256" height="90"></canvas></div>
+          <div class="av-mon-escopo" data-escopo="vetor" hidden><canvas id="av-mon-vetor" width="150" height="150"></canvas>
+            <small>a linha dourada é o tom de pele</small></div>
+          <p class="av-mon-nota" id="av-mon-nota" hidden>A cor é a da prévia (ajustes básicos). A prévia exata mostra o final.</p>
         </div>
         <button class="av-botao-cheia" id="av-botao-cheia" type="button" title="Prévia em tela cheia (Esc sai)" aria-label="Tela cheia">⛶</button>
         <!-- controles da tela cheia (somem sozinhos quando o mouse para) -->
@@ -415,6 +464,13 @@
         </div>
 
         <div class="av-painel" data-painel="formato">
+          <p class="rotulo">Ritmo <span class="av-nota">formato + câmera sutil, de uma vez</span></p>
+          <div class="av-ritmos" id="av-ritmos">
+            <button type="button" data-ritmo="curto" title="9:16, cada clipe com um zoom lento alternando (aproxima / afasta), para prender a atenção"><b>⚡ Corte curto</b><span>9:16 · zoom alternado</span></button>
+            <button type="button" data-ritmo="tutorial" title="Formato original e câmera parada: nada distrai da tela ou do que é mostrado"><b>◧ Tutorial</b><span>original · câmera parada</span></button>
+            <button type="button" data-ritmo="ensaio" title="Formato original e uma aproximação bem lenta em cada clipe (respira, sem pressa)"><b>❦ Ensaio</b><span>original · aproximação lenta</span></button>
+          </div>
+          <p class="linha-kit"><span>Kit visual</span><button class="link" type="button" data-kit="salvar" title="Guardar num arquivo .ggkit o estilo da legenda, destaque, animação, altura e ritmo, e a cor e o ritmo do vídeo">salvar kit</button><button class="link" type="button" data-kit="usar" title="Abrir um .ggkit e aplicar tudo de uma vez">usar um kit</button></p>
           <p class="rotulo">Proporção</p>
           <div class="av-formatos" id="av-formatos">
             <button data-formato="original" class="ativo"><i style="--a:1.78"></i><b>Original</b><span>como foi gravado</span></button>
@@ -472,56 +528,50 @@
           </div>
         </div>
 
-        <div class="av-exportar">
-          <p class="av-resumo" id="av-resumo"></p>
-          <p class="av-destino">Salvar em <b id="av-destino-nome"></b> <button class="link" id="av-destino" type="button">alterar</button></p>
-          <p class="av-destino"><button class="link" id="av-opcoes-exportar" type="button">⚙ Automático</button>
-            <span class="av-estimativa-curta" id="av-estimativa-curta"></span></p>
-          <div class="av-progresso" id="av-progresso" hidden><i id="av-progresso-barra"></i></div>
-          <p class="av-fila" id="av-fila" hidden></p>
-          <p class="av-status" id="av-status"></p>
-          <div class="av-ia" id="av-ia" hidden><span id="av-ia-texto"></span><i><b id="av-ia-barra"></b></i>
+        <div class="av-ia" id="av-ia" hidden><span id="av-ia-texto"></span><i><b id="av-ia-barra"></b></i>
             <button class="link" id="av-ia-cancelar" type="button">cancelar</button></div>
-          <div class="av-botoes">
-            <button class="botao-principal" id="av-exportar" type="button">Exportar vídeo</button>
-            <button class="botao-secundario" id="av-cancelar" type="button" hidden>Cancelar</button>
-          </div>
-          <div class="av-pronto" id="av-pronto" hidden>
-            <p><span>Vídeo pronto</span><b id="av-pronto-nome"></b></p>
-            <div>
-              <button class="botao-pequeno" id="av-pronto-pasta" type="button">Mostrar na pasta</button>
-              <button class="botao-pequeno dourado" id="av-legendar" type="button">Legendar este vídeo →</button>
-            </div>
-          </div>
-        </div>
       </aside>
 
       <div class="av-transporte">
         <button class="av-tocar" id="av-tocar" type="button" aria-label="Tocar"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button>
         <span class="av-tempo"><b id="av-agora">00:00.0</b> / <span id="av-total">00:00</span></span>
         <span class="av-tempo-final" id="av-tempo-final"></span>
-        <div class="av-ferramentas">
-          <button class="av-ferr" id="av-dividir" type="button" title="Dividir na agulha (S)">✂ Dividir <kbd>S</kbd></button>
-          <button class="av-ferr" id="av-remover" type="button" title="Remover os clipes escolhidos (Delete)">Remover <kbd>Del</kbd></button>
-          <button class="av-ferr" id="av-duplicar" type="button" title="Duplicar (Ctrl+D) · copiar Ctrl+C · colar Ctrl+V">Duplicar <kbd>Ctrl D</kbd></button>
-          <button class="av-ferr" id="av-antes" type="button" title="Cortar tudo antes da agulha ([)">⇤ <kbd>[</kbd></button>
-          <button class="av-ferr" id="av-depois" type="button" title="Cortar tudo depois da agulha (])"><kbd>]</kbd> ⇥</button>
-          <button class="av-ferr" id="av-texto" type="button" title="Novo texto na agulha">Ｔ Texto</button>
-          <button class="av-ferr" id="av-desfocar" type="button" title="Desfocar ou pixelar uma região (rosto, placa…)">◌ Desfocar</button>
-          <button class="av-ferr" id="av-congelar" type="button" title="Congelar o quadro da agulha por 2 s (F)">❄ <kbd>F</kbd></button>
-          <button class="av-ferr" id="av-marcador" type="button" title="Marcador na agulha (M) · pular entre marcadores: , e .">◆ <kbd>M</kbd></button>
-          <button class="av-ferr" id="av-narrar" type="button" title="Gravar narração no microfone, a partir da agulha">🎙</button>
-          <button class="av-ferr" id="av-btn-monitores" type="button" title="Medidores de som e de cor (histograma, forma de onda, vetorscópio)">📊</button>
-          <span class="av-sep"></span>
-          <button class="av-ferr" id="av-desfazer" type="button" title="Desfazer (Ctrl+Z)">↶</button>
-          <button class="av-ferr" id="av-refazer" type="button" title="Refazer (Ctrl+Shift+Z)">↷</button>
+        <div class="av-ferramentas" role="toolbar" aria-label="Ferramentas da linha do tempo">
+          <div class="av-grupo" aria-label="Cortar">
+            <button class="av-ferr" id="av-dividir" type="button" data-dica="Dividir na agulha" data-acao="dividir" aria-label="Dividir na agulha"><svg class="av-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2.6"/><circle cx="6" cy="18" r="2.6"/><path d="M8.2 7.4 20 17M8.2 16.6 20 7"/></svg><span class="av-rot">Dividir</span></button>
+            <button class="av-ferr" id="av-remover" type="button" data-dica="Remover os clipes escolhidos" data-acao="remover" aria-label="Remover os clipes escolhidos"><svg class="av-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M9.5 7V4.8h5V7M6.5 7l1 12.2h9l1-12.2M10.3 10.5v5.5M13.7 10.5v5.5"/></svg></button>
+            <button class="av-ferr" id="av-duplicar" type="button" data-dica="Duplicar os clipes escolhidos" data-acao="duplicar" aria-label="Duplicar os clipes escolhidos"><svg class="av-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5"/></svg></button>
+          </div>
+          <div class="av-grupo" aria-label="Aparar">
+            <button class="av-ferr" id="av-antes" type="button" data-dica="Cortar tudo antes da agulha" data-acao="antes" aria-label="Cortar tudo antes da agulha"><svg class="av-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.8" y="7" width="7.4" height="10" rx="1.6" stroke-dasharray="2 2.2" opacity=".6"/><rect x="13.8" y="7" width="7.4" height="10" rx="1.6"/><path d="M12 3.5v17"/><path d="M4.5 12h4" opacity=".6"/></svg></button>
+            <button class="av-ferr" id="av-depois" type="button" data-dica="Cortar tudo depois da agulha" data-acao="depois" aria-label="Cortar tudo depois da agulha"><svg class="av-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.8" y="7" width="7.4" height="10" rx="1.6"/><rect x="13.8" y="7" width="7.4" height="10" rx="1.6" stroke-dasharray="2 2.2" opacity=".6"/><path d="M12 3.5v17"/><path d="M15.5 12h4" opacity=".6"/></svg></button>
+          </div>
+          <div class="av-grupo" aria-label="Inserir">
+            <button class="av-ferr" id="av-texto" type="button" data-dica="Novo texto na agulha" data-acao="texto" aria-label="Novo texto na agulha"><svg class="av-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6.5V5h14v1.5M12 5v14M9 19h6"/></svg><span class="av-rot">Texto</span></button>
+            <button class="av-ferr" id="av-desfocar" type="button" data-dica="Desfocar ou pixelar uma região (rosto, placa…)" data-acao="desfocar" aria-label="Desfocar ou pixelar uma região (rosto, placa…)"><svg class="av-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" stroke-dasharray="2.4 2.6"/><rect x="8.5" y="8.5" width="3.2" height="3.2" class="ch"/><rect x="12.3" y="12.3" width="3.2" height="3.2" class="ch"/><rect x="12.3" y="8.5" width="3.2" height="3.2" opacity=".45" class="ch"/><rect x="8.5" y="12.3" width="3.2" height="3.2" opacity=".45" class="ch"/></svg><span class="av-rot">Desfocar</span></button>
+            <button class="av-ferr" id="av-congelar" type="button" data-dica="Congelar o quadro da agulha por 2 s" data-acao="congelar" aria-label="Congelar o quadro da agulha por 2 s"><svg class="av-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M9.5 4.6 12 7l2.5-2.4M9.5 19.4 12 17l2.5 2.4"/></svg></button>
+            <button class="av-ferr" id="av-marcador" type="button" data-dica="Marcador na agulha · pular entre marcadores com , e ." data-acao="marcador" aria-label="Marcador na agulha · pular entre marcadores com , e ."><svg class="av-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21v-6.5"/><path d="M12 3.2 17 8.3l-5 5.2-5-5.2z"/></svg></button>
+            <button class="av-ferr" id="av-momentos" type="button" data-dica="Marcar momentos: pausas longas e picos de energia do som (clique de novo para tirar)" aria-label="Marcar momentos automaticamente"><svg class="av-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 15.5h2l1.5-4 2 8 2.2-13 2 10 1.3-3.5h2"/><path d="M19.5 3.5l.7 1.6 1.6.7-1.6.7-.7 1.6-.7-1.6-1.6-.7 1.6-.7z" class="ch"/></svg></button>
+            <button class="av-ferr" id="av-narrar" type="button" data-dica="Gravar narração no microfone, a partir da agulha" aria-label="Gravar narração no microfone, a partir da agulha"><svg class="av-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.8 11.5a6.2 6.2 0 0 0 12.4 0M12 17.7V21M9 21h6"/></svg></button>
+          </div>
+          <div class="av-grupo" aria-label="Histórico">
+            <button class="av-ferr" id="av-desfazer" type="button" data-dica="Desfazer" data-acao="desfazer" aria-label="Desfazer"><svg class="av-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4.5 9.5 9 5"/><path d="M4.5 9.5H14a5.5 5.5 0 0 1 0 11h-3"/></svg></button>
+            <button class="av-ferr" id="av-refazer" type="button" data-dica="Refazer" data-acao="refazer" aria-label="Refazer"><svg class="av-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14l4.5-4.5L15 5"/><path d="M19.5 9.5H10a5.5 5.5 0 0 0 0 11h3"/></svg></button>
+          </div>
         </div>
-        <label class="av-chave" title="Encaixar nas bordas dos clipes, na agulha e nos marcadores (N)"><input type="checkbox" id="av-encaixe" checked><span></span>encaixar</label>
-        <button class="av-ferr av-tam-faixas" id="av-tam-faixas" type="button" title="Tamanho das miniaturas na linha do tempo">▤ <span>M</span></button>
-        <label class="av-zoom-linha" title="Aproximar a linha do tempo">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="M15 15l5 5"/></svg>
-          <input type="range" id="av-escala" min="1" max="20" step="0.1" value="1">
-        </label>
+        <div class="av-ferramentas av-vista" role="toolbar" aria-label="Visualização">
+          <div class="av-grupo">
+            <button class="av-ferr" id="av-btn-monitores" type="button" data-dica="Medidores de som e de cor (histograma, forma de onda, vetorscópio)" aria-label="Medidores de som e de cor (histograma, forma de onda, vetorscópio)"><svg class="av-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16"/><path d="M6.5 20v-5M10 20V8M13.5 20v-8M17 20V5"/></svg></button>
+            <label class="av-ferr av-ima" data-dica="Ímã: encaixar nas bordas dos clipes, na agulha e nos marcadores" data-acao="ima"><input type="checkbox" id="av-encaixe" checked aria-label="Ímã (encaixar)"><svg class="av-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4.5h4v7.2a2 2 0 0 0 4 0V4.5h4v7.4a6 6 0 0 1-12 0z"/><path d="M6 8.3h4M14 8.3h4" class="pontas"/></svg></label>
+            <button class="av-ferr av-tam-faixas" id="av-tam-faixas" type="button" data-dica="Tamanho das miniaturas" aria-label="Tamanho das miniaturas"><svg class="av-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="5.2" rx="1.4"/><rect x="3.5" y="13.8" width="17" height="5.2" rx="1.4"/><path d="M9 5v5.2M15 5v5.2M9 13.8V19M15 13.8V19" opacity=".55"/></svg><span>M</span></button>
+          </div>
+          <div class="av-grupo av-zoom-linha">
+            <button class="av-ferr" id="av-zoom-menos" type="button" data-dica="Afastar a linha do tempo" data-acao="afastar" aria-label="Afastar a linha do tempo"><svg class="av-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5M8 10.5h5"/></svg></button>
+            <input type="range" id="av-escala" min="1" max="20" step="0.1" value="1" aria-label="Zoom da linha do tempo" data-dica="Zoom da linha do tempo · Ctrl + roda do mouse">
+            <button class="av-ferr" id="av-zoom-mais" type="button" data-dica="Aproximar a linha do tempo" data-acao="aproximar" aria-label="Aproximar a linha do tempo"><svg class="av-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5M8 10.5h5M10.5 8v5"/></svg></button>
+            <button class="av-ferr" id="av-zoom-ajustar" type="button" data-dica="Ver o vídeo inteiro na linha do tempo" aria-label="Ver o vídeo inteiro na linha do tempo"><svg class="av-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12h17M7 8.5 3.5 12 7 15.5M17 8.5l3.5 3.5-3.5 3.5"/><path d="M3.5 5v2M20.5 5v2M3.5 17v2M20.5 17v2" opacity=".55"/></svg></button>
+          </div>
+        </div>
       </div>
 
       <div class="av-linha" id="av-linha">
@@ -540,6 +590,15 @@
       </div>
     </div>
   </section>
+
+  <!-- aviso ao arrastar arquivos para a janela (app.js → "arrastar arquivos") -->
+  <div class="aviso-soltar" id="aviso-soltar" hidden aria-hidden="true">
+    <div class="aviso-soltar-alvo">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v11M7.5 10 12 14.5 16.5 10"/><path d="M4.5 15v3a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3"/></svg>
+      <b id="aviso-soltar-titulo"></b>
+      <span id="aviso-soltar-texto"></span>
+    </div>
+  </div>
 
   <!-- volta ao menu, de dentro do Ateliê de Legendas -->
   <button id="btn-menu" class="voltar-menu" type="button" title="Voltar ao menu de ateliês">← Ateliês</button>
@@ -984,6 +1043,16 @@
         </div>
       </div>
 
+      <div class="campo campo-plataformas campo-ritmo">
+        <span class="rotulo">Ritmo <em class="nota-sempre">quanto texto por vez, destaque e movimento da legenda</em></span>
+        <div id="grupo-ritmo" class="pilulas plataformas">
+          <button class="pilula" type="button" data-valor="curto" title="Corte curto (vertical): 2 a 3 palavras por vez, palavra em destaque, entrada com zoom, longe dos botões do app">⚡ Corte curto</button>
+          <button class="pilula" type="button" data-valor="tutorial" title="Tutorial: frases claras de até 2 linhas, letra sóbria, entrada suave, embaixo">◧ Tutorial</button>
+          <button class="pilula" type="button" data-valor="ensaio" title="Ensaio / narrativa: frases inteiras, letra serifada, entrada com desfoque, ritmo calmo">❦ Ensaio</button>
+        </div>
+        <p class="linha-kit"><span>Kit visual</span><button class="link" type="button" data-kit="salvar" title="Guardar num arquivo .ggkit o estilo da legenda, destaque, animação, altura e ritmo, e a cor e o ritmo do vídeo">salvar kit</button><button class="link" type="button" data-kit="usar" title="Abrir um .ggkit e aplicar tudo de uma vez">usar um kit</button></p>
+      </div>
+
       <div class="campo campo-estilo">
         <span class="rotulo">Estilo da legenda <em class="nota">vale para o vídeo queimado e o .ass</em>
           <span class="estilos-acoes">
@@ -1100,8 +1169,8 @@
   <div id="selo-ensaio" class="selo-ensaio" hidden>modo de ensaio</div>
 
   <!-- ?v= = versão do programa (cache-busting; ver o comentário no <head>) -->
-  <script src="app.js?v=2.0.2"></script>
-  <script src="video.js?v=2.0.2"></script>
-  <script src="tutorial.js?v=2.0.2"></script>
+  <script src="app.js?v=2.1.0"></script>
+  <script src="video.js?v=2.1.0"></script>
+  <script src="tutorial.js?v=2.1.0"></script>
 </body>
 </html>

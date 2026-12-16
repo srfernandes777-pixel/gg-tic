@@ -40,7 +40,7 @@
       { alvo: "#av-linha", titulo: "A linha do tempo", texto: "Vídeo 1 é a sequência; por cima ficam logos e vídeos; embaixo, o som e a música. Arraste para mudar a ordem, puxe as bordas para cortar." },
       { alvo: ".av-ferramentas", titulo: "Ferramentas", texto: "Dividir (S), transição (T), texto, desfoque, congelar (F), marcador (M), 🎙 narração e 📊 medidores. Segure A ou D para andar com a agulha." },
       { alvo: "#av-versoes", titulo: "Salvar e versões", texto: "Ctrl+S salva o projeto. Cada salvamento guarda uma versão, e ⟲ Versões volta a qualquer uma." },
-      { alvo: "#av-exportar", titulo: "Exportar", texto: "Sai o vídeo final, em segundo plano: você continua editando. ⚙ escolhe YouTube, Shorts, WhatsApp ou os seus presets." },
+      { alvo: "#av-abrir-exportar", titulo: "Exportar", texto: "Este botão abre o cartão de exportar. Sai o vídeo final, em segundo plano: você continua editando. ⚙ escolhe YouTube, Shorts, WhatsApp ou os seus presets." },
     ],
   };
 

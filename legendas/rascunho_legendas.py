@@ -12,7 +12,7 @@ import logging
 import time
 from pathlib import Path
 
-from . import diagnostico
+from . import blindagem, diagnostico
 
 registro = logging.getLogger(__name__)
 
@@ -27,10 +27,7 @@ def salvar(video: Path, falas: list, deslocamento: float = 0, ui: dict | None = 
              "video": str(video), "deslocamento": float(deslocamento or 0),
              "ui": ui if isinstance(ui, dict) else {}, "falas": falas}
     try:
-        ARQUIVO.parent.mkdir(parents=True, exist_ok=True)
-        tmp = ARQUIVO.with_name(ARQUIVO.name + ".tmp")
-        tmp.write_text(json.dumps(dados, ensure_ascii=False), encoding="utf-8")
-        tmp.replace(ARQUIVO)
+        blindagem.gravar_json(ARQUIVO, dados, indent=None)
         return True
     except OSError as exc:
         registro.warning("Rascunho de legendas não salvo: %s", exc)
@@ -63,7 +60,7 @@ def concluir() -> None:
         return
     dados["finalizado"] = True
     try:
-        ARQUIVO.write_text(json.dumps(dados, ensure_ascii=False), encoding="utf-8")
+        blindagem.gravar_json(ARQUIVO, dados, indent=None)
     except OSError:
         pass
 

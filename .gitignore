@@ -22,3 +22,6 @@ instalador/Saida/
 ffmpeg/
 ffmpeg_baixado/
 ffmpeg.zip
+
+# Anotações e testes locais (não fazem parte do projeto)
+log_teste.txt

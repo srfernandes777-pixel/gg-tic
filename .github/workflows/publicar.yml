@@ -46,11 +46,11 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - name: Baixar o código
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
       - name: Montar o .deb
         run: bash linux/construir_deb.sh
       - name: Guardar o .deb
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: gg-tic-deb
           path: instalador/Saida/*.deb
@@ -64,7 +64,7 @@ jobs:
         sistema: [ubuntu-22.04, ubuntu-24.04]
     runs-on: ${{ matrix.sistema }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           name: gg-tic-deb
       - name: Instalar com o apt (como um usuário faria)
@@ -101,7 +101,7 @@ jobs:
         shell: pwsh
     steps:
       - name: Baixar o código
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Conferir a versão
         id: versao
@@ -114,7 +114,7 @@ jobs:
           Write-Host "GG-TIC $v"
 
       - name: Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
@@ -178,7 +178,7 @@ jobs:
       - name: Enviar o programa para assinar
         if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
         id: programa-sem-assinatura
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: programa-sem-assinatura
           path: dist/GG-TIC/
@@ -212,7 +212,7 @@ jobs:
       - name: Enviar o instalador para assinar
         if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
         id: instalador-sem-assinatura
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: instalador-sem-assinatura
           path: instalador/Saida/GG-TIC-Instalador.exe
@@ -240,7 +240,7 @@ jobs:
           Get-AuthenticodeSignature instalador\Saida\GG-TIC-Instalador.exe | Format-List Status, SignerCertificate
 
       - name: Trazer o .deb do Linux
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: gg-tic-deb
           path: instalador/Saida
@@ -251,7 +251,7 @@ jobs:
         run: ./construir_tudo.ps1 -Etapa final -Notas "$env:NOTAS"
 
       - name: Guardar os arquivos (aba Actions, por 14 dias)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: GG-TIC-${{ steps.versao.outputs.numero }}
           path: |
@@ -264,7 +264,7 @@ jobs:
 
       - name: Publicar a Release
         if: ${{ github.ref_type == 'tag' }}
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           name: GG-TIC ${{ steps.versao.outputs.numero }}
           body: |

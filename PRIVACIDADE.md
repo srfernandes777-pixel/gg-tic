@@ -67,6 +67,8 @@ Para lembrar das suas escolhas, o programa guarda na sua pasta de usuário
   rascunhos de recuperação, versões de projetos e um registro técnico (`gg-tic.log`) para ajudar a
   encontrar erros;
 - os modelos de IA baixados (na pasta do GG-TIC e no cache do Hugging Face, `~/.cache/huggingface`).
+- os projetos do ateliê de Vídeo salvos automaticamente (`.ggtic`), em `Documentos\GG-TIC\Projetos`
+  ou na pasta que você escolher. Dá para desligar o salvamento automático no indicador ao lado de Salvar.
 
 Nada disso é enviado a ninguém. O registro técnico só sai do seu computador se **você** decidir
 mandá-lo, por exemplo ao relatar um problema por e-mail. Ao desinstalar, o programa é removido; as

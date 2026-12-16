@@ -1668,3 +1668,24 @@ body.modo-editor .campo-estilo .estilos-acoes { white-space: nowrap; }
    descem para a linha de baixo inteiros, em vez de quebrar palavra por palavra */
 .campo-estilo > .rotulo { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; }
 .campo-estilo > .rotulo .nota, .campo-estilo .estilos-acoes { white-space: nowrap; }
+
+/* ---------- arrastar arquivos para a janela ---------- */
+.aviso-soltar { position: fixed; inset: 0; z-index: 200; pointer-events: none; display: flex;
+  padding: 18px; background: rgba(10,8,6,.62); backdrop-filter: blur(2px); animation: aparecer-soltar .15s ease both; }
+.aviso-soltar[hidden] { display: none; }
+@keyframes aparecer-soltar { from { opacity: 0; } }
+.aviso-soltar-alvo { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  border: 2px dashed var(--ouro); border-radius: 22px; background: rgba(201,166,107,.06); text-align: center; padding: 30px; }
+/* no menu, o aviso ocupa só a metade do ateliê de destino */
+.aviso-soltar[data-menu="sim"][data-destino="legendas"] .aviso-soltar-alvo { margin-right: 50%; }
+.aviso-soltar[data-menu="sim"][data-destino="video"] .aviso-soltar-alvo { margin-left: 50%; }
+.aviso-soltar svg { width: 54px; height: 54px; fill: none; stroke: var(--ouro); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;
+  animation: flutuar-soltar 1.4s ease-in-out infinite; }
+@keyframes flutuar-soltar { 50% { transform: translateY(5px); } }
+.aviso-soltar b { font-family: var(--serifada); font-weight: 500; font-size: 38px; color: var(--papel); }
+.aviso-soltar span { font-size: 15px; color: var(--papel-suave); max-width: 520px; }
+
+/* kit visual: linha discreta abaixo do ritmo (nos dois ateliês) */
+.linha-kit { display: flex; align-items: center; gap: 14px; margin-top: 8px; font-size: 12px; color: var(--papel-suave); }
+.linha-kit span { font-size: 10px; letter-spacing: .2em; text-transform: uppercase; color: var(--ouro); }
+.campo-ritmo .linha-kit { margin-top: 10px; }

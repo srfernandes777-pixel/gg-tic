@@ -1,3 +1,143 @@
+# Versão 2.1.0 — Exportar no topo, arrastar arquivos, salvamento automático, marcadores, ritmo, kit visual e blindagem
+
+- O bloco de exportar saiu do pé da lateral, onde apertava as abas (Mídia, Clipe, Formato…) e escondia
+  as opções. Agora é um botão **Exportar ▾** no topo, ao lado de Salvar, que abre um cartão com o
+  resumo, a pasta de destino, as opções (⚙) e o botão Exportar vídeo.
+- Durante a exportação, o próprio botão mostra "Exportando 42%" com uma barrinha, então dá para
+  acompanhar com o cartão fechado. Ao terminar, o cartão abre sozinho com "Vídeo pronto"
+  (Mostrar na pasta · Legendar este vídeo). Se der erro, também abre.
+- O cartão fecha com Esc, com o × ou clicando fora. O atalho de exportar abre o cartão e já exporta.
+- Os recados curtos (por exemplo, "Cópia leve pronta…") aparecem um instante sobre o palco quando
+  o cartão está fechado.
+- O progresso da IA (tirar fundo, rostos, rastrear) continua no pé da lateral, mas só aparece
+  enquanto está rodando.
+- A janela de opções de exportação (⚙) abre ao lado do cartão e rola se a tela for baixa.
+- O tutorial aponta para o botão novo.
+
+## Barra de ferramentas da linha do tempo (ateliê de Vídeo)
+
+- Ícones próprios em traço fino, no estilo do programa, no lugar dos caracteres soltos e emojis
+  (✂ ⇤ ⇥ Ｔ ◌ ❄ ◆ 🎙 📊 ↶ ↷ ▤): tesoura, lixeira, duplicar, "cortar antes/depois da agulha"
+  (a parte que sai aparece tracejada), texto, desfoque pixelado, congelar, marcador, microfone,
+  medidores, desfazer/refazer, ímã, miniaturas e zoom.
+- Organizada em grupos: **Cortar** (dividir, remover, duplicar) · **Aparar** (antes, depois) ·
+  **Inserir** (texto, desfocar, congelar, marcador, narração) · **Histórico** (desfazer, refazer) e,
+  à direita, a **vista** (medidores, ímã, miniaturas, zoom).
+- As etiquetas de tecla (S, Del, Ctrl D, [ ], F, M) saíram dos botões, onde ocupavam espaço.
+  Agora uma **dica rápida** mostra o nome e o atalho que está valendo; se você trocar um atalho
+  em ⌨, a dica acompanha.
+- O "encaixar" virou o botão **ímã** (dourado quando ligado; a tecla N continua valendo).
+- O zoom ganhou **−**, **+** e **ver o vídeo inteiro**, além da régua (Ctrl + roda continua funcionando).
+- Correções: sem vídeo na linha do tempo, Dividir, Aparar, Texto, Desfocar, Congelar, Marcador e
+  Narração ficam apagados (antes pareciam ativos e não faziam nada). Desfazer/Refazer apagados ficam
+  visíveis como ícones, em vez de quase sumirem.
+- Telas a partir de 1180 px: a barra cabe numa linha só; abaixo de 1700 px ficam só os ícones.
+
+## Medidores: o de som (dB) em primeiro lugar
+
+- O painel abre só com o medidor de **som em dB** (barras E/D, número grande e o pico, com o aviso
+  "alto demais!").
+- Histograma, forma de onda e vetorscópio continuam lá, num seletor **Imagem: — · Histograma ·
+  Onda · Vetor**, um de cada vez. O programa lembra a escolha.
+- Com "—" escolhido, a imagem nem é lida: os medidores ficam mais leves enquanto o vídeo toca.
+
+## Marcadores automáticos (ateliê de Vídeo · novo módulo `legendas/momentos.py`)
+
+- Botão novo no grupo **Inserir** da barra (ícone de onda com brilho): o programa ouve o som do Vídeo 1
+  e marca na linha do tempo:
+  - **pausas longas** (0,8 s ou mais), em azul, com a faixa do silêncio desenhada: bons lugares para cortar;
+  - **picos de energia** (a voz ou a música bem mais forte que o normal daquele vídeo: risada, ênfase,
+    refrão), em rubi: bons candidatos a destaque.
+- As teclas `,` e `.` pulam entre eles (como nos marcadores normais). Ctrl+Z desfaz.
+  Clicar de novo no botão tira só os automáticos; os seus marcadores ficam.
+- A análise é uma passada do FFmpeg (silencedetect + ebur128), dezenas de vezes mais rápida que o tempo
+  real, e fica guardada enquanto o programa está aberto. Silêncio no começo e no fim não conta como pausa.
+
+## Presets de ritmo (Legendas e Vídeo)
+
+- **Ateliê de Legendas**, linha nova **Ritmo** abaixo dos Modelos prontos:
+  - **⚡ Corte curto:** blocos de até 3 palavras (usando o tempo de cada palavra; quebra também na
+    pontuação), letra Tecnológica, palavra em destaque (karaokê "preencher", amarelo), entrada com zoom,
+    altura segura (30% em pé, 14% deitado). Escolhido antes de transcrever, divide quando a transcrição termina.
+  - **◧ Tutorial:** letra Clássica, sem karaokê, entrada suave, embaixo; divide só as falas longas demais.
+  - **❦ Ensaio:** letra Filosófica, frases inteiras, entrada com desfoque, ritmo calmo.
+- **Ateliê de Vídeo**, aba **Formato**, bloco **Ritmo**:
+  - **Corte curto:** 9:16 e um zoom lento alternado em cada clipe (aproxima / afasta, 1 → 1,12);
+  - **Tutorial:** formato original, câmera parada;
+  - **Ensaio:** formato original e uma aproximação bem lenta (1 → 1,06).
+- Tudo com Ctrl+Z (um passo só). Mexer no estilo, karaokê ou animação à mão desmarca o ritmo.
+
+## Kit visual exportável (`.ggkit` · novo módulo `legendas/kit.py`)
+
+- **"Kit visual: salvar kit · usar um kit"** abaixo do Ritmo, nos dois ateliês.
+- O kit guarda num arquivo pequeno (JSON) a identidade do canal: o estilo de legenda completo (letra,
+  cores, contorno, sombra, caixa, MAIÚSCULAS, ênfase), karaokê, animação, cor do destaque, altura e ritmo;
+  e, se houver um vídeo aberto no ateliê de Vídeo, o tom de cor (inclusive níveis, curva e HSL), o
+  formato e o ritmo de câmera. A pasta sugerida é `Documentos\GG-TIC\Kits`.
+- **Usar um kit** aplica tudo de uma vez. O estilo vira um estilo seu (sem criar repetido se você já
+  tem um igual; se for igual a um dos 4 do programa, usa o do programa). Se o ateliê de Vídeo ainda não
+  tem vídeo aberto, a cor e o ritmo ficam guardados e entram no próximo vídeo aberto.
+- **Arrastar um `.ggkit`** para a janela também aplica o kit.
+- As letras são sempre uma das 4 fontes do GG-TIC, então o kit não leva arquivos de fonte e pode ser
+  mandado por WhatsApp ou e-mail. Tudo o que vem de um kit é conferido antes de usar (valores fora do
+  lugar, cores inválidas e campos estranhos são descartados).
+
+## Blindagem contra erros (novo módulo `legendas/blindagem.py`)
+
+- **Gravação segura (atômica):** preferências, projetos `.ggtic`, rascunhos de legendas e estilos
+  exportados são gravados primeiro num arquivo temporário, forçados ao disco e só então trocados pelo
+  antigo. Se a luz cair no meio, fica o arquivo anterior inteiro, nunca um pela metade.
+- **Preferências com cópia de segurança:** o `preferencias.json` (atalhos, recentes, salvamento
+  automático, vocabulário…) ganha um `.bak`. Se estragar mesmo assim, o programa separa o estragado
+  como `.corrompido-<data>` e volta para a cópia, em vez de perder tudo. Várias partes do programa
+  gravam nele ao mesmo tempo; agora uma trava evita que uma atropele a outra.
+- **Checagem antes de começar** (`conferir_tarefa`): antes de transcrever, finalizar, exportar ou
+  processar o lote, o programa confere se o vídeo (e cada arquivo usado na edição) ainda existe e pode
+  ser lido, se a pasta de saída aceita gravar (teste real, que pega pastas protegidas e do OneDrive),
+  se há espaço e se o FFmpeg está lá. O aviso aparece em 1 segundo, não depois de 20 minutos.
+  No lote, um vídeo que sumiu da pasta só pula aquele item.
+- **Limpeza automática ao abrir:** na pasta temporária `gg-tic`, saem arquivos pela metade de tarefas
+  interrompidas, trechos do "ouvir limpo" e prévias exatas com mais de 1 dia, e caches (cópias leves,
+  miniaturas, ondas) com mais de 30 dias; se o cache passar de 6 GB, saem os mais antigos.
+  **Narrações nunca são apagadas.** Roda em segundo plano, sem atrasar a abertura.
+- **Caminho de recursos num lugar só:** `config.recurso(...)` acha interface, fontes das legendas,
+  dicionários e documentos do mesmo jeito pelo Python e no .exe/instalador. O `--verificar` agora
+  confere também os dicionários, esse caminho e a pasta temporária.
+- O que já existia e continua: o Whisper roda num processo separado; Cancelar encerra o FFmpeg e
+  apaga o arquivo pela metade.
+
+## Topo do ateliê de Vídeo com nome de arquivo comprido
+
+- Um nome de arquivo grande (ex.: `02_65_6502_0_alarm_2026…mp4`) alargava o topo e empurrava a tela
+  inteira para fora da janela, cortando as abas da direita. Agora o nome encurta com "…" (o nome
+  inteiro aparece ao parar o mouse) e o topo nunca passa da largura da janela.
+
+## Salvamento automático do projeto (ateliê de Vídeo)
+
+- O projeto agora é **salvo sozinho a cada 20 segundos, quando algo mudou**. Um projeto novo vai para
+  a pasta padrão **Documentos\GG-TIC\Projetos**, com o nome do vídeo (sem passar por cima de outro
+  projeto: `nome (2).ggtic`…). Um projeto que você já salvou em outro lugar continua sendo salvo lá.
+- **Indicador ao lado de Salvar:** um ponto e o nome do projeto. Dourado piscando = há mudanças;
+  girando = salvando; verde = salvo (aparece "salvo automaticamente" por 3 s). Ao passar o mouse
+  aparece a hora e o caminho.
+- Clicando no indicador abre um cartão: ligar/desligar, **pasta dos projetos novos** (alterar · voltar
+  para a padrão · abrir a pasta) e onde este projeto está.
+- O rascunho de recuperação continua existindo, separado.
+- Salvar (Ctrl+S) depois de um salvamento automático grava no mesmo arquivo, sem perguntar.
+
+## Arrastar arquivos para dentro do programa
+
+- Agora dá para **arrastar vídeos, áudios, fotos e projetos** do Explorador direto para a janela,
+  sem passar pela janela "Abrir arquivo". Ao arrastar, um aviso mostra para onde o arquivo vai.
+- **No menu:** soltar na metade esquerda abre no ateliê de Legendas; na direita, no de Vídeo.
+- **Ateliê de Legendas:** um vídeo ou áudio abre para legendar; vários de uma vez vão para a fila
+  do lote (ou somam à fila, se o lote já estiver aberto).
+- **Ateliê de Vídeo:** sem vídeo aberto, o primeiro vídeo vira o principal e os demais vão para a
+  Mídia; com vídeo aberto, tudo vai para a Mídia. Um projeto `.ggtic` abre no lugar.
+- Arquivos de tipo não suportado são ignorados, com aviso.
+- Por dentro: o caminho completo vem do pywebview (evento `drop` do DOM, `pywebviewFullPath`),
+  ligado em `Ponte._ligar_soltar`; funciona no Windows (WebView2) e no Linux (GTK).
+
 # Versão 2.0.2 — acentos e menu
 
 - **Acentos soltos nos títulos** ("ateliê", "Vídeo"): a fonte Cormorant Garamond desenha os acentos
