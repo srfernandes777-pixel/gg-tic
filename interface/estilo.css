@@ -938,8 +938,10 @@ body.modo-lote .fila { display: block; }
    ===================================================================== */
 .menu {
   position: fixed; inset: 0; z-index: 48;
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 34px; padding: 30px 40px 84px;
+  /* flex-start + margens automáticas (topo/recentes) = centraliza quando sobra espaço,
+     e, quando falta, rola normalmente em vez de cortar o logo lá em cima */
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+  gap: 34px; padding: 30px 40px 0;
   overflow-x: hidden; overflow-y: auto;
   background:
     radial-gradient(ellipse 60% 45% at 50% 0%, rgba(201,166,107,.13), transparent 70%),
@@ -1133,15 +1135,18 @@ body.modo-lote .fila { display: block; }
 .menu .menu-recentes { opacity: 0; }
 .menu.entrar .menu-recentes { animation: surgir-alto 900ms ease 650ms both; }
 .menu.pronto .menu-recentes { animation: none; opacity: 1; }
-.menu.entrar .menu-rodape { animation: surgir-alto 900ms ease 750ms both; }
+/* o rodapé só aparece (sem subir): deslocado para baixo ele "esticava" o menu e piscava a rolagem */
+.menu.entrar .menu-rodape { animation: surgir-so-luz 900ms ease 750ms both; }
+.menu.pronto .menu-rodape { animation: none; opacity: 1; }
+@keyframes surgir-so-luz { from { opacity: 0; } to { opacity: 1; } }
 @keyframes surgir-alto { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
 /* depois de entrar, o hover do cartão volta a mandar no movimento */
 .menu.pronto .cartao-modo { animation: none; opacity: 1; }
 
 .menu-rodape {
-  position: absolute; z-index: 2; bottom: 0; left: 0; right: 0; padding: 14px 20px 18px;
-  background: linear-gradient(transparent, var(--tinta) 45%);
-  display: flex; justify-content: center; gap: 24px;
+  /* no fluxo (não mais preso por cima): os Recentes nunca passam por baixo das dicas */
+  position: relative; z-index: 2; flex: none; align-self: stretch; margin-top: -12px; padding: 8px 20px 10px;
+  display: flex; justify-content: center; flex-wrap: wrap; gap: 6px 24px;
   font-size: 12.5px; color: var(--papel-apagado);
 }
 
@@ -1176,15 +1181,30 @@ body.modo-lote .fila { display: block; }
 body.menu-aberto #btn-menu { display: none; }
 body.modo-editor #btn-menu { top: 22px; left: 10px; }
 
-@media (max-height: 1000px) {
-  .menu { gap: 20px; padding-top: 18px; }
-  .cartao-modo { min-height: 400px; }
+/* menu em janelas mais baixas: encolhe por degraus, sem cortar nada */
+@media (max-height: 1080px) {
+  .menu { gap: 24px; padding-top: 40px; }
+  .menu-logo { width: 78px; height: 78px; }
+  .menu-titulo { font-size: 48px; }
+  .menu-epigrafe { font-size: 18px; }
+  .menu-topo .ornamento { margin-top: 10px; }
+  .cartao-modo { min-height: 0; padding: 18px 24px 20px; }
+  .modo-arte { margin: 16px -6px 4px; }
 }
 @media (max-height: 900px) {
-  .menu { gap: 22px; }
-  .menu-logo { width: 70px; height: 70px; }
-  .menu-titulo { font-size: 44px; }
-  .cartao-modo { min-height: 420px; }
+  .menu { gap: 18px; padding-top: 34px; }
+  .menu-logo { width: 62px; height: 62px; }
+  .menu-marca { margin-top: 4px; }
+  .menu-titulo { font-size: 40px; margin-top: 6px; }
+  .menu-epigrafe { display: none; }
+  .modo-arte { margin: 10px 14px 2px; }
+  .modo-nome { font-size: 38px; }
+}
+@media (max-height: 760px) {
+  .menu { gap: 14px; padding-top: 30px; }
+  .menu-topo .ornamento { display: none; }
+  .modo-arte { margin: 6px 40px 0; }
+  .modo-tags { display: none; }
 }
 /* no editor, o "← Ateliês" fica no mesmo canto do ateliê de Vídeo: em cima, à esquerda */
 body.modo-editor #btn-menu { top: 19px; left: 22px; right: auto; }

@@ -2469,7 +2469,7 @@ $("atu-depois").addEventListener("click", () => ($("menu-atualizacao").hidden = 
 $("atu-pular").addEventListener("click", () => { api?.atualizacao_pular?.(atualizacao?.versao); $("menu-atualizacao").hidden = true; });
 
 /* ======================================================= sobre e apoio ao projeto */
-const SOBRE_ENSAIO = { versao: "2.0.1", autor: "Daniel Alves Fernandes · GGPD", licenca: "GPL-3.0",
+const SOBRE_ENSAIO = { versao: "2.0.2", autor: "Daniel Alves Fernandes · GGPD", licenca: "GPL-3.0",
   site: "https://ggpd.com.br/gg-tic", codigo: "https://github.com/srfernandes777-pixel/gg-tic",
   doacao: "https://link.mercadopago.com.br/apoieggpdeducacao", atualizacao_auto: true };
 let sobre = SOBRE_ENSAIO;

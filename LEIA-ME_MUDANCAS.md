@@ -1,3 +1,18 @@
+# Versão 2.0.2 — acentos e menu
+
+- **Acentos soltos nos títulos** ("ateliê", "Vídeo"): a fonte Cormorant Garamond desenha os acentos
+  das minúsculas muito altos (o circunflexo chega quase à altura do "l") e o circunflexo fora do centro.
+  Os arquivos `interface/fontes/cormorant-*.woff2` foram ajustados: acentos agudo, grave e circunflexo
+  mais baixos e curtos, e os simétricos (^ ˇ) centralizados na letra. Til e trema já eram baixos.
+  A licença SIL OFL permite essa modificação; o nome da família continua só no CSS.
+- **Logo cortado no alto do menu:** o menu centralizava com `justify-content: center` e, quando a janela
+  era mais baixa que o conteúdo, o topo saía da tela sem poder rolar. Agora centraliza com margens
+  automáticas (rola normalmente quando falta espaço).
+- **Recentes por cima das dicas de teclado:** o rodapé era `position: absolute` por cima do conteúdo.
+  Agora fica no fluxo, sempre embaixo, e o menu encolhe por degraus (1080, 900 e 760 px de altura).
+- O rodapé só aparece (sem subir) na animação de entrada, para não piscar a barra de rolagem.
+- `?v=2.0.2` também nas fontes (`fontes.css`), para o WebView não reaproveitar a fonte antiga.
+
 # GG-TIC — rodada de 15/12 (sobre as suas mudanças)
 
 Esta versão parte do **seu zip** (com as suas correções: cache, botões maiores, narração,
