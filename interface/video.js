@@ -387,6 +387,9 @@
     base.clear(); sobre.clear();
   }
   const ehVideo = (el) => el instanceof HTMLVideoElement;
+  // tocando: só corrige se escorregou. Gravando narração, tolera mais: cada correção é um "pulo"
+  // que se ouve como picote no som do vídeo (quem narra ouvindo o vídeo percebe na hora)
+  const folgaSync = () => (narr.gravando ? 0.8 : 0.25);
   function ajustarTempo(el, t, tolerancia = 0.04) {
     if (ehVideo(el) && el.readyState >= 1 && !el.seeking && Math.abs(el.currentTime - t) > tolerancia) el.currentTime = t;
   }
@@ -426,7 +429,7 @@
       if (tocando && !p.c.congelado) {
         el.playbackRate = vel(p.c);
         if (el.paused) { ajustarTempo(el, alvo, 0.02); el.play().catch(() => {}); }
-        else ajustarTempo(el, alvo, 0.25);          // só corrige se escorregou
+        else ajustarTempo(el, alvo, folgaSync());          // só corrige se escorregou
       } else {
         if (!el.paused) el.pause();
         ajustarTempo(el, alvo);
@@ -440,7 +443,7 @@
     sincronizarSobre(tocando);
     desenharFundo();
     agulha();
-    if (narr.silencio) [...base.values(), ...sobre.values(), ...sons.values()].forEach((m) => { if (ehVideo(m) || m.tagName === "AUDIO") m.muted = true; });
+    if (narr.silencio && narr.gravando) [...base.values(), ...sobre.values(), ...sons.values()].forEach((m) => { if (ehVideo(m) || m.tagName === "AUDIO") m.muted = true; });
   }
   const mostrarQuadro = () => renderizar(false);
 
@@ -669,7 +672,7 @@
       const esperado = m.ini + (ev.T - m.inicio);
       if (tocando) {
         if (el.paused) { ajustarTempo(el, esperado, 0.01); el.play().catch(() => {}); }
-        else ajustarTempo(el, esperado, 0.25);
+        else ajustarTempo(el, esperado, folgaSync());
       } else { if (!el.paused) el.pause(); ajustarTempo(el, esperado); }
     });
   }
@@ -690,7 +693,7 @@
       if (tocando) {
         el.playbackRate = vel(o);
         if (el.paused) { ajustarTempo(el, esperado, 0.01); el.play().catch(() => {}); }
-        else ajustarTempo(el, esperado, 0.25);
+        else ajustarTempo(el, esperado, folgaSync());
       } else {
         if (!el.paused) el.pause();
         ajustarTempo(el, esperado);
@@ -820,7 +823,7 @@
     if (!ev.principal) return;
     const area = $("av-palco-area");
     const coluna = area.classList.contains("com-medidores") ? (parseFloat(getComputedStyle(area).paddingRight) || 0) : 0;
-    const maxW = area.clientWidth - 40 - coluna, maxH = area.clientHeight - (area.classList.contains("cheia") ? 16 : 96);   // em cima a dica, embaixo a pílula de reprodução
+    const maxW = area.clientWidth - 40 - coluna, maxH = area.clientHeight - (area.classList.contains("cheia") ? 16 : 98);   // em cima a dica, embaixo a pílula de reprodução
     const a = proporcaoFinal();
     let pw = maxW, ph = pw / a;
     if (ph > maxH) { ph = maxH; pw = ph * a; }
@@ -853,10 +856,10 @@
     palco.classList.toggle("escalavel", !!escalavel && !livres().some((o) => ev.sel.has(o.id)));
     $("av-dica-palco").textContent = livres().some((o) => ev.sel.has(o.id))
       ? "Arraste no palco para mover · a bolinha muda o tamanho · duplo clique num texto para editar"
-      : arrastavel ? "Arraste a imagem para enquadrar · cantos ou roda do mouse mudam o tamanho"
-      : escalavel ? "Puxe um canto para aumentar a imagem (o formato final não muda)" : "";
+      : "";
     posicionarSobre(pw, ph);                   // tamanho final, mesmo durante a animação
     desenharFundo();
+    aplicarCaixa();
   }
   new ResizeObserver(() => desenharPalco()).observe($("av-palco-area"));
 
@@ -1097,38 +1100,89 @@
     definirZoom(ev.enq.zoom * (e.deltaY < 0 ? 1.08 : 1 / 1.08));
   }, { passive: false });
 
-  /* alças nos cantos: puxar para fora aumenta a imagem dentro do quadro (o formato final não muda) */
-  ["nw", "ne", "sw", "se"].forEach((canto) => {
+  /* Moldura do Vídeo 1: o retângulo onde a imagem aparece dentro do quadro final.
+     Cantos esticam livre (Shift mantém a proporção), lados esticam numa direção, o meio move.
+     Encosta sozinho nas bordas e no centro (Alt solta). Fora da moldura fica preto, como no arquivo. */
+  const CAIXA_CHEIA = { x: 0, y: 0, w: 1, h: 1 };
+  const caixa = () => ev.enq.caixa || CAIXA_CHEIA;
+  const caixaMexida = () => { const c = caixa(); return Math.abs(c.x) > 1e-3 || Math.abs(c.y) > 1e-3 || Math.abs(c.w - 1) > 1e-3 || Math.abs(c.h - 1) > 1e-3; };
+  const moldura = $("av-moldura");
+  function aplicarCaixa() {
+    const c = caixa(), pw = palco.clientWidth, ph = palco.clientHeight;
+    $("av-v1").style.transform = caixaMexida() ? `translate(${c.x * pw}px, ${c.y * ph}px) scale(${c.w}, ${c.h})` : "";
+    const pode = !!ev.v1.length && !livres().some((o) => ev.sel.has(o.id)) && !$("av-palco-area").classList.contains("cheia");
+    moldura.hidden = !pode;
+    if (!pode) return;
+    moldura.classList.toggle("mexida", caixaMexida());
+    const pai = moldura.offsetParent || palco.parentElement, ar = pai.getBoundingClientRect(), pr = palco.getBoundingClientRect();
+    const ox = pr.left - ar.left - pai.clientLeft, oy = pr.top - ar.top - pai.clientTop;
+    Object.assign(moldura.style, { left: `${ox + c.x * pw}px`, top: `${oy + c.y * ph}px`,
+                                    width: `${c.w * pw}px`, height: `${c.h * ph}px` });
+    $("av-mol-medida").textContent = caixaMexida() ? `${Math.round(c.w * 100)}% × ${Math.round(c.h * 100)}%` : "";
+  }
+  palco.addEventListener("transitionend", aplicarCaixa);
+  const imas = (v, alvos, folga) => { for (const a of alvos) if (Math.abs(v - a) < folga) return a - v; return 0; };
+  function mexerMoldura(e, tipo) {
+    e.stopPropagation(); e.preventDefault();
+    const ini = { ...caixa() }, x0 = e.clientX, y0 = e.clientY, pw = palco.clientWidth, ph = palco.clientHeight;
+    const alvo = e.currentTarget;
+    alvo.setPointerCapture(e.pointerId);
+    guardar();
+    moldura.classList.add("mexendo");
+    const mover = (m) => {
+      const dx = (m.clientX - x0) / pw, dy = (m.clientY - y0) / ph, folga = m.altKey ? 0 : 8 / pw, folgaY = m.altKey ? 0 : 8 / ph;
+      let { x, y, w, h } = ini;
+      if (tipo === "corpo") {
+        x += dx; y += dy;
+        x += imas(x, [0, (1 - w) / 2, 1 - w], folga);
+        y += imas(y, [0, (1 - h) / 2, 1 - h], folgaY);
+      } else {
+        if (tipo.includes("e")) w = ini.w + dx;
+        if (tipo.includes("w")) { x = ini.x + dx; w = ini.w - dx; }
+        if (tipo.includes("s")) h = ini.h + dy;
+        if (tipo.includes("n")) { y = ini.y + dy; h = ini.h - dy; }
+        if (m.shiftKey && tipo.length === 2) {                   // canto com Shift: mantém a proporção
+          const k = Math.max(w / ini.w, h / ini.h);
+          const nw = ini.w * k, nh = ini.h * k;
+          if (tipo.includes("w")) x = ini.x + ini.w - nw;
+          if (tipo.includes("n")) y = ini.y + ini.h - nh;
+          w = nw; h = nh;
+        } else {
+          if (tipo.includes("e")) w += imas(x + w, [0.5, 1], folga);
+          if (tipo.includes("w")) { const d = imas(x, [0, 0.5], folga); x += d; w -= d; }
+          if (tipo.includes("s")) h += imas(y + h, [0.5, 1], folgaY);
+          if (tipo.includes("n")) { const d = imas(y, [0, 0.5], folgaY); y += d; h -= d; }
+        }
+        if (w < 0.05) { if (tipo.includes("w")) x -= 0.05 - w; w = 0.05; }
+        if (h < 0.05) { if (tipo.includes("n")) y -= 0.05 - h; h = 0.05; }
+        w = Math.min(w, 3); h = Math.min(h, 3);
+      }
+      // sempre sobra um pedaço visível para pegar de volta
+      x = limitar(x, -w + 0.08, 0.92); y = limitar(y, -h + 0.08, 0.92);
+      ev.enq.caixa = { x, y, w, h };
+      aplicarCaixa();
+    };
+    const fim = () => {
+      alvo.removeEventListener("pointermove", mover);
+      moldura.classList.remove("mexendo");
+      if (!caixaMexida()) delete ev.enq.caixa;
+      marcarMudanca();
+    };
+    alvo.addEventListener("pointermove", mover);
+    alvo.addEventListener("pointerup", fim, { once: true });
+    alvo.addEventListener("pointercancel", fim, { once: true });
+  }
+  ["nw", "n", "ne", "e", "se", "s", "sw", "w"].forEach((tipo) => {
     const a = document.createElement("span");
-    a.className = `av-escala ${canto}`;
-    a.title = "Arraste para mudar o tamanho da imagem · duplo clique volta ao tamanho original";
-    palco.appendChild(a);
-    a.addEventListener("pointerdown", (e) => {
-      e.stopPropagation(); e.preventDefault();
-      const r = palco.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-      const d0 = Math.max(20, Math.hypot(e.clientX - cx, e.clientY - cy)), z0 = ev.enq.zoom;
-      guardar();
-      a.setPointerCapture(e.pointerId);
-      palco.classList.add("escalando");
-      const mover = (m) => {
-        const z = limitar(z0 * Math.hypot(m.clientX - cx, m.clientY - cy) / d0, 1, 3);
-        ev.enq.zoom = z;
-        $("av-zoom").value = z;
-        $("av-zoom-valor").textContent = `${z.toFixed(1).replace(".", ",")}×`;
-        prenderCentro();
-        desenharPalco();
-      };
-      const fim = () => {
-        a.removeEventListener("pointermove", mover);
-        palco.classList.remove("escalando");
-        marcarMudanca();
-      };
-      a.addEventListener("pointermove", mover);
-      a.addEventListener("pointerup", fim, { once: true });
-      a.addEventListener("pointercancel", fim, { once: true });
-    });
-    a.addEventListener("dblclick", (e) => { e.stopPropagation(); guardar(); definirZoom(1); });
+    a.className = `av-mol-alca ${tipo}`;
+    a.title = tipo.length === 2
+      ? "Arraste para esticar a imagem · Shift mantém a proporção · Alt solta dos ímãs · duplo clique volta ao quadro inteiro"
+      : "Arraste para esticar só para este lado · duplo clique volta ao quadro inteiro";
+    a.addEventListener("pointerdown", (e) => mexerMoldura(e, tipo));
+    moldura.appendChild(a);
   });
+  $("av-mol-corpo").addEventListener("pointerdown", (e) => mexerMoldura(e, "corpo"));
+  moldura.addEventListener("dblclick", () => { guardar(); delete ev.enq.caixa; aplicarCaixa(); marcarMudanca(); status("A imagem voltou a ocupar o quadro inteiro."); });
 
   function prenderCentro() {
     const info = referencia(), r = recorte(info.largura, info.altura, proporcaoFinal());
@@ -1826,6 +1880,7 @@
     depoisDeSelecionar();
   }
   function depoisDeSelecionar() {
+    aplicarCaixa();
     document.querySelectorAll(".av-clipe[data-id]").forEach((el) => el.classList.toggle("escolhido", ev.sel.has(el.dataset.id)));
     document.querySelectorAll("#av-f-a1 .av-clipe").forEach((el, i) => el.classList.toggle("escolhido", ev.sel.has(ev.v1[i]?.id)));
     atualizarBotoes();
@@ -4484,7 +4539,9 @@
       narr.an.getFloatTimeDomainData(buf);
       let pico = 0; for (const v of buf) pico = Math.max(pico, Math.abs(v));
       const db = 20 * Math.log10(pico || 1e-6);                 // -60 dB … 0 dB → 0 … 100%
-      $("narrar-nivel").style.width = `${limitar((db + 60) / 60 * 100, 0, 100)}%`;
+      const w = `${limitar((db + 60) / 60 * 100, 0, 100)}%`;
+      if (!$("janela-narrar").hidden) $("narrar-nivel").style.width = w;
+      else if (narr.gravando) $("av-grav-nivel").style.width = w;
       narr.raf = requestAnimationFrame(medir);
     };
     medir();
@@ -4494,14 +4551,22 @@
     narr.stream?.getTracks().forEach((t) => t.stop());
     narr.stream = null; narr.an = null;
   }
+  // A janela serve só para começar: ao clicar na bolinha ela some e a contagem e o tempo
+  // aparecem num selo no canto do palco (a edição fica livre e nada cobre o vídeo).
+  const selo = (texto, gravando) => {
+    $("av-gravando").hidden = false;
+    $("av-gravando").classList.toggle("ao-vivo", !!gravando);
+    $("av-grav-tempo").textContent = texto;
+  };
   function gravarOuParar() {
     if (narr.gravando || narr.contagem) return pararGravacao();
     if (!narr.stream) return prepararMic($("narrar-mic").value || undefined);
+    $("janela-narrar").hidden = true;
     let n = 3;
-    $("narrar-estado").textContent = n;
+    selo(`Começa em ${n}`);
     narr.contagem = setInterval(() => {
       n -= 1;
-      if (n > 0) { $("narrar-estado").textContent = n; return; }
+      if (n > 0) { selo(`Começa em ${n}`); return; }
       clearInterval(narr.contagem); narr.contagem = 0;
       comecarGravacao();
     }, 700);
@@ -4517,16 +4582,25 @@
     narr.inicioT = ev.T;
     narr.gravando = true;
     $("narrar-gravar").classList.add("gravando");
-    narr.rec.start(500);
+    narr.rec.start(1000);
     const t0 = Date.now();
-    narr.relogio = setInterval(() => ($("narrar-estado").textContent = `● ${relogio((Date.now() - t0) / 1000)}`), 100);
-    if ($("narrar-tocar").checked) { narr.silencio = true; tocar(); }
+    selo("00:00", true);
+    narr.relogio = setInterval(() => ($("av-grav-tempo").textContent = relogio((Date.now() - t0) / 1000, false)), 250);
+    // com fone, dá para narrar ouvindo o vídeo; sem fone, o som do vídeo vazaria no microfone
+    narr.silencio = !$("narrar-ouvir").checked;
+    if ($("narrar-tocar").checked) tocar();
   }
   function pararGravacao() {
-    if (narr.contagem) { clearInterval(narr.contagem); narr.contagem = 0; $("narrar-estado").textContent = "Pronto para gravar"; return; }
+    if (narr.contagem) {                                   // desistiu durante a contagem: volta para a janela
+      clearInterval(narr.contagem); narr.contagem = 0;
+      $("av-gravando").hidden = true;
+      $("janela-narrar").hidden = false; $("narrar-estado").textContent = "Pronto para gravar"; return;
+    }
     if (!narr.gravando) return;
     narr.gravando = false;
     clearInterval(narr.relogio);
+    $("av-gravando").classList.remove("ao-vivo");
+    $("av-grav-tempo").textContent = "Guardando…";
     $("narrar-gravar").classList.remove("gravando");
     pausar();
     narr.silencio = false;
@@ -4537,7 +4611,7 @@
   async function enviarGravacao() {
     const blob = new Blob(narr.partes, { type: narr.tipo });
     const id = await api?.narracao_iniciar?.(narr.tipo.includes("ogg") ? "ogg" : "webm");
-    if (!id) { $("narrar-estado").textContent = "Não consegui guardar"; return; }
+    if (!id) { $("av-gravando").hidden = true; pararMic(); status("Não consegui guardar a narração.", true); return; }
     const bytes = new Uint8Array(await blob.arrayBuffer());
     for (let i = 0; i < bytes.length; i += 393216) {            // pedaços de 384 KB (em base64)
       let bin = "";
@@ -4546,7 +4620,9 @@
       await api.narracao_parte(id, btoa(bin));
     }
     const f = await api.narracao_fim(id);
-    if (!f || f.problema) { $("narrar-estado").textContent = "Não deu certo"; return f?.problema && avisar(f.problema.titulo, f.problema.mensagem, true, f.problema.dica); }
+    $("av-gravando").hidden = true;
+    pararMic();                                           // o microfone só fica aberto enquanto precisa
+    if (!f || f.problema) { status("A narração não foi guardada.", true); return f?.problema && avisar(f.problema.titulo, f.problema.mensagem, true, f.problema.dica); }
     registrarFonte(f);
     guardar();
     const inicio = limitar(narr.inicioT, 0, Math.max(0, total() - MINIMO));
@@ -4570,7 +4646,13 @@
   $("narrar-fechar").addEventListener("click", fecharNarracao);
   $("narrar-mic").addEventListener("change", (e) => prepararMic(e.target.value));
   $("narrar-limpar").addEventListener("change", () => { if (!narr.gravando) prepararMic($("narrar-mic").value || undefined); });
+  $("av-grav-parar").addEventListener("click", pararGravacao);
   window.addEventListener("keydown", (e) => {
+    // gravando (janela já fechada): Espaço ou Esc param
+    if ($("janela-narrar").hidden && (narr.gravando || narr.contagem)) {
+      if (e.code === "Space" || e.key === "Escape") { e.preventDefault(); e.stopPropagation(); pararGravacao(); }
+      return;
+    }
     if ($("janela-narrar").hidden) return;
     if (e.code === "Space") { e.preventDefault(); e.stopPropagation(); gravarOuParar(); }
     else if (e.key === "Escape") { e.stopPropagation(); fecharNarracao(); }

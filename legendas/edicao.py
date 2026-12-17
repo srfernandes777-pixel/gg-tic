@@ -117,6 +117,29 @@ def args_video(cfg: dict, placa) -> list[list[str]]:
 
 
 # ===================================================== conferir o projeto
+def _caixa(c) -> dict | None:
+    """Moldura do Vídeo 1 (frações do quadro final). None = a imagem ocupa o quadro inteiro."""
+    if not isinstance(c, dict):
+        return None
+    w, h = _numero(c.get("w"), 1, 0.05, 3), _numero(c.get("h"), 1, 0.05, 3)
+    x, y = _numero(c.get("x"), 0, -w + 0.05, 0.95), _numero(c.get("y"), 0, -h + 0.05, 0.95)
+    if abs(x) < 1e-3 and abs(y) < 1e-3 and abs(w - 1) < 1e-3 and abs(h - 1) < 1e-3:
+        return None
+    return {"x": x, "y": y, "w": w, "h": h}
+
+
+def _filtro_caixa(caixa: dict, largura: int, altura: int) -> str:
+    """Estica a imagem para o tamanho da moldura, corta o que sai do quadro e põe no lugar sobre preto."""
+    par = lambda v: max(2, int(round(v / 2)) * 2)          # noqa: E731  (yuv420p pede medidas pares)
+    bw, bh = par(caixa["w"] * largura), par(caixa["h"] * altura)
+    bx, by = int(round(caixa["x"] * largura / 2)) * 2, int(round(caixa["y"] * altura / 2)) * 2
+    x0, y0 = max(0, -bx), max(0, -by)
+    x1, y1 = min(bw, largura - bx), min(bh, altura - by)
+    cw, ch = max(2, (x1 - x0) // 2 * 2), max(2, (y1 - y0) // 2 * 2)
+    return (f"scale={bw}:{bh},setsar=1,crop={cw}:{ch}:{x0}:{y0},"
+            f"pad={largura}:{altura}:{max(0, bx)}:{max(0, by)}:black")
+
+
 def _numero(v, padrao: float, minimo: float, maximo: float) -> float:
     try:
         v = float(v)
@@ -275,7 +298,7 @@ def normalizar(projeto: dict, fontes: Fontes) -> dict:
         "formato": projeto.get("formato") if projeto.get("formato") in FORMATOS else "original",
         "preenchimento": "desfocar" if projeto.get("preenchimento") == "desfocar" else "cortar",
         "enquadramento": {"x": _numero(enq.get("x"), .5, 0, 1), "y": _numero(enq.get("y"), .5, 0, 1),
-                          "zoom": _numero(enq.get("zoom"), 1, 1, 4)},
+                          "zoom": _numero(enq.get("zoom"), 1, 1, 4), "caixa": _caixa(enq.get("caixa"))},
         "cor": {k: _numero(cor.get(k), 0, -100, 100) for k in ("brilho", "contraste", "saturacao", "temperatura")}
                | {"vinheta": _numero(cor.get("vinheta"), 0, 0, 100)} | efeitos.normalizar_cor_avancada(cor),
         "resolucao": projeto.get("resolucao") if projeto.get("resolucao") in ("1080", "720") else "auto",
@@ -521,7 +544,8 @@ def montar_comando(projeto: dict, fontes: Fontes, saida: Path, codec: list[str],
                 partes.append(f"[{atual_v}][v{i}]concat=n=2:v=1:a=0[j{i}]")
             comprimento += dur(c)
         atual_v, atual_a = f"j{i}", (f"ja{i}" if com_audio else None)
-    partes.append(f"[{atual_v}]null[base]")
+    caixa = projeto["enquadramento"].get("caixa")
+    partes.append(f"[{atual_v}]{_filtro_caixa(caixa, ol, oa) if caixa else 'null'}[base]")
     if com_audio:
         partes.append(f"[{atual_a}]anull[orig]")
 

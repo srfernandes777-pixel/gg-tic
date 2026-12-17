@@ -1,3 +1,22 @@
+# Versão 2.2.1 — Narração sem janela no caminho, moldura livre do vídeo
+
+- **Gravar narração:** a janela agora serve só para começar. Ao clicar na bolinha vermelha ela some;
+  a contagem (3, 2, 1), o tempo gravado e um medidor pequeno ficam num selo no canto do palco,
+  com o botão **■ Parar** (Espaço ou Esc também param). Nada cobre o vídeo nem a linha do tempo.
+  Se desistir durante a contagem, a janela volta.
+- **Narrar ouvindo o vídeo:** nova opção **"Ouvir o som do vídeo (use fone de ouvido)"**.
+- **Vídeo sem picotes durante a gravação:** a janela borrada por cima do vídeo (pesada para a placa)
+  saiu do caminho, e durante a gravação o vídeo não fica "corrigindo o passo" a toda hora (cada
+  correção era um pulo que se ouvia como picote no som).
+- **Moldura livre do Vídeo 1** (no lugar das cantoneiras de zoom): cantos esticam livre (Shift
+  mantém a proporção), os lados esticam numa direção só, e com a imagem menor que o quadro dá para
+  arrastar e posicionar em qualquer lugar. Encosta sozinha nas bordas e no centro (Alt solta). Fora
+  da moldura fica preto, igual no arquivo exportado. Duplo clique volta ao quadro inteiro; Ctrl+Z desfaz.
+- **Pílula de reprodução menor e meio transparente;** acende e sobe um pouco com o mouse em cima.
+  O tempo fica escrito logo acima dela.
+- **Ferramentas encostadas à esquerda:** as próximas funções vão ocupando o espaço para a direita.
+- Saiu a dica "Puxe um canto para aumentar a imagem".
+
 # Versão 2.2.0 — Todos os trabalhos, reprodução flutuante, medidores em coluna
 
 - **Recentes no menu sem cortar:** a linha mostra só os que cabem inteiros e termina num botão

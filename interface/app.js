@@ -2631,7 +2631,7 @@ $("atu-depois").addEventListener("click", () => ($("menu-atualizacao").hidden = 
 $("atu-pular").addEventListener("click", () => { api?.atualizacao_pular?.(atualizacao?.versao); $("menu-atualizacao").hidden = true; });
 
 /* ======================================================= sobre e apoio ao projeto */
-const SOBRE_ENSAIO = { versao: "2.2.0", autor: "Daniel Alves Fernandes · GGPD", licenca: "GPL-3.0",
+const SOBRE_ENSAIO = { versao: "2.2.1", autor: "Daniel Alves Fernandes · GGPD", licenca: "GPL-3.0",
   site: "https://ggpd.com.br/gg-tic", codigo: "https://github.com/srfernandes777-pixel/gg-tic",
   doacao: "https://link.mercadopago.com.br/apoieggpdeducacao", atualizacao_auto: true };
 let sobre = SOBRE_ENSAIO;
@@ -3350,11 +3350,11 @@ function criarApiDeEnsaio() {
     },
     edicao_procurar_fonte: async () => null,
     // ----- Fase M (ensaio)
-    versao: async () => "2.2.0",
+    versao: async () => "2.2.1",
     atualizacao_verificar: async (forcar) => location.search.includes("atualizacao")
-      ? { atual: "2.2.0", configurado: true, nova: true, versao: "2.3.0", data: "2027-01-15", url: "https://exemplo.com/GG-TIC.exe",
+      ? { atual: "2.2.1", configurado: true, nova: true, versao: "2.3.0", data: "2027-01-15", url: "https://exemplo.com/GG-TIC.exe",
           notas: "Tradução mais rápida e 3 estilos novos." }
-      : { atual: "2.2.0", configurado: false, nova: false },
+      : { atual: "2.2.1", configurado: false, nova: false },
     atualizacao_pular: async () => {},
     abrir_link: async () => true,
     sobre: async () => SOBRE_ENSAIO,

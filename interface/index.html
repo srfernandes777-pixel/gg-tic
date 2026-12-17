@@ -69,9 +69,9 @@
        O "?v=" é só uma segunda proteção contra CSS/JS velho no cache: o main.py já apaga
        o cache da janela sozinho sempre que algum arquivo da interface muda. Pode deixar
        igual à VERSAO de legendas/config.py. -->
-  <link rel="stylesheet" href="fontes/fontes.css?v=2.2.0">
-  <link rel="stylesheet" href="estilo.css?v=2.2.0">
-  <link rel="stylesheet" href="video.css?v=2.2.0">
+  <link rel="stylesheet" href="fontes/fontes.css?v=2.2.1">
+  <link rel="stylesheet" href="estilo.css?v=2.2.1">
+  <link rel="stylesheet" href="video.css?v=2.2.1">
 </head>
 <!-- A classe do <body> diz em que fase estamos: preparar, transcrevendo, revisar, finalizando -->
 <body class="fase-preparar">
@@ -386,13 +386,23 @@
     <!-- o editor -->
     <div class="av-editor" id="av-editor" hidden>
       <div class="av-palco-area" id="av-palco-area">
+        <!-- gravando narração: selo discreto no canto (a janela já fechou) -->
+        <div class="av-gravando" id="av-gravando" hidden role="status" aria-live="polite">
+          <i class="av-grav-ponto"></i><b id="av-grav-tempo">00:00</b>
+          <span class="av-grav-medidor"><i id="av-grav-nivel"></i></span>
+          <button type="button" id="av-grav-parar" title="Parar a gravação (Espaço ou Esc)">■ Parar</button>
+        </div>
         <p class="av-recado" id="av-recado" role="status" aria-live="polite"></p>
+        <!-- moldura do Vídeo 1: esticar, diminuir e posicionar a imagem dentro do quadro -->
+        <div class="av-moldura" id="av-moldura" hidden><div class="av-mol-corpo" id="av-mol-corpo"></div><b class="av-mol-medida" id="av-mol-medida"></b></div>
         <div class="av-palco" id="av-palco">
           <!-- as camadas: fundo borrado, Vídeo 1 (um player por fonte) e as sobreposições -->
           <div class="av-camadas" id="av-camadas">
-            <canvas id="av-fundo" class="av-fundo"></canvas>
-            <div id="av-base"></div>
-            <div id="av-veu" class="av-veu"></div>
+            <div id="av-v1" class="av-v1">              <!-- a moldura muda o tamanho/lugar deste conjunto -->
+              <canvas id="av-fundo" class="av-fundo"></canvas>
+              <div id="av-base"></div>
+              <div id="av-veu" class="av-veu"></div>
+            </div>
             <div id="av-sobre"></div>
           </div>
           <div class="av-fx" id="av-fx"></div>
@@ -877,13 +887,14 @@
         Fale perto do microfone; o medidor deve ficar na faixa dourada.</p>
       <label class="narrar-campo">Microfone <select id="narrar-mic"></select></label>
       <div class="narrar-medidor"><i id="narrar-nivel"></i><span class="narrar-alvo"></span></div>
-      <label class="narrar-campo narrar-chave"><input type="checkbox" id="narrar-tocar" checked> Tocar o vídeo enquanto gravo (sem som, para não vazar no microfone)</label>
+      <label class="narrar-campo narrar-chave"><input type="checkbox" id="narrar-tocar" checked> Tocar o vídeo enquanto gravo</label>
+      <label class="narrar-campo narrar-chave narrar-sub" title="Para narrar reagindo ao que acontece no vídeo. Use fone de ouvido: pelas caixas de som o áudio do vídeo vaza para o microfone."><input type="checkbox" id="narrar-ouvir"> Ouvir o som do vídeo (use fone de ouvido)</label>
       <label class="narrar-campo narrar-chave" title="Liga o cancelamento de eco, a supressão de ruído e o ganho automático do sistema — o tratamento de chamada de vídeo. Pode deixar a voz abafada; a limpeza depois, na aba Clipe, costuma soar melhor."><input type="checkbox" id="narrar-limpar"> Limpar o som já na gravação (pode abafar a voz)</label>
       <div class="narrar-centro">
         <button type="button" id="narrar-gravar" class="narrar-botao" aria-label="Gravar"><i></i></button>
         <p id="narrar-estado">Pronto para gravar</p>
       </div>
-      <div class="modal-rodape"><span id="narrar-dica">Espaço também começa e para.</span>
+      <div class="modal-rodape"><span id="narrar-dica">Ao começar, esta janela some: o tempo fica no canto do vídeo. Espaço também começa e para.</span>
         <button id="narrar-fechar" class="botao-pequeno" type="button">Fechar</button></div>
     </div>
   </div>
@@ -1217,8 +1228,8 @@
   <div id="selo-ensaio" class="selo-ensaio" hidden>modo de ensaio</div>
 
   <!-- ?v= = versão do programa (cache-busting; ver o comentário no <head>) -->
-  <script src="app.js?v=2.2.0"></script>
-  <script src="video.js?v=2.2.0"></script>
-  <script src="tutorial.js?v=2.2.0"></script>
+  <script src="app.js?v=2.2.1"></script>
+  <script src="video.js?v=2.2.1"></script>
+  <script src="tutorial.js?v=2.2.1"></script>
 </body>
 </html>
