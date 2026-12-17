@@ -418,6 +418,9 @@
       limparEfeito(el);
       if (!p) { if (ehVideo(el) && !el.paused) el.pause(); return; }
       movimentoBase(el, p);
+      // transparência e aparecer/sumir no preto (o fundo do Vídeo 1 é preto: escurecer = ficar transparente)
+      const luz = (p.c.opacidade ?? 1) * fadeImagem(p, ev.T);
+      if (luz < 0.999) el.style.filter = `brightness(${luz.toFixed(3)})`;
       if (!ehVideo(el)) return;
       const alvo = tempoFonte(p.c, p.a, ev.T);
       if (tocando && !p.c.congelado) {
@@ -627,6 +630,13 @@
 
 
   // aparecer/sumir suave do som de um clipe do Vídeo 1
+  function fadeImagem(p, t) {
+    const u = t - p.a, d = p.b - p.a;
+    let k = 1;
+    if (p.c.fade_in) k = Math.min(k, u / p.c.fade_in);
+    if (p.c.fade_out) k = Math.min(k, (d - u) / p.c.fade_out);
+    return limitar(k, 0, 1);
+  }
   function fadeSom(p, t) {
     const u = t - p.a, d = p.b - p.a;
     let k = 1;
@@ -749,6 +759,24 @@
     ? '<svg viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>'
     : '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>';
   $("av-tocar").addEventListener("click", alternarTocar);
+  /* passos da pílula: clique anda uma vez; segurando, repete (como as teclas) */
+  document.querySelectorAll("#av-controle .av-passo").forEach((b) => {
+    let relogio = 0, repete = 0;
+    const passoUma = () => {
+      const p = b.dataset.passo;
+      if (p === "q") FAZER.quadroProx?.();
+      else if (p === "-q") FAZER.quadroAnt?.();
+      else irPara(limitar(ev.T + Number(p), 0, total()));
+    };
+    const parar = () => { clearTimeout(relogio); clearInterval(repete); };
+    b.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      passoUma();
+      relogio = setTimeout(() => { repete = setInterval(passoUma, b.classList.contains("lento") ? 70 : 180); }, 380);
+    });
+    ["pointerup", "pointerleave", "pointercancel"].forEach((t) => b.addEventListener(t, parar));
+    b.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); passoUma(); } });
+  });
 
   /* ============================================= palco: formato e encaixe */
   function referencia() {
@@ -791,7 +819,8 @@
   function desenharPalco(animar = false) {
     if (!ev.principal) return;
     const area = $("av-palco-area");
-    const maxW = area.clientWidth - 40, maxH = area.clientHeight - 46;
+    const coluna = area.classList.contains("com-medidores") ? (parseFloat(getComputedStyle(area).paddingRight) || 0) : 0;
+    const maxW = area.clientWidth - 40 - coluna, maxH = area.clientHeight - (area.classList.contains("cheia") ? 16 : 96);   // em cima a dica, embaixo a pílula de reprodução
     const a = proporcaoFinal();
     let pw = maxW, ph = pw / a;
     if (ph > maxH) { ph = maxH; pw = ph * a; }
@@ -818,11 +847,14 @@
       }
     });
     const p = clipeEm(ev.T);
-    const arrastavel = ev.formato !== "original" && ev.preenchimento === "cortar" && p && !precisaDesfocar(fonte(p.c).info);
+    const escalavel = ev.preenchimento === "cortar" && p && !precisaDesfocar(fonte(p.c).info);
+    const arrastavel = escalavel && (ev.formato !== "original" || ev.enq.zoom > 1.001);
     palco.classList.toggle("arrastavel", !!arrastavel);
+    palco.classList.toggle("escalavel", !!escalavel && !livres().some((o) => ev.sel.has(o.id)));
     $("av-dica-palco").textContent = livres().some((o) => ev.sel.has(o.id))
       ? "Arraste no palco para mover · a bolinha muda o tamanho · duplo clique num texto para editar"
-      : arrastavel ? "Arraste a imagem para enquadrar · roda do mouse aproxima" : "";
+      : arrastavel ? "Arraste a imagem para enquadrar · cantos ou roda do mouse mudam o tamanho"
+      : escalavel ? "Puxe um canto para aumentar a imagem (o formato final não muda)" : "";
     posicionarSobre(pw, ph);                   // tamanho final, mesmo durante a animação
     desenharFundo();
   }
@@ -1064,6 +1096,39 @@
     e.preventDefault();
     definirZoom(ev.enq.zoom * (e.deltaY < 0 ? 1.08 : 1 / 1.08));
   }, { passive: false });
+
+  /* alças nos cantos: puxar para fora aumenta a imagem dentro do quadro (o formato final não muda) */
+  ["nw", "ne", "sw", "se"].forEach((canto) => {
+    const a = document.createElement("span");
+    a.className = `av-escala ${canto}`;
+    a.title = "Arraste para mudar o tamanho da imagem · duplo clique volta ao tamanho original";
+    palco.appendChild(a);
+    a.addEventListener("pointerdown", (e) => {
+      e.stopPropagation(); e.preventDefault();
+      const r = palco.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      const d0 = Math.max(20, Math.hypot(e.clientX - cx, e.clientY - cy)), z0 = ev.enq.zoom;
+      guardar();
+      a.setPointerCapture(e.pointerId);
+      palco.classList.add("escalando");
+      const mover = (m) => {
+        const z = limitar(z0 * Math.hypot(m.clientX - cx, m.clientY - cy) / d0, 1, 3);
+        ev.enq.zoom = z;
+        $("av-zoom").value = z;
+        $("av-zoom-valor").textContent = `${z.toFixed(1).replace(".", ",")}×`;
+        prenderCentro();
+        desenharPalco();
+      };
+      const fim = () => {
+        a.removeEventListener("pointermove", mover);
+        palco.classList.remove("escalando");
+        marcarMudanca();
+      };
+      a.addEventListener("pointermove", mover);
+      a.addEventListener("pointerup", fim, { once: true });
+      a.addEventListener("pointercancel", fim, { once: true });
+    });
+    a.addEventListener("dblclick", (e) => { e.stopPropagation(); guardar(); definirZoom(1); });
+  });
 
   function prenderCentro() {
     const info = referencia(), r = recorte(info.largura, info.altura, proporcaoFinal());
@@ -1428,6 +1493,11 @@
     el.addEventListener("dblclick", () => { irPara(faixa === "v1" ? posicoes().find((p) => p.c.id === c.id).a : c.inicio); abrirAba("clipe"); });
     el.querySelector(".esq").addEventListener("pointerdown", (e) => aparar(e, c.id, faixa, "esq"));
     el.querySelector(".dir").addEventListener("pointerdown", (e) => aparar(e, c.id, faixa, "dir"));
+    if (!ehTexto(c) && !ehFx(c)) {
+      alcasFade(el, c, faixa);
+      if (faixa === "a2") linhaNivel(el, c, "vol");
+      else linhaNivel(el, c, "opacidade");
+    }
     // pontos de animação: losangos no clipe
     (c.kf || []).forEach((p) => {
       const k = document.createElement("i");
@@ -1437,6 +1507,92 @@
     });
     if (faixa === "v1" && (c.zoom || c.rot)) el.querySelector(".av-rot").append(c.zoom ? " · 🔍" : "", c.rot ? " · ⟳" : "");
     return el;
+  }
+  /* --- fade nos cantos de cima do clipe: arraste para dentro = aparecer do preto / sumir no preto --- */
+  const LIMITE_FADE = { v1: 5, v2: 3, a2: 10 };
+  function alcasFade(el, c, faixa) {
+    const virgula = (n) => n.toFixed(1).replace(".", ",");
+    ["in", "out"].forEach((lado) => {
+      const chave = `fade_${lado}`;
+      const area = document.createElement("s");
+      area.className = `av-fade-area ${lado}`;
+      const alca = document.createElement("i");
+      alca.className = `av-fade ${lado}`;
+      const pos = () => {
+        const w = (c[chave] || 0) * pps;
+        area.style.width = `${w}px`;
+        alca.style[lado === "in" ? "left" : "right"] = `${Math.max(0, w - 5)}px`;
+        alca.dataset.dica = c[chave] ? `${lado === "in" ? "Aparecer" : "Sumir"} ${virgula(c[chave])} s · duplo clique tira`
+          : `Arraste para ${lado === "in" ? "aparecer suave (fade in)" : "sumir suave (fade out)"}`;
+      };
+      pos();
+      alca.addEventListener("pointerdown", (e) => {
+        e.stopPropagation(); e.preventDefault();
+        alca.setPointerCapture(e.pointerId);
+        guardar();
+        const x0 = e.clientX, v0 = c[chave] || 0;
+        const max = Math.min(LIMITE_FADE[faixa] || 5, dur(c) / 2);
+        const mover = (m) => {
+          const dx = (m.clientX - x0) * (lado === "in" ? 1 : -1);
+          const v = Math.round(limitar(v0 + dx / pps, 0, max) * 10) / 10;
+          c[chave] = v;
+          if (faixa === "v1") c[`a${chave}`] = v;          // o som acompanha a imagem
+          pos(); mostrarQuadro();
+          status(`${lado === "in" ? "Aparecer" : "Sumir"}: ${v ? `${virgula(v)} s` : "sem fade"}`);
+        };
+        const soltar = () => { alca.removeEventListener("pointermove", mover); depoisDeMudar(); };
+        alca.addEventListener("pointermove", mover);
+        alca.addEventListener("pointerup", soltar, { once: true });
+      });
+      alca.addEventListener("dblclick", (e) => {
+        e.stopPropagation(); guardar(); c[chave] = 0; if (faixa === "v1") c[`a${chave}`] = 0; depoisDeMudar();
+      });
+      el.append(area, alca);
+    });
+  }
+  /* --- linha de nível: volume (0–200%, 100% no meio) ou transparência (100% no alto) --- */
+  function linhaNivel(el, c, chave) {
+    const ehVol = chave === "vol";
+    const valor = () => (ehVol ? (c.vol ?? 1) : (c.opacidade ?? 1));
+    const paraY = (v) => (ehVol ? 8 + (1 - v / 2) * 84 : 6 + (1 - v) * 86);          // % da altura
+    const deY = (y) => (ehVol ? limitar((1 - (y - 8) / 84) * 2, 0, 2) : limitar(1 - (y - 6) / 86, 0, 1));
+    const rotulo = (v) => ehVol
+      ? (v <= 0.001 ? "mudo" : `${Math.round(v * 100)}% · ${v === 1 ? "0" : (20 * Math.log10(v)).toFixed(1).replace(".", ",")} dB`)
+      : `${Math.round(v * 100)}% visível`;
+    const linha = document.createElement("i");
+    linha.className = `av-nivel ${ehVol ? "vol" : "opac"}`;
+    linha.append(document.createElement("b"));                 // o pontinho de pegar
+    const veu = ehVol ? null : document.createElement("s");      // as miniaturas escurecem junto
+    if (veu) { veu.className = "av-veu-clipe"; el.append(veu); }
+    const pos = () => {
+      const v = valor();
+      if (veu) veu.style.opacity = String(1 - v);
+      linha.style.top = `${paraY(v)}%`;
+      linha.classList.toggle("mexido", Math.abs(v - 1) > 0.001);
+      linha.dataset.rot = rotulo(v);
+      linha.dataset.dica = `${ehVol ? "Volume" : "Transparência"}: ${rotulo(v)} · arraste para cima/baixo · duplo clique volta a 100%`;
+    };
+    pos();
+    linha.addEventListener("pointerdown", (e) => {
+      e.stopPropagation(); e.preventDefault();
+      linha.setPointerCapture(e.pointerId);
+      guardar();
+      linha.classList.add("arrastando");
+      const r = el.getBoundingClientRect();
+      const mover = (m) => {
+        let v = deY((m.clientY - r.top) / r.height * 100);
+        if (Math.abs(v - 1) < 0.05) v = 1;                // gruda em 100%
+        v = Math.round(v * 100) / 100;
+        if (ehVol) { c.vol = v; } else { c.opacidade = v; }
+        pos(); mostrarQuadro();
+        status(`${ehVol ? "Volume" : "Transparência"}: ${rotulo(v)}`);
+      };
+      const soltar = () => { linha.classList.remove("arrastando"); linha.removeEventListener("pointermove", mover); depoisDeMudar(); };
+      linha.addEventListener("pointermove", mover);
+      linha.addEventListener("pointerup", soltar, { once: true });
+    });
+    linha.addEventListener("dblclick", (e) => { e.stopPropagation(); guardar(); if (ehVol) c.vol = 1; else c.opacidade = 1; depoisDeMudar(); });
+    el.append(linha);
   }
   function blocoAudio(c, inicio) {
     const el = document.createElement("div");
@@ -1452,7 +1608,8 @@
       el.style.backgroundPosition = `${-c.ini * pps / vel(c)}px 0`;
     }
     el.dataset.aid = c.id;
-    el.title = "O som deste clipe (anda junto com o vídeo)";
+    el.title = "O som deste clipe (anda junto com o vídeo) · arraste a linha para mudar o volume";
+    if (f.info.tem_audio && !f.info.imagem && !c.congelado) linhaNivel(el, c, "vol");
     el.addEventListener("pointerdown", (e) => { e.stopPropagation(); clicarSelecao(e, c.id, "v1"); });
     return el;
   }
@@ -1500,6 +1657,60 @@
 
   /* ---- Fase J: tamanho das miniaturas na linha do tempo (P, M, G) */
   const TAMANHOS = ["p", "m", "g"];
+  /* divisa: o usuário escolhe quanto da altura vai para a linha do tempo (lembrado entre as aberturas) */
+  (() => {
+    const editor = $("av-editor"), divisa = $("av-divisa"), linha = $("av-linha");
+    const CHAVE = "gg_altura_linha";
+    const limites = () => {
+      const h = editor.getBoundingClientRect().height;
+      return [120, Math.max(160, h - 300)];          // o vídeo nunca fica com menos de ~300 px
+    };
+    function aplicar(px, guardarValor = true) {
+      if (px == null) {
+        editor.classList.remove("linha-fixa");
+        editor.style.removeProperty("--altura-linha");
+        if (guardarValor) try { localStorage.removeItem(CHAVE); } catch { /* ok */ }
+      } else {
+        const [lo, hi] = limites();
+        px = Math.round(Math.min(hi, Math.max(lo, px)));
+        editor.classList.add("linha-fixa");
+        editor.style.setProperty("--altura-linha", `${px}px`);
+        if (guardarValor) try { localStorage.setItem(CHAVE, String(px)); } catch { /* ok */ }
+      }
+      divisa.setAttribute("aria-valuenow", String(Math.round(linha.getBoundingClientRect().height)));
+      window.dispatchEvent(new Event("resize"));     // a prévia se reacomoda no espaço novo
+    }
+    let guardado = null;
+    try { guardado = Number(localStorage.getItem(CHAVE)) || null; } catch { /* ok */ }
+    if (guardado) requestAnimationFrame(() => aplicar(guardado, false));
+    divisa.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      divisa.setPointerCapture(e.pointerId);
+      const y0 = e.clientY, h0 = linha.getBoundingClientRect().height;
+      divisa.classList.add("arrastando"); document.body.classList.add("arrastando-divisa");
+      const mover = (m) => aplicar(h0 + (y0 - m.clientY), false);
+      const soltar = () => {
+        divisa.removeEventListener("pointermove", mover);
+        divisa.classList.remove("arrastando"); document.body.classList.remove("arrastando-divisa");
+        aplicar(linha.getBoundingClientRect().height);
+      };
+      divisa.addEventListener("pointermove", mover);
+      divisa.addEventListener("pointerup", soltar, { once: true });
+      divisa.addEventListener("pointercancel", soltar, { once: true });
+    });
+    divisa.addEventListener("dblclick", () => aplicar(null));
+    divisa.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+      e.preventDefault(); e.stopPropagation();
+      const h = linha.getBoundingClientRect().height;
+      aplicar(h + (e.key === "ArrowUp" ? 40 : -40));
+    });
+    addEventListener("resize", () => { if (editor.classList.contains("linha-fixa") && !divisa.classList.contains("arrastando")) {
+      const atual = parseFloat(editor.style.getPropertyValue("--altura-linha")); const [lo, hi] = limites();
+      if (atual > hi || atual < lo) aplicar(atual, false);
+    } });
+  })();
+
   let tamFaixas = "m";
   try { tamFaixas = localStorage.getItem("gg_tam_faixas") || "m"; } catch { /* sem armazenamento */ }
   function aplicarTamFaixas() {
@@ -2445,6 +2656,14 @@
         if (!foto) box.append(seletorVelocidade(c));
       }
       if (p.i > 0) box.append(seletorTransicao(c, p.i));
+      const luz = document.createElement("div");
+      luz.className = "av-ajustes";
+      const seg = (v) => (v ? `${v.toFixed(1).replace(".", ",")} s` : "—");
+      luz.append(
+        deslizante("Aparecer do preto", c.fade_in || 0, 0, Math.min(5, dur(c) / 2), 0.1, seg, (v) => { c.fade_in = v; c.afade_in = v; }),
+        deslizante("Sumir no preto", c.fade_out || 0, 0, Math.min(5, dur(c) / 2), 0.1, seg, (v) => { c.fade_out = v; c.afade_out = v; }),
+        deslizante("Visível", c.opacidade ?? 1, 0, 1, 0.01, (v) => `${Math.round(v * 100)}%`, (v) => (c.opacidade = v)));
+      box.append(luz);
       if (!foto && !c.congelado) box.append(blocoEstabilizar(c));
       box.append(blocoCamera(c));
       if (!foto && !c.congelado) box.append(blocoIaRostos(c));
@@ -3657,36 +3876,8 @@
   const mostrarCombo = (c) => !c ? "—" : c.split("+").map((x) => ({ ctrl: "Ctrl", shift: "Shift", alt: "Alt" }[x]
     || NOMES_TECLA[x] || (x.length === 1 ? x.toUpperCase() : x))).join(" + ");
 
-  /* dica rápida das ferramentas: nome + o atalho que está valendo (os atalhos são personalizáveis) */
-  (() => {
-    const dica = document.createElement("div");
-    dica.className = "av-dica"; dica.setAttribute("role", "tooltip");
-    document.body.appendChild(dica);
-    let alvo = null, relogioDica = 0;
-    const esconder = () => { clearTimeout(relogioDica); alvo = null; dica.classList.remove("visivel"); };
-    const mostrar = (el) => {
-      const tecla = el.dataset.acao && atalhos[el.dataset.acao];
-      dica.innerHTML = "";
-      dica.append(el.dataset.dica);
-      if (tecla) { const k = document.createElement("kbd"); k.textContent = mostrarCombo(tecla); dica.append(k); }
-      dica.style.left = "0px"; dica.style.top = "0px";
-      const r = el.getBoundingClientRect(), d = dica.getBoundingClientRect();
-      dica.style.left = `${Math.max(8, Math.min(r.left + r.width / 2 - d.width / 2, innerWidth - d.width - 8))}px`;
-      dica.style.top = `${r.bottom + 8 + d.height > innerHeight ? r.top - d.height - 8 : r.bottom + 8}px`;
-      dica.classList.add("visivel");
-    };
-    document.addEventListener("pointerover", (e) => {
-      const el = e.target.closest?.("#secao-video [data-dica]");
-      if (el === alvo) return;
-      esconder();
-      if (!el) return;
-      alvo = el;
-      relogioDica = setTimeout(() => alvo === el && el.isConnected && mostrar(el), 280);
-    });
-    document.addEventListener("pointerdown", esconder, true);
-    document.addEventListener("keydown", esconder, true);
-    addEventListener("blur", esconder);
-  })();
+  // a dica (no estilo do programa) é a mesma em todo o GG-TIC: ver app.js → "dicas". Daqui só sai o atalho atual.
+  window.teclaDaAcao = (acao) => (atalhos[acao] ? mostrarCombo(atalhos[acao]) : "");
 
   const FAZER = {
     tocar: alternarTocar, dividir, remover, duplicar, copiar, recortar: () => { if (copiar()) remover(); }, colar,
@@ -4391,6 +4582,8 @@
     mon.ligado = !mon.ligado;
     $("av-monitores").hidden = !mon.ligado;
     $("av-btn-monitores").classList.toggle("ativo", mon.ligado);
+    $("av-palco-area").classList.toggle("com-medidores", mon.ligado);   // o vídeo se afasta para a coluna não cobrir
+    desenharPalco(true);
     if (mon.ligado) {
       if (!mon.ctx) {
         mon.ctx = new AudioContext();
@@ -4437,19 +4630,23 @@
     desenharEscopos();
   }
   function desenharVu() {
-    const c = $("av-mon-vu"), g = c.getContext("2d"), H = c.height, W = c.width;
+    const c = $("av-mon-vu"), g = c.getContext("2d");
+    // o medidor ocupa toda a altura da coluna (acompanha o tamanho da janela)
+    const alturaVista = Math.round(c.clientHeight || 0);
+    if (alturaVista > 40 && Math.abs(c.height - alturaVista) > 2) c.height = alturaVista;
+    const H = c.height, W = c.width, topo = 6, util = H - topo - 4;
     g.clearRect(0, 0, W, H);
-    const y = (db) => H - limitar((db + 60) / 60, 0, 1) * H;
+    const y = (db) => topo + util - limitar((db + 60) / 60, 0, 1) * util;
     mon.nivel.forEach((db, i) => {
-      const x = 10 + i * 24, alto = H - y(db);
-      const grad = g.createLinearGradient(0, H, 0, 0);
+      const x = 14 + i * 22, alto = topo + util - y(db);
+      const grad = g.createLinearGradient(0, topo + util, 0, topo);
       grad.addColorStop(0, "#3E8E6A"); grad.addColorStop(0.75, "#C9A66B"); grad.addColorStop(0.92, "#D9534F");
-      g.fillStyle = "#1a1714"; g.fillRect(x, 0, 18, H);
-      g.fillStyle = grad; g.fillRect(x, H - alto, 18, alto);
+      g.fillStyle = "#1a1714"; g.fillRect(x, topo, 16, util);
+      g.fillStyle = grad; g.fillRect(x, topo + util - alto, 16, alto);
     });
-    g.fillStyle = "#8a7d6a"; g.font = "9px sans-serif";
-    [0, -6, -12, -24, -48].forEach((db) => { g.fillRect(56, y(db), 6, 1); g.fillText(String(db), 56, y(db) - 2); });
-    g.fillStyle = "#F2E8D5"; g.fillRect(8, y(mon.pico), 46, 2);
+    g.fillStyle = "#8a7d6a"; g.font = "9px sans-serif"; g.textBaseline = "middle";
+    (util < 140 ? [0, -12, -48] : [0, -6, -12, -24, -48]).forEach((db) => { g.fillRect(56, y(db), 5, 1); g.fillText(String(db), 64, y(db)); });   // coluna baixa: menos marcas
+    g.fillStyle = "#F2E8D5"; g.fillRect(11, y(mon.pico), 41, 2);
     const db = Math.max(...mon.nivel);
     $("av-mon-db").textContent = db < -59 ? "— dB" : `${db.toFixed(1).replace(".", ",")} dB`;
     $("av-mon-pico").textContent = mon.pico < -59 ? "pico —" : `pico ${mon.pico.toFixed(1).replace(".", ",")} dB${mon.pico > -1 ? " · alto demais!" : ""}`;
@@ -4457,13 +4654,15 @@
   const amostra = document.createElement("canvas"); amostra.width = 160; amostra.height = 90;
   // qual medidor de imagem aparece (um só, ou nenhum). Lembrado entre as aberturas.
   let escopo = "nada";
-  try { escopo = localStorage.getItem("gg-tic.medidor-imagem") || "nada"; } catch { /* ok */ }
+  try { escopo = localStorage.getItem("gg-tic.medidor-imagem") || "hist"; } catch { /* ok */ }
   function escolherEscopo(nome) {
+    if (nome === escopo && nome !== "nada" && escolherEscopo.pronto) nome = "nada";   // clicar de novo esconde o cartão
+    escolherEscopo.pronto = true;
     escopo = nome;
     try { localStorage.setItem("gg-tic.medidor-imagem", nome); } catch { /* ok */ }
     document.querySelectorAll(".av-mon-escolha button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.escopo === nome)));
     document.querySelectorAll(".av-mon-escopo").forEach((d) => (d.hidden = d.dataset.escopo !== nome));
-    $("av-mon-nota").hidden = nome === "nada";
+    $("av-mon-cartao").hidden = nome === "nada";
     mon.ultimo = 0;
   }
   document.querySelectorAll(".av-mon-escolha button").forEach((b) => b.addEventListener("click", () => escolherEscopo(b.dataset.escopo)));

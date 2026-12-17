@@ -159,6 +159,20 @@ def posicoes(v1: list[dict]) -> list[tuple[float, float]]:
     return saida
 
 
+def _luz_v1(c: dict, d: float) -> str:
+    """Fade do/para o preto e transparência do clipe do Vídeo 1 (o fundo do Vídeo 1 é preto).
+    Transparência = escurecer em direção ao preto (lutyuv: rápido, sem trocar o formato)."""
+    f = ""
+    op = c.get("opacidade", 1)
+    if op < 0.999:
+        f += (f"lutyuv=y='16+(val-16)*{op:.4f}':u='128+(val-128)*{op:.4f}':v='128+(val-128)*{op:.4f}',")
+    if c.get("fade_in"):
+        f += f"fade=t=in:st=0:d={c['fade_in']:.3f},"
+    if c.get("fade_out"):
+        f += f"fade=t=out:st={max(0.0, d - c['fade_out']):.3f}:d={c['fade_out']:.3f},"
+    return f
+
+
 def normalizar(projeto: dict, fontes: Fontes) -> dict:
     """Confere e arruma o que veio da tela (valores fora da faixa, fontes que não existem)."""
     v1 = []
@@ -173,6 +187,10 @@ def normalizar(projeto: dict, fontes: Fontes) -> dict:
         x["mudo"] = bool(c.get("mudo"))
         x["afade_in"] = _numero(c.get("afade_in"), 0, 0, min(5, dur(x) / 2))
         x["afade_out"] = _numero(c.get("afade_out"), 0, 0, min(5, dur(x) / 2))
+        # imagem: aparecer do preto / sumir no preto e transparência (sobre o preto) — v2.1.1
+        x["fade_in"] = _numero(c.get("fade_in"), 0, 0, min(5, dur(x) / 2))
+        x["fade_out"] = _numero(c.get("fade_out"), 0, 0, min(5, dur(x) / 2))
+        x["opacidade"] = _numero(c.get("opacidade"), 1, 0, 1)
         x["ruido"] = int(_numero(c.get("ruido"), 0, 0, 3))                  # redução de ruído (0–3)
         x["voz"] = bool(c.get("voz"))                                        # voz mais clara
         info_c = fontes[x["fonte"]][1]
@@ -373,7 +391,8 @@ def _encaixe(info: dict, saida: tuple[int, int], projeto: dict, entrada: str, ro
         partes.append(f"[{rotulo}_f][{rotulo}_t]overlay=(W-w)/2:(H-h)/2,setsar=1[{rotulo}]")
         return
     filtros = []
-    if projeto["formato"] != "original" or not mesma_proporcao:
+    # no "original" só recorta se a imagem foi aumentada nas alças/no Aproximar (o formato final não muda)
+    if projeto["formato"] != "original" or not mesma_proporcao or projeto["enquadramento"]["zoom"] > 1.001:
         x, y, cw, ch = recorte(largura, altura, alvo, projeto["enquadramento"])
         if (x, y, cw, ch) != (0, 0, largura, altura):
             filtros.append(f"crop={cw}:{ch}:{x}:{y}")
@@ -471,7 +490,7 @@ def montar_comando(projeto: dict, fontes: Fontes, saida: Path, codec: list[str],
             tempo += "," + ",".join(mov)
         partes.append(f"[{k}:v:0]{_hdr(info)}{tempo}[c{i}]")
         _encaixe(info, (ol, oa), projeto, f"c{i}", f"e{i}", partes)
-        partes.append(f"[e{i}]format=yuv420p,settb=AVTB[v{i}]")      # iguais para concat/xfade
+        partes.append(f"[e{i}]format=yuv420p,{_luz_v1(c, d)}settb=AVTB[v{i}]")      # iguais para concat/xfade
         if com_audio:
             if tem_som(c) and not c.get("congelado") and not c.get("mudo") and c.get("vol", 1) > 0:
                 fi = max(min(FADE_AUDIO, d / 4), c.get("afade_in", 0))
@@ -832,12 +851,52 @@ def tira_de_quadros(video: Path, duracao: float, destino: Path, quadros: int = 4
 
     Só os quadros-chave são decodificados (-skip_frame nokey): rápido até em vídeos longos.
     """
+    if duracao > 90:
+        try:
+            return _tira_por_saltos(video, duracao, destino, quadros, altura)
+        except Exception as exc:                                  # noqa: BLE001
+            registro.info("Tira por saltos falhou (%s); lendo o vídeo inteiro.", exc)
     taxa = max(quadros / max(duracao, 0.1), 0.0005)
     cmd = ["ffmpeg", "-y", "-skip_frame", "nokey", "-i", str(video), "-an",
            "-vf", f"fps={taxa:.6f},scale=-2:{altura},tile={quadros}x1",
            "-frames:v", "1", "-q:v", "4", str(destino)]
     ffmpeg_utils._rodar(cmd)
     return destino
+
+
+def _tira_por_saltos(video: Path, duracao: float, destino: Path, quadros: int, altura: int) -> Path:
+    """Vídeos longos: em vez de ler o arquivo inteiro, pula direto para cada ponto e pega o quadro-chave
+    mais perto (4 de cada vez). Lê cerca de 1 MB por miniatura em vez do arquivo todo (muito mais rápido
+    em vídeos de meia hora ou mais, principalmente em HD comum)."""
+    import shutil
+    import tempfile
+    from concurrent.futures import ThreadPoolExecutor
+    pasta = Path(tempfile.mkdtemp(prefix="tira_", dir=destino.parent))
+    try:
+        def um(i: int) -> bool:
+            saida = pasta / f"q_{i:03d}.jpg"
+            cmd = ["ffmpeg", "-y", "-v", "error", "-skip_frame", "nokey", "-noaccurate_seek",
+                   "-ss", f"{(i + 0.5) * duracao / quadros:.3f}", "-i", str(video), "-an", "-sn", "-dn",
+                   "-frames:v", "1", "-vf", f"scale=-2:{altura}", "-q:v", "4", str(saida)]
+            try:
+                ffmpeg_utils._rodar(cmd)
+            except subprocess.CalledProcessError:
+                return False
+            return saida.exists() and saida.stat().st_size > 0
+        with ThreadPoolExecutor(max_workers=4) as grupo:
+            certos = list(grupo.map(um, range(quadros)))
+        if sum(certos) < quadros * 0.7:
+            raise RuntimeError(f"só {sum(certos)} de {quadros} quadros")
+        # um ponto que falhou (fim do arquivo, quadro estragado) usa o vizinho: a tira continua inteira
+        for i, ok in enumerate(certos):
+            if not ok:
+                vizinho = next(j for j in sorted(range(quadros), key=lambda j: abs(j - i)) if certos[j])
+                shutil.copyfile(pasta / f"q_{vizinho:03d}.jpg", pasta / f"q_{i:03d}.jpg")
+        ffmpeg_utils._rodar(["ffmpeg", "-y", "-v", "error", "-i", str(pasta / "q_%03d.jpg"),
+                             "-vf", f"tile={quadros}x1", "-frames:v", "1", "-q:v", "4", str(destino)])
+        return destino
+    finally:
+        shutil.rmtree(pasta, ignore_errors=True)
 
 
 def onda_do_audio(video: Path, destino: Path, largura: int = 1600, altura: int = 90) -> Path | None:

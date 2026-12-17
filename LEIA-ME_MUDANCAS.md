@@ -1,3 +1,110 @@
+# Versão 2.2.0 — Todos os trabalhos, reprodução flutuante, medidores em coluna
+
+- **Recentes no menu sem cortar:** a linha mostra só os que cabem inteiros e termina num botão
+  **"Todos os trabalhos (N) →"**. Antes os itens passavam da beirada da janela e sumiam.
+  O × de cada item agora aparece por cima, só ao passar o mouse, e cabem mais itens.
+- **Biblioteca "Seus trabalhos"** (o botão acima, ou **Ctrl+O** no menu):
+  - todos os recentes (agora até **100**, antes 10) e também os projetos `.ggtic` da pasta de
+    projetos (`Documentos\GG-TIC\Projetos`) que não estão mais nos recentes;
+  - **busca** pelo nome ou pela pasta (sem se importar com acentos), **filtros** Projetos ·
+    Legendas · Vídeos e **ordem** por data ou por nome;
+  - em cada item: **Abrir**, **mostrar na pasta** e **tirar da lista** (o arquivo continua no computador);
+  - teclado: ↑ ↓ escolhe, Enter abre, Esc fecha; duplo clique também abre.
+- No menu compacto (janelas mais baixas), a tesoura do cartão Vídeo não passa mais da borda.
+
+## Reprodução, medidores e tamanho da imagem (4º lote de prints)
+
+- **Pílula de reprodução flutuando embaixo do vídeo:** ▶ e o tempo saíram da barra de ferramentas
+  (que ganhou espaço) e ficam numa pílula sobre o palco, com setas diferentes para cada passo:
+  ‹ › um quadro · « » 5 s · ⋘ ⋙ 30 s. Segurando o botão, ele repete. O quadro do vídeo fica
+  entre a dica (em cima) e a pílula (embaixo), sem nada por cima.
+- **Medidores como no desenho:** coluna estreita fixa no canto com o **dB alto, do tamanho da coluna**,
+  e as guias Histograma · Onda · Vetor em cima. O medidor escolhido abre num **cartão flutuante ao lado**,
+  com cantoneiras e "cor da prévia ⓘ". Clicar de novo na mesma guia esconde o cartão (fica só o som).
+- **Alças nos cantos do vídeo:** puxar um canto aumenta a imagem dentro do quadro; o formato final
+  não muda. Funciona também no formato "Original" (e a exportação agora respeita esse aumento).
+  Duplo clique num canto volta ao tamanho normal; Ctrl+Z desfaz.
+- **Linhas de volume e transparência mais finas:** fio de 1 px que some nas pontas, um pontinho
+  para pegar e o valor escrito em itálico ao lado.
+- **Miniaturas muito mais rápidas em vídeos longos:** em vez de ler o arquivo inteiro, o programa
+  pula direto para cada ponto (4 de cada vez). Lê cerca de 1 MB por miniatura em vez do vídeo todo:
+  num vídeo de 15 min, ~40 MB em vez de ~800 MB. A onda do som agora é feita **ao mesmo tempo**
+  que as miniaturas, e não depois delas.
+
+## Correções
+
+- **A tela "andava" para o lado** quando CPU/GPU/RAM chegavam a números altos: os números têm
+  largura fixa (o painel não cresce) e a página nunca rola na horizontal.
+- **Cabeça da agulha** da linha do tempo não fica mais escondida atrás da régua.
+- **Brilho do botão Trocar** aparece inteiro (era cortado pela caixa do nome do arquivo).
+- **Divisória entre o palco e a linha do tempo:** sem o ícone (as agulhas já mostram); continua
+  arrastável, com um fio discreto.
+- **"Algo deu errado. Veja o Registro." sem motivo em Legendas:** um aviso inofensivo do navegador
+  ("ResizeObserver loop", ao redimensionar a janela) era tratado como erro. Agora vai só para o
+  arquivo de registro, e o ajuste do quadro da prévia espera o próximo quadro (o aviso nem acontece).
+  Quando é um erro de verdade, a mensagem mostra um pedaço do motivo.
+
+## Legendas: dicas
+
+- **Dicas perto do mouse:** em rótulos e áreas largas a dica nasce onde o mouse está, e não no meio
+  do elemento (lá longe).
+- **Todas as opções explicadas:** cada modelo (Tiny a Large), idioma, animação, karaokê, queimar no
+  vídeo (placa de vídeo × processador), Vocabulário, Arquivos e o botão principal (que muda conforme a fase).
+- **Vocabulário de exemplo:** na primeira vez a caixa já vem com *WhatsApp, YouTube, Instagram,
+  TikTok, Wi-Fi* (palavras que ele costuma errar). Dá para apagar; depois vale o que você deixou.
+
+## Linha do tempo: fade, transparência e volume direto no clipe
+
+- **Fade in / fade out no próprio clipe:** nos cantos de cima de cada clipe há uma alça (triângulo).
+  Arraste para dentro: o clipe **aparece do preto** (canto esquerdo) ou **some no preto** (direito);
+  um triângulo escuro mostra a duração. No Vídeo 1 o som acompanha (afade). Duplo clique tira.
+  Vale também para sobreposições e músicas. Até 5 s no Vídeo 1 (ou metade do clipe).
+- **Linha de transparência no vídeo:** uma linha fina no clipe (aparece no hover); arraste para baixo
+  e o vídeo vai ficando transparente sobre o preto, inclusive nas miniaturas. Nas sobreposições ela
+  mexe na opacidade que já existia. Duplo clique volta a 100%.
+- **Linha de volume no som:** no Áudio (som do Vídeo 1) e na Música, arraste a linha: 100% no meio,
+  até 200% em cima, mudo embaixo; mostra % e dB e "gruda" em 100%. Duplo clique volta a 100%.
+- Os mesmos três ajustes também estão na aba **Clipe** do Vídeo 1 ("Aparecer do preto", "Sumir no
+  preto", "Visível"), para quem prefere números.
+- **Arquivo final igual à prévia:** fade e transparência do Vídeo 1 entram na exportação (FFmpeg
+  `fade` e `lutyuv`). Conferido medindo o brilho do vídeo exportado: sobe do preto, fica na metade
+  com 50% e volta ao preto no fim.
+- **A bolinha da transição** (◇ entre dois clipes) e a faixa da transição agora ficam **na borda de
+  cima** do clipe: o meio fica livre para aparar.
+
+## Acabamento
+
+- **Dicas no estilo do programa em todo o GG-TIC** (menu e os dois ateliês): no lugar da caixinha
+  branca do sistema, a mesma dica escura com borda dourada, que também mostra o atalho atual quando
+  existe. Funciona com o mouse e com o Tab.
+- **Divisa** entre o vídeo e a linha do tempo: agora é um fio fino com uma agulha de duas pontas no
+  meio (antes parecia uma barra de rolagem).
+
+## Medidores em coluna
+
+- Os medidores viraram uma **coluna em pé, encostada à direita do vídeo**: no alto, as guias
+  **Histograma · Onda · Vetor** escolhem o segundo medidor; o de **som (dB) fica sempre aberto**
+  e o escolhido aparece logo abaixo, os dois ao mesmo tempo. O programa lembra a guia.
+- O vídeo se afasta para a coluna não cobri-lo, e o botão de **tela cheia** fica ao lado da coluna.
+
+## Ajustes de tela (pedidos com prints)
+
+- **Divisa arrastável no ateliê de Vídeo** (entre a barra de ferramentas e a linha do tempo):
+  arraste para cima para ver mais faixas, para baixo para o vídeo ficar maior. O tamanho é lembrado;
+  duplo clique volta ao automático; com a divisa selecionada, ↑ ↓ também mexem. Com a linha do tempo
+  mais baixa que as faixas, ela rola e a régua dos tempos fica parada no alto.
+- **Cartões do menu menores** (de ~535 para ~370 px de altura numa tela comum): arte menor e sem
+  altura mínima. Sobra espaço para os Recentes (cabem mais itens) e para o resto.
+- **Ateliê de Legendas mais limpo:** as explicações em itálico ao lado dos títulos (Modelo pronto,
+  Ritmo, Estilo da legenda, Karaokê, Animação) saíram da tela e viraram dica ao parar o mouse sobre
+  o título. O mesmo no ateliê de Vídeo (Ritmo, Tons).
+- **Topo do ateliê de Vídeo em telas menores** (ou Windows com escala de 125%/150%): o indicador do
+  projeto não cobre mais o botão "Trocar vídeo". O nome do arquivo é o que encolhe (com "…"); abaixo
+  de ~1560 px os botões ficam curtos ("Trocar", "Abrir", "⟲", com o nome completo na dica) e abaixo
+  de ~1360 px o botão de atalhos sai (continua no "?").
+- **Barra de ferramentas numa linha só** de 1280 a 1920 px (antes quebrava em duas em torno de 1536):
+  o modo compacto começa em 1700 px; abaixo de 1320 px a régua do zoom some (ficam − + e "ver tudo").
+
 # Versão 2.1.0 — Exportar no topo, arrastar arquivos, salvamento automático, marcadores, ritmo, kit visual e blindagem
 
 - O bloco de exportar saiu do pé da lateral, onde apertava as abas (Mídia, Clipe, Formato…) e escondia

@@ -210,6 +210,7 @@ function atualizarBotaoPrincipal() {
   if (estado.modoLote && (estado.fase === "preparar" || estado.fase === "lote")) {
     const n = estado.lote.filter((v) => !v.problema).length;   // os com problema são pulados
     b.textContent = estado.fase === "lote" ? "Processando o lote…" : `Processar ${plural(n, "vídeo", "vídeos")}`;
+    b.dataset.dica = "Transcreve e salva todos os vídeos da lista, um depois do outro, com as mesmas escolhas.";
     b.disabled = estado.fase === "lote" || !n || (!estado.arquivos.size && estado.saida === "srt");
     return;
   }
@@ -220,6 +221,12 @@ function atualizarBotaoPrincipal() {
     finalizando: queimar ? "Queimando…" : "Salvando…",
   };
   b.textContent = textos[estado.fase];
+  b.dataset.dica = {
+    preparar: "Começa: ele escuta o vídeo e escreve as falas. Depois você revisa.",
+    transcrevendo: "Escutando o vídeo… dá para acompanhar na barra.",
+    revisar: "Salva os arquivos marcados (e queima no vídeo, se escolheu).",
+    finalizando: "Gravando… pode demorar em vídeos longos.",
+  }[estado.fase] || "";
   b.disabled = estado.fase === "transcrevendo" || estado.fase === "finalizando" ||
                (estado.fase === "revisar" && nada);
 }
@@ -243,6 +250,37 @@ function atualizarSaidaVisual() {
 
 
 /* ================================================ 4. grupos de escolha */
+// a explicação de cada opção (aparece ao parar o mouse em cima)
+const DICAS_OPCAO = {
+  "grupo-modelo": {
+    tiny: "O mais leve: rápido até em computador simples, mas erra mais.",
+    base: "Rápido e bom para fala clara. Ótimo para testar.",
+    small: "Equilíbrio entre rapidez e acerto. O recomendado para a maioria.",
+    medium: "Acerta mais nomes e falas difíceis, mas demora bem mais.",
+    "large-v3-turbo": "Quase tão preciso quanto o maior e bem mais rápido. Pede placa de vídeo ou paciência.",
+    "large-v3": "O mais preciso de todos e o mais lento. Para o resultado final de vídeos importantes.",
+  },
+  "grupo-idioma": {
+    pt: "O vídeo é falado em português.", en: "O vídeo é falado em inglês.", es: "O vídeo é falado em espanhol.",
+    auto: "Ele escuta o começo do vídeo e descobre o idioma sozinho. Escolher o idioma certo costuma acertar mais.",
+  },
+  "grupo-saida": {
+    srt: "Só os arquivos de legenda; o vídeo não é alterado.",
+    gpu: "Grava a legenda dentro de um novo vídeo usando a placa de vídeo (bem mais rápido).",
+    cpu: "Grava a legenda dentro de um novo vídeo usando o processador (funciona em qualquer computador, mais lento).",
+  },
+  "grupo-karaoke": {
+    desligado: "A frase aparece inteira, sem destaque.",
+    atual: "Destaca a palavra que está sendo dita (precisa do .ass ou do vídeo queimado).",
+    preencher: "A cor vai preenchendo as palavras conforme são ditas, como no karaokê.",
+  },
+  "grupo-animacao": {
+    nenhuma: "A legenda só aparece e some, sem movimento.",
+    suave: "Aparece e some esmaecendo.", subir: "Entra subindo um pouco.", zoom: "Entra crescendo de leve.",
+    desfoque: "Entra saindo de um desfoque.", digitando: "As letras aparecem uma a uma, como se fossem digitadas.",
+  },
+};
+
 function montarGrupo(containerId, valores, classe, conteudo, chave, padrao) {
   const container = $(containerId);
   container.innerHTML = "";
@@ -253,6 +291,8 @@ function montarGrupo(containerId, valores, classe, conteudo, chave, padrao) {
     botao.dataset.valor = valor;
     botao.setAttribute("role", "radio");
     botao.innerHTML = conteudo(valor, i);
+    const dica = DICAS_OPCAO[containerId]?.[valor];
+    if (dica) botao.title = dica;
     botao.addEventListener("click", () => selecionar(containerId, botao, chave, valor));
     container.appendChild(botao);
     if (valor === padrao) selecionar(containerId, botao, chave, valor);
@@ -1057,7 +1097,9 @@ function ajustarQuadro() {
   $("legenda-texto").style.setProperty("--freio", freio);
   desenharGuias();
 }
-new ResizeObserver(ajustarQuadro).observe(document.body);
+// no próximo quadro: ajustar dentro do aviso de tamanho causava o "ResizeObserver loop" (o "Algo deu errado")
+let quadroPedido = 0;
+new ResizeObserver(() => { cancelAnimationFrame(quadroPedido); quadroPedido = requestAnimationFrame(ajustarQuadro); }).observe(document.body);
 
 function tocarTrecho(fala) {
   const v = $("video");
@@ -2589,7 +2631,7 @@ $("atu-depois").addEventListener("click", () => ($("menu-atualizacao").hidden = 
 $("atu-pular").addEventListener("click", () => { api?.atualizacao_pular?.(atualizacao?.versao); $("menu-atualizacao").hidden = true; });
 
 /* ======================================================= sobre e apoio ao projeto */
-const SOBRE_ENSAIO = { versao: "2.1.0", autor: "Daniel Alves Fernandes · GGPD", licenca: "GPL-3.0",
+const SOBRE_ENSAIO = { versao: "2.2.0", autor: "Daniel Alves Fernandes · GGPD", licenca: "GPL-3.0",
   site: "https://ggpd.com.br/gg-tic", codigo: "https://github.com/srfernandes777-pixel/gg-tic",
   doacao: "https://link.mercadopago.com.br/apoieggpdeducacao", atualizacao_auto: true };
 let sobre = SOBRE_ENSAIO;
@@ -2693,11 +2735,14 @@ async function carregarRecentes() {
   const lista = (await api?.recentes_listar?.()) || [];
   desenharRecentes(lista);
 }
+let recentesAtuais = [];
 function desenharRecentes(lista) {
+  recentesAtuais = lista;
   const ul = $("menu-recentes-lista");
   ul.innerHTML = "";
   $("menu-recentes").hidden = !lista.length;
-  lista.slice(0, 8).forEach((r) => {
+  $("rec-total").textContent = `(${lista.length})`;
+  lista.slice(0, 12).forEach((r) => {
     const [ic, rot] = ROTULO_RECENTE[r.tipo] || ["•", ""];
     const li = document.createElement("li");
     const b = document.createElement("button");
@@ -2712,7 +2757,110 @@ function desenharRecentes(lista) {
     li.append(b, x);
     ul.appendChild(li);
   });
+  requestAnimationFrame(caberRecentes);
 }
+/* só os que cabem numa linha (nada cortado na beirada); o resto fica em "Todos os trabalhos" */
+function caberRecentes() {
+  const ul = $("menu-recentes-lista");
+  const itens = [...ul.children];
+  itens.forEach((li) => (li.hidden = false));
+  const limite = ul.getBoundingClientRect().right;
+  let escondidos = 0;
+  itens.forEach((li) => { if (li.getBoundingClientRect().right > limite + 1) { li.hidden = true; escondidos++; } });
+  escondidos += Math.max(0, recentesAtuais.length - itens.length);
+  $("rec-todos").classList.toggle("tem-mais", escondidos > 0);
+}
+addEventListener("resize", () => { if (!$("menu-recentes").hidden) caberRecentes(); });
+
+/* ============================ biblioteca: todos os trabalhos */
+const bib = { itens: [], filtro: "todos", foco: 0, pasta: "" };
+const dataCurta = (q) => (q ? `${q.slice(8, 10)}/${q.slice(5, 7)}/${q.slice(2, 4)} ${q.slice(11)}` : "");
+async function abrirBiblioteca() {
+  const r = (await api?.biblioteca_listar?.()) || { itens: recentesAtuais, pasta_projetos: "" };
+  bib.itens = r.itens || []; bib.pasta = r.pasta_projetos || "";
+  bib.foco = 0;
+  $("janela-trabalhos").hidden = false;
+  $("bib-busca").value = "";
+  desenharBiblioteca();
+  setTimeout(() => $("bib-busca").focus(), 30);
+}
+function fecharBiblioteca() { $("janela-trabalhos").hidden = true; $("rec-todos").focus?.(); }
+function itensVisiveis() {
+  const q = $("bib-busca").value.trim().toLowerCase();
+  const semAcento = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const qq = semAcento(q);
+  let l = bib.itens.filter((i) => (bib.filtro === "todos" || i.tipo === bib.filtro)
+    && (!qq || semAcento(`${i.nome} ${i.pasta || ""}`.toLowerCase()).includes(qq)));
+  if ($("bib-ordem").value === "nome") l = [...l].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR", { numeric: true }));
+  else l = [...l].sort((a, b) => (b.quando || "").localeCompare(a.quando || ""));
+  return l;
+}
+function desenharBiblioteca() {
+  const l = itensVisiveis();
+  const ul = $("bib-lista");
+  ul.innerHTML = "";
+  bib.foco = Math.min(bib.foco, Math.max(0, l.length - 1));
+  const n = { projeto: 0, legendas: 0, video: 0 };
+  bib.itens.forEach((i) => (n[i.tipo] = (n[i.tipo] || 0) + 1));
+  $("bib-sub").textContent = `${plural(bib.itens.length, "trabalho", "trabalhos")} · ${plural(n.projeto, "projeto", "projetos")}, `
+    + `${plural(n.legendas, "legenda", "legendas")}, ${plural(n.video, "vídeo editado", "vídeos editados")}`;
+  document.querySelectorAll(".bib-filtros button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.filtro === bib.filtro)));
+  l.forEach((it, k) => {
+    const [ic, rot] = ROTULO_RECENTE[it.tipo] || ["•", ""];
+    const li = document.createElement("li");
+    li.className = "bib-item" + (k === bib.foco ? " foco" : "");
+    li.setAttribute("role", "option");
+    li.setAttribute("aria-selected", String(k === bib.foco));
+    li.innerHTML = `<i aria-hidden="true">${ic}</i><span class="bib-nome"><b></b><small></small></span>`
+      + `<span class="bib-quando"></span><span class="bib-acoes">`
+      + `<button type="button" class="botao-pequeno dourado" data-a="abrir">Abrir</button>`
+      + `<button type="button" class="link" data-a="pasta">mostrar na pasta</button>`
+      + (it.da_pasta ? "" : `<button type="button" class="rec-tirar" data-a="tirar" title="Tirar da lista (o arquivo continua no computador)" aria-label="Tirar da lista">×</button>`)
+      + `</span>`;
+    li.querySelector("b").textContent = it.nome;
+    li.querySelector("small").textContent = `${rot}${it.da_pasta ? " · na pasta de projetos" : ""} · ${it.pasta || ""}`;
+    li.querySelector(".bib-quando").textContent = dataCurta(it.quando);
+    li.title = it.caminho;
+    li.addEventListener("dblclick", () => abrirDaBiblioteca(it));
+    li.addEventListener("click", (e) => {
+      const a = e.target.closest("[data-a]")?.dataset.a;
+      if (a === "abrir") abrirDaBiblioteca(it);
+      else if (a === "pasta") api?.recentes_mostrar?.(it.caminho);
+      else if (a === "tirar") tirarDaBiblioteca(it);
+      else { bib.foco = k; desenharBiblioteca(); }
+    });
+    ul.appendChild(li);
+  });
+  const vazio = $("bib-vazio");
+  vazio.hidden = l.length > 0;
+  vazio.textContent = bib.itens.length ? "Nada encontrado com essa busca." : "Ainda não há trabalhos. Abra um vídeo num dos ateliês para começar.";
+  ul.querySelector(".foco")?.scrollIntoView({ block: "nearest" });
+}
+function abrirDaBiblioteca(it) { fecharBiblioteca(); abrirRecente(it); }
+async function tirarDaBiblioteca(it) {
+  desenharRecentes((await api?.recentes_remover?.(it.caminho)) || []);
+  bib.itens = bib.itens.filter((x) => x !== it);
+  desenharBiblioteca();
+}
+$("rec-todos").addEventListener("click", abrirBiblioteca);
+$("bib-fechar").addEventListener("click", fecharBiblioteca);
+$("bib-pasta").addEventListener("click", () => api?.autosalvar_abrir_pasta?.());
+$("bib-busca").addEventListener("input", () => { bib.foco = 0; desenharBiblioteca(); });
+$("bib-ordem").addEventListener("change", desenharBiblioteca);
+document.querySelectorAll(".bib-filtros button").forEach((b) => b.addEventListener("click", () => { bib.filtro = b.dataset.filtro; bib.foco = 0; desenharBiblioteca(); }));
+$("janela-trabalhos").addEventListener("pointerdown", (e) => { if (e.target === $("janela-trabalhos")) fecharBiblioteca(); });
+document.addEventListener("keydown", (e) => {
+  if ($("janela-trabalhos").hidden) {
+    // Ctrl+O no menu abre a biblioteca
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "o" && !estado.atelie && !$("menu-recentes").hidden) { e.preventDefault(); abrirBiblioteca(); }
+    return;
+  }
+  const l = itensVisiveis();
+  if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); fecharBiblioteca(); }
+  else if (e.key === "ArrowDown") { e.preventDefault(); e.stopPropagation(); bib.foco = Math.min(l.length - 1, bib.foco + 1); desenharBiblioteca(); }
+  else if (e.key === "ArrowUp") { e.preventDefault(); e.stopPropagation(); bib.foco = Math.max(0, bib.foco - 1); desenharBiblioteca(); }
+  else if (e.key === "Enter" && l[bib.foco]) { e.preventDefault(); e.stopPropagation(); abrirDaBiblioteca(l[bib.foco]); }
+}, true);
 async function abrirRecente(r) {
   if (r.tipo === "legendas") {
     if (["transcrevendo", "finalizando", "lote"].includes(estado.fase)) {
@@ -2731,6 +2879,68 @@ async function abrirRecente(r) {
     window.atelieVideo?.abrirRecente(r.tipo, r.caminho);
   }
 }
+
+/* ============================ dicas: no estilo do programa, em todo lugar
+   Qualquer elemento com title (ou data-dica) ganha esta dica no lugar da caixinha do sistema.
+   O title é guardado em data-dica na primeira vez (o sistema não mostra mais a dele). */
+(() => {
+  const dica = document.createElement("div");
+  dica.className = "dica-gg"; dica.setAttribute("role", "tooltip");
+  document.body.appendChild(dica);
+  let alvo = null, relogio = 0, ponteiro = null;       // ponteiro: onde o mouse estava (para dicas de áreas largas)
+  const esconder = () => { clearTimeout(relogio); alvo = null; dica.classList.remove("visivel"); };
+  const texto = (el) => {
+    if (el.hasAttribute("title")) {                   // o JS pode trocar o title depois: pega sempre o mais novo
+      const t = el.getAttribute("title");
+      if (t) { el.dataset.dica = t; if (!el.getAttribute("aria-label") && !el.textContent.trim()) el.setAttribute("aria-label", t); }
+      el.removeAttribute("title");
+    }
+    return el.dataset.dica || "";
+  };
+  const mostrar = (el) => {
+    const t = texto(el);
+    if (!t) return;
+    dica.innerHTML = "";
+    t.split("\n").forEach((linha, i) => { if (i) dica.append(document.createElement("br")); dica.append(linha); });
+    const tecla = el.dataset.acao && window.teclaDaAcao?.(el.dataset.acao);
+    if (tecla) { const k = document.createElement("kbd"); k.textContent = tecla; dica.append(k); }
+    dica.style.left = "0px"; dica.style.top = "0px";
+    dica.classList.add("medindo");
+    const r = el.getBoundingClientRect(), d = dica.getBoundingClientRect();
+    dica.classList.remove("medindo");
+    // elemento largo (um rótulo de linha inteira, um painel): a dica nasce perto do mouse, não no meio dele
+    const largo = ponteiro && r.width > 220, alto = ponteiro && r.height > 70;
+    const cx = largo ? ponteiro.x : r.left + r.width / 2;
+    const baixo = alto ? ponteiro.y + 14 : r.bottom;
+    const cima = alto ? ponteiro.y - 14 : r.top;
+    dica.style.left = `${Math.max(8, Math.min(cx - (largo ? 18 : d.width / 2), innerWidth - d.width - 8))}px`;
+    dica.style.top = `${baixo + 8 + d.height > innerHeight - 4 ? Math.max(4, cima - d.height - 8) : baixo + 8}px`;
+    dica.classList.add("visivel");
+  };
+  document.addEventListener("pointerover", (e) => {
+    const el = e.target.closest?.("[title], [data-dica]");
+    if (el === alvo) return;
+    esconder();
+    if (!el || el.closest(".dica-gg")) return;
+    texto(el);                                         // tira o title já: a caixinha do sistema nunca aparece
+    alvo = el; ponteiro = { x: e.clientX, y: e.clientY };
+    relogio = setTimeout(() => alvo === el && el.isConnected && mostrar(el), 320);
+  }, true);
+  document.addEventListener("pointermove", (e) => {
+    if (alvo && !dica.classList.contains("visivel")) ponteiro = { x: e.clientX, y: e.clientY };
+  }, { capture: true, passive: true });
+  document.addEventListener("pointerdown", esconder, true);
+  document.addEventListener("keydown", esconder, true);
+  document.addEventListener("wheel", esconder, { capture: true, passive: true });
+  addEventListener("blur", esconder);
+  // teclado: a dica também aparece no foco (Tab)
+  document.addEventListener("focusin", (e) => {
+    const el = e.target.closest?.("[title], [data-dica]");
+    if (!el || !el.matches(":focus-visible")) return;
+    esconder(); alvo = el; ponteiro = null; relogio = setTimeout(() => alvo === el && mostrar(el), 500);
+  });
+  document.addEventListener("focusout", esconder);
+})();
 
 /* ============================ arrastar arquivos para dentro da janela
    A página só mostra o aviso e decide para onde vai; o caminho completo vem do Python
@@ -3041,7 +3251,7 @@ function criarApiDeEnsaio() {
   let ensaioBaixando = null;
   let ensaioCancelar = false;
   let ensaioProjeto = null;
-  const ensaioVocab = { atual: "", listas: { "Filosofia": "Nietzsche, Schopenhauer, Heráclito\nKierkegaard", "God of War": "Kratos\nAtreus\nMímir\nYggdrasil" } };
+  const ensaioVocab = { atual: "WhatsApp, YouTube, Instagram, TikTok, Wi-Fi", listas: { "Filosofia": "Nietzsche, Schopenhauer, Heráclito\nKierkegaard", "God of War": "Kratos\nAtreus\nMímir\nYggdrasil" } };
   const ensaioModelos = [
     { id: "tiny", nome: "Tiny", descricao: "O mais rápido, mas erra bastante", tamanho_mb: 75, baixado: false, no_disco_mb: 0, min_por_10min: 1.5, medido: true, avaliacao: "folga", padrao: false },
     { id: "base", nome: "Base", descricao: "Rápido, bom para fala clara", tamanho_mb: 145, baixado: true, no_disco_mb: 141, min_por_10min: 2.5, medido: true, avaliacao: "folga", padrao: false },
@@ -3090,6 +3300,16 @@ function criarApiDeEnsaio() {
                info: { largura: 1920, altura: 1080, duracao: 30, tem_audio: true, fps: 24 } };
     },
     edicao_importar_caminhos: async () => apiEnsaio.edicao_importar(),
+    biblioteca_listar: async () => {
+      const tipos = ["projeto", "legendas", "video"], nomes = ["Entrevista com a mestra", "Aula 0", "Piloto", "Treino de kata", "Podcast ep. ", "Reels da semana "];
+      const itens = Array.from({ length: 42 }, (_, i) => {
+        const t = tipos[i % 3], d = new Date(Date.now() - i * 5.3e6);
+        const q = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+        const nome = `${nomes[i % nomes.length]}${i}${t === "projeto" ? ".ggtic" : ".mp4"}`;
+        return { tipo: t, nome, caminho: `C:\\Users\\Você\\Vídeos\\${nome}`, pasta: "C:\\Users\\Você\\Vídeos", quando: q, da_pasta: i > 35 };
+      });
+      return { itens, pasta_projetos: "C:\\Users\\Você\\Documents\\GG-TIC\\Projetos" };
+    },
     kit_exportar: async (d) => { apiEnsaio._kit = d; return { nome: "Meu canal.ggkit", caminho: "C:\\Users\\Você\\Documents\\GG-TIC\\Kits\\Meu canal.ggkit", partes: d.video ? ["legenda", "video"] : ["legenda"] }; },
     kit_importar: async () => ({ nome: "Canal GGPD", estilos: await apiEnsaio.estilos_listar?.(),
       legenda: { estilo_id: "filosofico", karaoke: "atual", animacao: "desfoque", cor_destaque: "#7FD1B9", posicao: 12, ritmo: "ensaio" },
@@ -3130,11 +3350,11 @@ function criarApiDeEnsaio() {
     },
     edicao_procurar_fonte: async () => null,
     // ----- Fase M (ensaio)
-    versao: async () => "2.0.0",
+    versao: async () => "2.2.0",
     atualizacao_verificar: async (forcar) => location.search.includes("atualizacao")
-      ? { atual: "2.0.0", configurado: true, nova: true, versao: "2.1.0", data: "2027-01-15", url: "https://exemplo.com/GG-TIC.exe",
+      ? { atual: "2.2.0", configurado: true, nova: true, versao: "2.3.0", data: "2027-01-15", url: "https://exemplo.com/GG-TIC.exe",
           notas: "Tradução mais rápida e 3 estilos novos." }
-      : { atual: "2.0.0", configurado: false, nova: false },
+      : { atual: "2.2.0", configurado: false, nova: false },
     atualizacao_pular: async () => {},
     abrir_link: async () => true,
     sobre: async () => SOBRE_ENSAIO,
@@ -3412,14 +3632,19 @@ function criarApiDeEnsaio() {
 /* ======================================= erros nunca ficam em silêncio */
 function mostrarErro(msg) {
   registrar(`Erro na tela: ${msg}`, true);
-  mostrarStatus("Algo deu errado. Veja o Registro.", true);
+  const curto = String(msg || "").replace(/^Uncaught\s+/, "").slice(0, 70);
+  mostrarStatus(`Algo deu errado${curto ? ` (${curto})` : ""}. Veja o Registro.`, true);
 }
+// avisos do navegador que não são erros de verdade (nada parou de funcionar): só vão para o arquivo de registro
+const ERRO_INOFENSIVO = /ResizeObserver loop|Script error\.?$|AbortError|The play\(\) request was interrupted/i;
 window.addEventListener("error", (e) => {
+  if (ERRO_INOFENSIVO.test(e.message || "")) { api?.registrar_pagina?.("info", `Aviso do navegador: ${e.message}`); return; }
   mostrarErro(e.message);
   api?.registrar_pagina?.("aviso", `Erro de JS: ${e.message} (${e.filename || "?"}:${e.lineno || "?"})`);
 });
 window.addEventListener("unhandledrejection", (e) => {
   const msg = e.reason && e.reason.message || e.reason;
+  if (ERRO_INOFENSIVO.test(String(msg || "")) || e.reason?.name === "AbortError") return;
   mostrarErro(msg);
   api?.registrar_pagina?.("aviso", `Promessa rejeitada: ${msg}`);
 });

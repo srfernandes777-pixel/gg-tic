@@ -477,6 +477,14 @@ class Ponte:
                 self._enviar("edicao_midia", fonte=fid, caminho=str(caminho), onda=servidor_video.publicar(onda))
             return
         tira, onda = self._arquivos_midia(caminho, info)   # 110 px: miniaturas grandes ficam nítidas
+
+        def fazer_onda() -> None:   # ao mesmo tempo que as miniaturas (antes era uma depois da outra)
+            try:
+                if info.get("tem_audio") and (self._cache_valido(onda) or edicao.onda_do_audio(caminho, onda)):
+                    self._enviar("edicao_midia", fonte=fid, caminho=str(caminho), onda=servidor_video.publicar(onda))
+            except Exception as exc:                              # noqa: BLE001
+                registro.warning("Sem onda do áudio (%s): %s", caminho.name, exc)
+        threading.Thread(target=fazer_onda, daemon=True).start()
         try:
             if not self._cache_valido(tira):   # cache vazio/corrompido não pode travar a miniatura p/ sempre
                 tira.unlink(missing_ok=True)
@@ -486,11 +494,6 @@ class Ponte:
             self._enviar("edicao_midia", fonte=fid, caminho=str(caminho), tira=servidor_video.publicar(tira))
         except Exception as exc:                                  # noqa: BLE001
             registro.warning("Sem tira de quadros (%s): %s", caminho.name, exc)
-        try:
-            if info.get("tem_audio") and (self._cache_valido(onda) or edicao.onda_do_audio(caminho, onda)):
-                self._enviar("edicao_midia", fonte=fid, caminho=str(caminho), onda=servidor_video.publicar(onda))
-        except Exception as exc:                                  # noqa: BLE001
-            registro.warning("Sem onda do áudio (%s): %s", caminho.name, exc)
         if recursos.precisa_proxy(info):
             self._pedir_proxy(fid, caminho, info)
 
@@ -1278,6 +1281,29 @@ class Ponte:
     # ------------------------------------------- recentes (menu)
     def recentes_listar(self) -> list[dict]:
         return recentes.listar()
+
+    def biblioteca_listar(self) -> dict:
+        """Tudo o que dá para reabrir: os recentes + os projetos .ggtic da pasta padrão que não estão nos recentes."""
+        itens = recentes.listar()
+        vistos = {os.path.normcase(i["caminho"]) for i in itens}
+        pasta = Path(self._prefs_autosalvar()["pasta"])
+        da_pasta = []
+        try:
+            arquivos = sorted((c for c in pasta.glob(f"*{projeto.EXTENSAO}") if c.is_file()),
+                              key=lambda c: c.stat().st_mtime, reverse=True)[:500]
+        except OSError:
+            arquivos = []
+        for c in arquivos:
+            if os.path.normcase(str(c)) in vistos:
+                continue
+            da_pasta.append({"tipo": "projeto", "caminho": str(c), "nome": c.name, "pasta": str(c.parent), "da_pasta": True,
+                             "quando": time.strftime("%Y-%m-%d %H:%M", time.localtime(c.stat().st_mtime))})
+        return {"itens": itens + da_pasta, "pasta_projetos": str(pasta)}
+
+    def recentes_mostrar(self, caminho: str) -> None:
+        c = Path(str(caminho))
+        if c.exists():
+            self._mostrar_no_explorador(c)
 
     def recentes_remover(self, caminho: str) -> list[dict]:
         recentes.remover(str(caminho))

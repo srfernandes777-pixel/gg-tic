@@ -147,9 +147,16 @@ def corrigir_trecho(trecho: dict, lista: list[str]) -> list[tuple[str, str]]:
 
 
 # ========================================================= as listas salvas
+# Na primeira vez a caixa já vem com palavras que ele costuma errar (mostra para que serve).
+# Depois de usada, vale o que a pessoa deixou, até vazio.
+EXEMPLO = "WhatsApp, YouTube, Instagram, TikTok, Wi-Fi"
+
+
 def carregar() -> dict:
-    v = modelos._ler_prefs().get("vocabulario") or {}
-    return {"atual": v.get("atual", ""), "listas": dict(sorted((v.get("listas") or {}).items(), key=lambda kv: kv[0].casefold()))}
+    prefs = modelos._ler_prefs()
+    v = prefs.get("vocabulario") or {}
+    atual = v.get("atual", EXEMPLO if "vocabulario" not in prefs else "")
+    return {"atual": atual, "listas": dict(sorted((v.get("listas") or {}).items(), key=lambda kv: kv[0].casefold()))}
 
 
 def _gravar(v: dict) -> None:

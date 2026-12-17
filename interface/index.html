@@ -69,9 +69,9 @@
        O "?v=" é só uma segunda proteção contra CSS/JS velho no cache: o main.py já apaga
        o cache da janela sozinho sempre que algum arquivo da interface muda. Pode deixar
        igual à VERSAO de legendas/config.py. -->
-  <link rel="stylesheet" href="fontes/fontes.css?v=2.1.0">
-  <link rel="stylesheet" href="estilo.css?v=2.1.0">
-  <link rel="stylesheet" href="video.css?v=2.1.0">
+  <link rel="stylesheet" href="fontes/fontes.css?v=2.2.0">
+  <link rel="stylesheet" href="estilo.css?v=2.2.0">
+  <link rel="stylesheet" href="video.css?v=2.2.0">
 </head>
 <!-- A classe do <body> diz em que fase estamos: preparar, transcrevendo, revisar, finalizando -->
 <body class="fase-preparar">
@@ -241,6 +241,7 @@
     <section id="menu-recentes" class="menu-recentes" hidden>
       <p class="menu-recentes-titulo">Recentes</p>
       <ul id="menu-recentes-lista"></ul>
+      <button type="button" class="rec-todos" id="rec-todos" title="Ver todos os trabalhos: buscar, filtrar e abrir (Ctrl+O)">Todos os trabalhos <b id="rec-total"></b> →</button>
     </section>
 
     <footer class="menu-rodape">
@@ -272,7 +273,7 @@
       <div class="av-arquivo" id="av-arquivo" hidden>
         <span class="av-arquivo-nome" id="av-nome"></span>
         <span class="av-arquivo-info" id="av-info"></span>
-        <button id="av-trocar" class="botao-pequeno" type="button">Trocar vídeo</button>
+        <button id="av-trocar" class="botao-pequeno" type="button" title="Trocar o vídeo principal">Trocar<span class="rl"> vídeo</span></button>
       </div>
       <div class="av-projeto">
         <span class="av-salvo-ancora">
@@ -291,8 +292,8 @@
             <p class="av-salvo-nota">Um projeto que você já salvou em outro lugar continua sendo salvo lá. Ctrl+Shift+S salva uma cópia com outro nome.</p>
           </div>
         </span>
-        <button id="av-abrir-projeto" class="botao-pequeno" type="button" title="Abrir um projeto salvo (Ctrl+O)">Abrir projeto</button>
-        <button id="av-versoes" class="botao-pequeno" type="button" title="Versões anteriores deste projeto">⟲ Versões</button>
+        <button id="av-abrir-projeto" class="botao-pequeno" type="button" title="Abrir um projeto salvo (Ctrl+O)">Abrir<span class="rl"> projeto</span></button>
+        <button id="av-versoes" class="botao-pequeno" type="button" title="Versões anteriores deste projeto">⟲<span class="rl"> Versões</span></button>
         <button id="av-salvar" class="botao-pequeno" type="button" title="Salvar o projeto (Ctrl+S) · Salvar como: Ctrl+Shift+S">Salvar</button>
         <span class="av-exp-ancora">
           <button id="av-abrir-exportar" class="botao-pequeno dourado av-btn-exportar" type="button" title="Exportar o vídeo final (Ctrl+E)" aria-haspopup="dialog" aria-expanded="false"><span id="av-btn-exportar-texto">Exportar</span> <i aria-hidden="true">▾</i><b class="av-btn-prog" id="av-btn-prog"></b></button>
@@ -406,22 +407,37 @@
         <p class="av-dica-palco" id="av-dica-palco"></p>
         <!-- medidores (Fase K) -->
         <div class="av-monitores" id="av-monitores" hidden>
-          <div class="av-mon-cab"><b>Medidores</b><button type="button" id="av-mon-fechar" aria-label="Fechar">×</button></div>
-          <div class="av-mon-som"><canvas id="av-mon-vu" width="70" height="120"></canvas>
-            <div><span>Som</span><b id="av-mon-db">— dB</b><small id="av-mon-pico">pico —</small></div></div>
-          <!-- os medidores de imagem ficam guardados: um de cada vez, só quando você escolhe -->
-          <div class="av-mon-escolha" role="tablist" aria-label="Medidor de imagem">
-            <span>Imagem</span>
-            <button type="button" role="tab" data-escopo="nada" title="Só o som">—</button>
-            <button type="button" role="tab" data-escopo="hist" title="Histograma (RGB)">Histograma</button>
-            <button type="button" role="tab" data-escopo="onda" title="Forma de onda do brilho">Onda</button>
-            <button type="button" role="tab" data-escopo="vetor" title="Vetorscópio (cor)">Vetor</button>
+          <!-- coluna estreita fixa no canto: o som (dB) sempre; as guias abrem o 2º medidor num cartão ao lado -->
+          <button type="button" class="av-mon-fechar" id="av-mon-fechar" title="Fechar os medidores" aria-label="Fechar">×</button>
+          <div class="av-mon-escolha" role="tablist" aria-label="Segundo medidor">
+            <button type="button" role="tab" data-escopo="hist" title="Histograma (RGB): quanto da imagem é escuro, médio ou claro. Clique de novo para esconder.">Histograma</button>
+            <button type="button" role="tab" data-escopo="onda" title="Forma de onda: o brilho, da esquerda para a direita da imagem. Clique de novo para esconder.">Onda</button>
+            <button type="button" role="tab" data-escopo="vetor" title="Vetorscópio: as cores e o quanto estão fortes (a linha dourada é o tom de pele). Clique de novo para esconder.">Vetor</button>
           </div>
-          <div class="av-mon-escopo" data-escopo="hist" hidden><canvas id="av-mon-hist" width="256" height="70"></canvas></div>
-          <div class="av-mon-escopo" data-escopo="onda" hidden><canvas id="av-mon-onda" width="256" height="90"></canvas></div>
-          <div class="av-mon-escopo" data-escopo="vetor" hidden><canvas id="av-mon-vetor" width="150" height="150"></canvas>
-            <small>a linha dourada é o tom de pele</small></div>
-          <p class="av-mon-nota" id="av-mon-nota" hidden>A cor é a da prévia (ajustes básicos). A prévia exata mostra o final.</p>
+          <div class="av-mon-som" title="Volume do que está tocando. O ideal fica perto de −6 dB; acima de −1 dB pode distorcer.">
+            <span class="av-mon-rot">Som</span>
+            <canvas id="av-mon-vu" width="96" height="300"></canvas>
+            <b id="av-mon-db">— dB</b><small id="av-mon-pico">pico —</small>
+          </div>
+          <div class="av-mon-cartao" id="av-mon-cartao">
+            <i class="canto c1"></i><i class="canto c2"></i><i class="canto c3"></i><i class="canto c4"></i>
+            <div class="av-mon-escopo" data-escopo="hist" hidden><p class="av-mon-rot">Histograma</p><canvas id="av-mon-hist" width="256" height="110"></canvas></div>
+            <div class="av-mon-escopo" data-escopo="onda" hidden><p class="av-mon-rot">Forma de onda</p><canvas id="av-mon-onda" width="256" height="130"></canvas></div>
+            <div class="av-mon-escopo" data-escopo="vetor" hidden><p class="av-mon-rot">Vetorscópio</p><canvas id="av-mon-vetor" width="180" height="180"></canvas>
+              <small>a linha dourada é o tom de pele</small></div>
+            <p class="av-mon-nota" id="av-mon-nota" title="A cor medida é a da prévia (ajustes básicos). A prévia exata (no botão da aba Cor) mostra o final.">cor da prévia ⓘ</p>
+          </div>
+        </div>
+        <!-- reprodução flutuando sobre o palco: ‹ quadro · ‹‹ 5 s · ‹‹‹ 30 s (cada um com sua seta) -->
+        <div class="av-controle" id="av-controle" role="group" aria-label="Reprodução">
+          <button type="button" class="av-passo rapido" data-passo="-30" title="Voltar 30 s (segure para repetir)"><svg viewBox="0 0 26 24" aria-hidden="true"><path d="M11 7 l-5 5 l5 5"/><path d="M16 7 l-5 5 l5 5"/><path d="M21 7 l-5 5 l5 5"/></svg></button>
+          <button type="button" class="av-passo" data-passo="-5" title="Voltar 5 s (segure para repetir)"><svg viewBox="0 0 21 24" aria-hidden="true"><path d="M11 7 l-5 5 l5 5"/><path d="M16 7 l-5 5 l5 5"/></svg></button>
+          <button type="button" class="av-passo lento" data-passo="-q" data-acao="quadroAnt" title="Um quadro para trás (segure para repetir)"><svg viewBox="0 0 16 24" aria-hidden="true"><path d="M11 7 l-5 5 l5 5"/></svg></button>
+        <button class="av-tocar" id="av-tocar" type="button" aria-label="Tocar"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button>
+        <span class="av-tempo"><b id="av-agora">00:00.0</b> / <span id="av-total">00:00</span></span>
+          <button type="button" class="av-passo lento" data-passo="q" data-acao="quadroProx" title="Um quadro para frente (segure para repetir)"><svg viewBox="0 0 16 24" aria-hidden="true"><path d="M6 7 l5 5 l-5 5"/></svg></button>
+          <button type="button" class="av-passo" data-passo="5" title="Avançar 5 s (segure para repetir)"><svg viewBox="0 0 21 24" aria-hidden="true"><path d="M6 7 l5 5 l-5 5"/><path d="M11 7 l5 5 l-5 5"/></svg></button>
+          <button type="button" class="av-passo rapido" data-passo="30" title="Avançar 30 s (segure para repetir)"><svg viewBox="0 0 26 24" aria-hidden="true"><path d="M6 7 l5 5 l-5 5"/><path d="M11 7 l5 5 l-5 5"/><path d="M16 7 l5 5 l-5 5"/></svg></button>
         </div>
         <button class="av-botao-cheia" id="av-botao-cheia" type="button" title="Prévia em tela cheia (Esc sai)" aria-label="Tela cheia">⛶</button>
         <!-- controles da tela cheia (somem sozinhos quando o mouse para) -->
@@ -464,7 +480,7 @@
         </div>
 
         <div class="av-painel" data-painel="formato">
-          <p class="rotulo">Ritmo <span class="av-nota">formato + câmera sutil, de uma vez</span></p>
+          <p class="rotulo" title="Formato + câmera sutil, de uma vez.">Ritmo</p>
           <div class="av-ritmos" id="av-ritmos">
             <button type="button" data-ritmo="curto" title="9:16, cada clipe com um zoom lento alternando (aproxima / afasta), para prender a atenção"><b>⚡ Corte curto</b><span>9:16 · zoom alternado</span></button>
             <button type="button" data-ritmo="tutorial" title="Formato original e câmera parada: nada distrai da tela ou do que é mostrado"><b>◧ Tutorial</b><span>original · câmera parada</span></button>
@@ -503,7 +519,7 @@
         </div>
 
         <div class="av-painel" data-painel="cor" hidden>
-          <p class="rotulo">Tons <span class="av-nota">a prévia é aproximada; o arquivo final usa o FFmpeg</span></p>
+          <p class="rotulo" title="A prévia é aproximada; o arquivo final usa o FFmpeg.">Tons</p>
           <div class="av-tons" id="av-tons"></div>
           <div class="av-ajustes" id="av-ajustes"></div>
           <details class="av-avancado" id="av-avancado">
@@ -533,8 +549,6 @@
       </aside>
 
       <div class="av-transporte">
-        <button class="av-tocar" id="av-tocar" type="button" aria-label="Tocar"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button>
-        <span class="av-tempo"><b id="av-agora">00:00.0</b> / <span id="av-total">00:00</span></span>
         <span class="av-tempo-final" id="av-tempo-final"></span>
         <div class="av-ferramentas" role="toolbar" aria-label="Ferramentas da linha do tempo">
           <div class="av-grupo" aria-label="Cortar">
@@ -574,6 +588,8 @@
         </div>
       </div>
 
+      <div class="av-divisa" id="av-divisa" role="separator" aria-orientation="horizontal" tabindex="0"
+           aria-label="Divisa entre o vídeo e a linha do tempo" title="Arraste: mais faixas ou vídeo maior · duplo clique: automático"></div>
       <div class="av-linha" id="av-linha">
         <div class="av-trilha" id="av-trilha">
           <div class="av-faixa av-regua-faixa"><span class="av-nome-faixa"></span><div class="av-regua" id="av-regua"></div></div>
@@ -737,6 +753,38 @@
   </div>
 
   <!-- sobre: licença, privacidade e apoio ao projeto -->
+  <!-- biblioteca: todos os trabalhos (recentes + projetos da pasta padrão) -->
+  <div id="janela-trabalhos" class="modal modal-trabalhos" hidden>
+    <div class="modal-caixa" role="dialog" aria-labelledby="titulo-trabalhos">
+      <div class="bib-topo">
+        <div>
+          <h2 id="titulo-trabalhos">Seus trabalhos</h2>
+          <p class="sub" id="bib-sub"></p>
+        </div>
+        <button type="button" class="av-exp-fechar" id="bib-fechar" aria-label="Fechar (Esc)">×</button>
+      </div>
+      <div class="bib-barra">
+        <input type="search" id="bib-busca" placeholder="Buscar pelo nome ou pela pasta…" autocomplete="off" aria-label="Buscar">
+        <div class="bib-filtros" role="tablist" aria-label="Tipo">
+          <button type="button" data-filtro="todos" aria-selected="true">Todos</button>
+          <button type="button" data-filtro="projeto">◆ Projetos</button>
+          <button type="button" data-filtro="legendas">❡ Legendas</button>
+          <button type="button" data-filtro="video">▶ Vídeos</button>
+        </div>
+        <select id="bib-ordem" aria-label="Ordem">
+          <option value="data">Mais recentes</option>
+          <option value="nome">Nome (A–Z)</option>
+        </select>
+      </div>
+      <ul class="bib-lista" id="bib-lista" role="listbox" aria-label="Trabalhos"></ul>
+      <p class="bib-vazio" id="bib-vazio" hidden></p>
+      <div class="modal-rodape">
+        <span>↑ ↓ escolher · Enter abrir · Esc fechar</span>
+        <button type="button" class="link" id="bib-pasta">abrir a pasta dos projetos</button>
+      </div>
+    </div>
+  </div>
+
   <div id="janela-sobre" class="modal modal-sobre" hidden>
     <div class="modal-caixa" role="dialog" aria-labelledby="titulo-sobre">
       <div class="sobre-topo">
@@ -901,7 +949,7 @@
         <button id="rec-legendas-descartar" class="rec-fechar" type="button" title="Descartar este rascunho" aria-label="Descartar">×</button>
       </p>
       <div class="botoes-video">
-        <button id="btn-video" class="escolher-video" type="button">
+        <button id="btn-video" class="escolher-video" type="button" title="Escolha o vídeo (ou o áudio) para legendar. Também dá para arrastar o arquivo para cá.">
           <span class="escolher-icone" aria-hidden="true">＋</span>
           <span class="escolher-textos">
             <span id="video-nome" class="video-nome">Escolher um vídeo</span>
@@ -955,11 +1003,11 @@
       <h2><span class="numeral">II</span> A escuta</h2>
       <div class="linha-escolhas">
         <div class="campo">
-          <span class="rotulo">Modelo <button id="btn-modelos" class="link link-gerenciar" type="button">gerenciar</button></span>
+          <span class="rotulo" title="O “ouvido” que transcreve. Os maiores acertam mais e demoram mais.">Modelo <button id="btn-modelos" class="link link-gerenciar" type="button" title="Baixar, apagar e ver o tamanho de cada modelo">gerenciar</button></span>
           <div id="grupo-modelo" class="pilulas" role="radiogroup"></div>
         </div>
         <div class="campo">
-          <span class="rotulo">Idioma da fala</span>
+          <span class="rotulo" title="A língua falada no vídeo (não a da legenda).">Idioma da fala</span>
           <div id="grupo-idioma" class="pilulas" role="radiogroup"></div>
         </div>
       </div>
@@ -967,7 +1015,7 @@
       <!-- vocabulário: nomes e termos que o Whisper costuma errar -->
       <details id="vocabulario" class="vocabulario">
         <summary>
-          <span class="rotulo">Vocabulário</span>
+          <span class="rotulo" title="Nomes e termos que ele costuma errar. Ele passa a preferir essas grafias.">Vocabulário</span>
           <span id="vocab-resumo" class="vocab-resumo">nomes e termos que ele costuma errar</span>
         </summary>
         <div class="vocab-corpo">
@@ -975,9 +1023,9 @@
                     placeholder="Um por linha ou separados por vírgula:&#10;Kratos, Atreus, Hyrule&#10;Nietzsche, Schopenhauer&#10;Dark Souls"></textarea>
           <div class="vocab-barra">
             <select id="vocab-listas" title="Listas salvas"><option value="">Listas salvas…</option></select>
-            <button id="btn-vocab-salvar" class="botao-pequeno" type="button">Salvar como lista</button>
-            <button id="btn-vocab-excluir" class="botao-pequeno perigo" type="button" hidden>Excluir lista</button>
-            <button id="btn-vocab-limpar" class="link" type="button">limpar</button>
+            <button id="btn-vocab-salvar" class="botao-pequeno" type="button" title="Guarda estas palavras com um nome, para usar de novo em outros vídeos">Salvar como lista</button>
+            <button id="btn-vocab-excluir" class="botao-pequeno perigo" type="button" hidden title="Apaga a lista escolhida (as palavras na caixa continuam)">Excluir lista</button>
+            <button id="btn-vocab-limpar" class="link" type="button" title="Esvazia a caixa de palavras">limpar</button>
           </div>
           <p class="vocab-dica">O Whisper passa a preferir essas grafias, e depois o GG-TIC corrige
             as parecidas (<i>Cratos → Kratos</i>). Use para nomes próprios, termos de jogos e palavras inventadas.</p>
@@ -1034,7 +1082,7 @@
       <!-- a aparência (no editor largo: coluna da esquerda) -->
       <div class="obra-aparencia">
       <div class="campo campo-plataformas">
-        <span class="rotulo">Modelo pronto <em class="nota-sempre">um clique ajusta estilo, altura, karaokê e saída</em></span>
+        <span class="rotulo" title="Um clique ajusta estilo, altura, karaokê e saída.">Modelo pronto</span>
         <div id="grupo-plataforma" class="pilulas plataformas">
           <button class="pilula" type="button" data-valor="youtube" title="Vídeo deitado: .srt para enviar ao YouTube (quem assiste liga e desliga), legenda embaixo"><i class="forma-tela deitada" aria-hidden="true"></i>YouTube</button>
           <button class="pilula" type="button" data-valor="shorts" title="Em pé: legenda queimada, acima do título e longe dos botões"><i class="forma-tela em-pe" aria-hidden="true"></i>Shorts</button>
@@ -1044,7 +1092,7 @@
       </div>
 
       <div class="campo campo-plataformas campo-ritmo">
-        <span class="rotulo">Ritmo <em class="nota-sempre">quanto texto por vez, destaque e movimento da legenda</em></span>
+        <span class="rotulo" title="Quanto texto por vez, destaque e movimento da legenda.">Ritmo</span>
         <div id="grupo-ritmo" class="pilulas plataformas">
           <button class="pilula" type="button" data-valor="curto" title="Corte curto (vertical): 2 a 3 palavras por vez, palavra em destaque, entrada com zoom, longe dos botões do app">⚡ Corte curto</button>
           <button class="pilula" type="button" data-valor="tutorial" title="Tutorial: frases claras de até 2 linhas, letra sóbria, entrada suave, embaixo">◧ Tutorial</button>
@@ -1054,7 +1102,7 @@
       </div>
 
       <div class="campo campo-estilo">
-        <span class="rotulo">Estilo da legenda <em class="nota">vale para o vídeo queimado e o .ass</em>
+        <span class="rotulo" title="Vale para o vídeo queimado e o .ass.">Estilo da legenda
           <span class="estilos-acoes">
             <button id="btn-estilo-editar" class="link" type="button" title="Mudar cores, tamanho, contorno, caixa…">✎ personalizar</button>
             <button id="btn-estilo-novo" class="link" type="button">+ novo</button>
@@ -1066,7 +1114,7 @@
 
       <div class="linha-ajustes linha-karaoke so-revisao">
         <div class="campo">
-          <span class="rotulo">Karaokê <em class="nota-sempre">a palavra dita acende</em></span>
+          <span class="rotulo" title="A palavra dita acende.">Karaokê</span>
           <div class="karaoke-linha">
             <div id="grupo-karaoke" class="pilulas" role="radiogroup"></div>
             <label class="seletor-cor" id="seletor-cor" title="Cor do destaque">
@@ -1086,17 +1134,17 @@
       <div class="obra-saida">
 
       <div class="campo campo-animacao">
-        <span class="rotulo">Animação <em class="nota-sempre">como cada legenda entra e sai</em></span>
+        <span class="rotulo" title="Como cada legenda entra e sai.">Animação</span>
         <div id="grupo-animacao" class="pilulas" role="radiogroup"></div>
       </div>
 
       <div class="linha-ajustes linha-saida">
         <div class="campo">
-          <span class="rotulo">Arquivos</span>
+          <span class="rotulo" title="Quais arquivos de legenda salvar ao lado do vídeo. Dá para marcar mais de um.">Arquivos</span>
           <div id="grupo-arquivos" class="pilulas" role="group"></div>
         </div>
         <div class="campo">
-          <span class="rotulo">Queimar no vídeo</span>
+          <span class="rotulo" title="Gravar a legenda dentro de um novo vídeo (ela fica sempre visível, em qualquer lugar).">Queimar no vídeo</span>
           <div id="grupo-saida" class="pilulas" role="radiogroup"></div>
         </div>
       </div>
@@ -1169,8 +1217,8 @@
   <div id="selo-ensaio" class="selo-ensaio" hidden>modo de ensaio</div>
 
   <!-- ?v= = versão do programa (cache-busting; ver o comentário no <head>) -->
-  <script src="app.js?v=2.1.0"></script>
-  <script src="video.js?v=2.1.0"></script>
-  <script src="tutorial.js?v=2.1.0"></script>
+  <script src="app.js?v=2.2.0"></script>
+  <script src="video.js?v=2.2.0"></script>
+  <script src="tutorial.js?v=2.2.0"></script>
 </body>
 </html>
