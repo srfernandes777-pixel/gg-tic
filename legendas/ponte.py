@@ -22,10 +22,12 @@ Eventos que a página recebe (campo "tipo"):
   previa      → andamento da cópia leve para o player (quando o original não toca)
 """
 
+import base64
 import hashlib
 import json
 import logging
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -38,7 +40,7 @@ from pathlib import Path
 import webview
 import webview.util
 
-from . import blindagem, config, diagnostico, kit, momentos, erros, estilos, ffmpeg_utils, hardware, modelos, pipeline, servidor_video, texto, trabalhador, vocabulario, importar, edicao, projeto, recentes, rascunho_legendas, recursos, ortografia, ia, plugins, atualizacao
+from . import blindagem, config, falas, diagnostico, kit, momentos, erros, estilos, ffmpeg_utils, hardware, modelos, pipeline, servidor_video, texto, trabalhador, vocabulario, importar, edicao, projeto, recentes, rascunho_legendas, recursos, ortografia, ia, plugins, atualizacao
 
 registro = logging.getLogger("gg-tic.ponte")
 
@@ -563,7 +565,7 @@ class Ponte:
     # ------------------------------------------- exportação em segundo plano (Fase K)
     # Cada "Exportar" entra numa fila e o FFmpeg roda com prioridade baixa: dá para continuar
     # editando (e até abrir outro projeto) enquanto exporta. A fila guarda uma cópia do projeto.
-    def edicao_exportar(self, projeto: dict, destino: str | None = None) -> str | None:
+    def edicao_exportar(self, projeto: dict, destino: str | None = None, sufixo: str | None = None) -> str | None:
         principal = getattr(self, "_edicao_principal", None)
         if not principal:
             return None
@@ -571,7 +573,9 @@ class Ponte:
             self._fila_exp, self._trava_exp, self._n_exp, self._exp_ativo = [], threading.Lock(), 0, False
         with self._trava_exp:
             self._n_exp += 1
-            tarefa = {"id": f"e{self._n_exp}", "projeto": projeto, "destino": destino, "fontes": dict(self._fontes),
+            # sufixo: o fim do nome do arquivo (ex.: " - short 2"); sem ele, "_editado"
+            sufixo = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", str(sufixo))[:60] if sufixo else "_editado"
+            tarefa = {"id": f"e{self._n_exp}", "projeto": projeto, "destino": destino, "fontes": dict(self._fontes), "sufixo": sufixo,
                       "principal": principal, "cancelar": False, "estado": "na fila", "valor": 0.0}
             self._fila_exp.append(tarefa)
             iniciar = not self._exp_ativo
@@ -625,6 +629,7 @@ class Ponte:
             blindagem.conferir_tarefa(entradas, pasta, espaco_bytes=blindagem.tamanho(principal))
             saida = edicao.exportar(
                 projeto_, tarefa["fontes"], pasta, principal.stem,
+                sufixo=tarefa.get("sufixo", "_editado"),
                 ao_progresso=progresso,
                 foi_cancelado=lambda: tarefa["cancelar"] or getattr(self, "_fechada", False),
                 log=lambda t: registro.info(t),
@@ -796,6 +801,55 @@ class Ponte:
                     continue
             saida[fid] = self._cache_momentos[chave]
         return saida
+
+    # ------------------------------------------- editar o vídeo pelo texto (falas palavra por palavra)
+    def edicao_falas(self, fid: str, modelo: str | None = None, so_cache: bool = False) -> dict:
+        """Já transcrito: devolve as palavras na hora. Senão começa a transcrever e avisa por eventos
+        "edicao_falas" (progresso e fim). Usa o modelo padrão das Legendas e o vocabulário atual."""
+        if fid not in self._fontes:
+            return {"problema": {"titulo": "Arquivo não encontrado", "mensagem": "Este clipe não está mais na Mídia."}}
+        caminho, info = self._fontes[fid]
+        caminho = Path(caminho)
+        if info.get("imagem") or not info.get("tem_audio"):
+            return {"problema": {"titulo": "Sem falas", "mensagem": "Este clipe não tem som para transcrever."}}
+        modelo = modelo or modelos.modelo_padrao()
+        pronto = falas.em_cache(caminho, modelo)
+        if pronto and isinstance(pronto.get("palavras"), list):
+            return {"pronto": True, "fonte": fid, **pronto}
+        if so_cache:
+            return {"nada": True, "modelo": modelo}
+        if not modelos.baixado(modelo):
+            return {"problema": {"titulo": "Falta o modelo de transcrição",
+                                 "mensagem": f"O modelo “{modelo}” ainda não foi baixado.",
+                                 "dica": "No ateliê de Legendas, em Modelo → gerenciar, baixe um modelo (o “small” é um bom começo)."}}
+        if getattr(self, "_falas_ocupado", False):
+            return {"problema": {"titulo": "Já estou ouvindo outro vídeo", "mensagem": "Espere terminar ou cancele."}}
+        self._falas_ocupado, self._falas_cancelar = True, False
+        ultimo = [0.0]
+
+        def progresso(v: float, texto: str) -> None:
+            if v - ultimo[0] >= 0.01 or v >= 1 or v < ultimo[0]:
+                ultimo[0] = v
+                self._enviar("edicao_falas", etapa="progresso", fonte=fid, valor=round(v, 3), texto=texto)
+
+        def rodar() -> None:
+            try:
+                termos = vocabulario.termos(vocabulario.carregar().get("atual"))
+                r = falas.transcrever(caminho, info.get("duracao", 0), modelo, None, progresso,
+                                      lambda: self._falas_cancelar, termos)
+                self._enviar("edicao_falas", etapa="fim", fonte=fid, ok=True, **r)
+            except falas.Cancelado:
+                self._enviar("edicao_falas", etapa="fim", fonte=fid, ok=False, cancelado=True)
+            except Exception as exc:                          # noqa: BLE001
+                registro.exception("Falas de %s falharam", caminho.name)
+                self._enviar("edicao_falas", etapa="fim", fonte=fid, ok=False, problema=erros.traduzir(exc).para_tela())
+            finally:
+                self._falas_ocupado = False
+        threading.Thread(target=rodar, daemon=True).start()
+        return {"comecou": True, "modelo": modelo}
+
+    def edicao_falas_cancelar(self) -> None:
+        self._falas_cancelar = True
 
     # ------------------------------------------- salvamento automático (pasta padrão)
     def _prefs_autosalvar(self) -> dict:
@@ -1280,7 +1334,43 @@ class Ponte:
 
     # ------------------------------------------- recentes (menu)
     def recentes_listar(self) -> list[dict]:
-        return recentes.listar()
+        return self._com_miniaturas(recentes.listar())
+
+    # ------------------------------------------- miniaturas dos projetos (capa ou um quadro do vídeo)
+    @staticmethod
+    def _miniatura_de(caminho) -> Path:
+        chave = hashlib.sha1(os.path.normcase(str(caminho)).encode("utf-8")).hexdigest()[:16]
+        return diagnostico.PASTA / "miniaturas" / f"{chave}.jpg"
+
+    def _com_miniaturas(self, itens: list[dict]) -> list[dict]:
+        for it in itens:
+            if it.get("tipo") == "projeto":
+                m = self._miniatura_de(it["caminho"])
+                if m.is_file():
+                    try:
+                        it["miniatura"] = servidor_video.publicar(m)
+                    except Exception:                       # noqa: BLE001
+                        pass
+        return itens
+
+    def projeto_miniatura(self, caminho: str, imagem: str | None = None, capa: str | None = None) -> bool:
+        """Guarda a miniatura do projeto para a lista de trabalhos: a capa escolhida (se houver) ou o quadro
+        que a tela mandou (data URL em JPEG)."""
+        destino = self._miniatura_de(caminho)
+        try:
+            destino.parent.mkdir(parents=True, exist_ok=True)
+            if capa and Path(capa).is_file():
+                ffmpeg_utils._rodar(["ffmpeg", "-y", "-v", "error", "-i", str(capa), "-vf", "scale=360:-2",
+                                     "-frames:v", "1", "-q:v", "4", str(destino)])
+                return True
+            if imagem and imagem.startswith("data:image/jpeg;base64,"):
+                dados = base64.b64decode(imagem.split(",", 1)[1])
+                if len(dados) < 2_000_000:
+                    blindagem.gravar_atomico(destino, dados)
+                    return True
+        except Exception as exc:                            # noqa: BLE001
+            registro.info("Sem miniatura para %s: %s", caminho, exc)
+        return False
 
     def biblioteca_listar(self) -> dict:
         """Tudo o que dá para reabrir: os recentes + os projetos .ggtic da pasta padrão que não estão nos recentes."""
@@ -1298,7 +1388,7 @@ class Ponte:
                 continue
             da_pasta.append({"tipo": "projeto", "caminho": str(c), "nome": c.name, "pasta": str(c.parent), "da_pasta": True,
                              "quando": time.strftime("%Y-%m-%d %H:%M", time.localtime(c.stat().st_mtime))})
-        return {"itens": itens + da_pasta, "pasta_projetos": str(pasta)}
+        return {"itens": self._com_miniaturas(itens + da_pasta), "pasta_projetos": str(pasta)}
 
     def recentes_mostrar(self, caminho: str) -> None:
         c = Path(str(caminho))

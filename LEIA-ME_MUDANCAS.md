@@ -1,3 +1,73 @@
+# Versão 2.3.0 — Editar pelo texto, Shorts, capítulos e volume certo
+
+## Correções da revisão antes de publicar
+- **A biblioteca de estilos (Legendas) voltava vazia** desde a 2.1.1: a janela "Seus trabalhos" tinha uma
+  função com o mesmo nome e passava por cima da dos estilos. Separadas (`desenharTrabalhos`).
+- Com a lupa ligada e o mouse sobre o vídeo, Espaço agora para a gravação de narração (antes virava "mover a vista").
+- Limpeza: imports sem uso no Python, variáveis sem uso no JS; os cursores antigos (pena.png, mao-*.png)
+  saíram; o script que desenha os cursores foi para `ferramentas/` (não vai no instalador).
+
+## Novas ferramentas
+- **Cortar todas as pausas com um clique** (aba Falas → Limpeza rápida): escolha a partir de quanto é
+  pausa (0,4 a 2 s) e quanto respiro deixar (0 a 0,5 s). Funciona **sem transcrever** (procura os
+  silêncios no som) e, com as falas, usa o tempo exato das palavras e tira também “é”, “hã”, “hum”
+  (e “tipo”, se marcar). Ctrl+Z desfaz tudo de uma vez.
+- **Volume certo para cada plataforma** (Exportar → Volume): −14 LUFS (YouTube, Instagram, TikTok),
+  −16 (podcast) ou −23 (TV). Vídeo baixo sobe, alto desce sem perder força, pico máximo −1,5 dB.
+  Os presets YouTube, Shorts, Reels e TikTok já vêm com −14. (Conferido: um vídeo em −48 LUFS saiu em −14,0.)
+- **Vários Shorts de um vídeo longo** (aba Falas → ▮ Shorts): acha de 3 a 5 trechos de 30 a 60 s
+  que começam e terminam em frase inteira, com nota por fala corrida, começo forte (pergunta,
+  exclamação) e picos de energia do som. Dá para ver cada um no palco, desmarcar e exportar todos
+  de uma vez em 9:16, com legenda queimada (poucas palavras por vez), ritmo “Corte curto” e som em
+  −14 LUFS. Os arquivos saem como “… - short 1.mp4”, “… - short 2.mp4”.
+- **Capítulos do YouTube** (aba Falas → ☰ Capítulos): lista “00:00 Título” pronta para colar.
+  Os marcadores com nome viram capítulos; o resto sai das maiores pausas, com o começo da frase como
+  título. Segue as regras do YouTube (começa em 00:00, partes de 10 s ou mais) e avisa se faltar.
+
+## Cursor novo: a pena da logo
+- O cursor agora é **a pena da logo**: pluma dourada curvando para cima e bico de caneta-tinteiro com
+  o furo de tinta verde. A ponta do bico é onde clica; sobre o que é clicável, aparece uma gota de tinta verde.
+- **Família inteira no mesmo desenho dourado:** texto, aparar (↔), volume (↕), esticar (diagonais),
+  mover, pegar/arrastar (mão) e conta-gotas. Nítidos em telas comuns e em 125%/150% (imagens 1x e 2x).
+- Em **Desempenho → Cursor do mouse** dá para escolher: Pena da logo (padrão), Seta dourada ou Do sistema.
+  O app lembra a escolha.
+
+## Editor
+- **Lupa da prévia:** a roda do mouse aproxima a VISTA onde o mouse está (até 800%), sem mudar o
+  vídeo final; **Espaço + arrastar** (ou o botão do meio) move a vista, como no Photoshop. Espaço
+  sozinho continua sendo play/pausa. O selo “⌕ 230% · voltar” volta a 100%. Ctrl + roda continua
+  sendo o “Aproximar” do enquadramento.
+- **Alças da moldura só depois de clicar no vídeo** (clicar fora ou Esc esconde).
+- **Barra de ferramentas mais compacta** (botões de 30 px): sobra mais altura para o vídeo.
+- **Régua da linha do tempo não treme mais:** numa certa altura da divisória a barra de rolagem
+  aparecia e sumia sem parar; agora o espaço dela fica reservado.
+- Miniaturas: vídeos curtos com um quadro-chave só não ficam mais sem tira.
+
+## Menu
+- **Cartões sempre no mesmo lugar**, com ou sem trabalhos.
+- **“Seus trabalhos” virou um botão só**, com as últimas capas em leque e o último trabalho; abre a
+  janela com todos. Na janela, cada projeto mostra a **capa** (a que você salvou na aba Capa ou, se
+  não salvou, um quadro do vídeo), guardada a cada salvamento.
+- **Artes dos cartões mais refinadas:** cantoneiras douradas, vinheta e faixa de cinema na tela das
+  Legendas, **pena igual à da logo** (pluma dourada com bico de caneta-tinteiro e tinta verde) e a
+  tesoura do Vídeo com lâminas e argolas como as da logo.
+
+## Editar o vídeo pelo texto
+
+- **Aba nova "Falas" no ateliê de Vídeo:** o GG-TIC escuta o vídeo (o mesmo Whisper das Legendas,
+  no seu computador) e escreve tudo o que é dito, palavra por palavra, na ordem do vídeo final.
+  - **Clique numa palavra** e a agulha vai até ela; tocando, a palavra dita fica acesa e o texto acompanha.
+  - **Arraste para escolher** (ou Shift+clique) e aperte **Delete**: aquele pedaço sai do vídeo e o
+    resto fecha o buraco. Os cortes caem no meio do silêncio entre as palavras, para não "comer" sílabas.
+  - As palavras cortadas continuam no texto, **riscadas, no lugar de onde saíram**. Escolha e aperte
+    **Enter** (ou "Restaurar") para devolver; devolvendo o buraco todo, os dois pedaços voltam a ser um clipe só.
+  - **Tirar "é/hã"**: corta de uma vez as hesitações (marcadas em amarelo).
+  - **Pausas**: os silêncios maiores que 0,8 s aparecem como ⏸ no texto; dá para cortar um por um
+    ou encurtar todos (fica um respiro de 0,24 s).
+  - O ✂ vermelho mostra onde o vídeo pula. Textos, sobreposições e músicas depois do corte andam junto.
+  - Tudo desfaz com Ctrl+Z. A transcrição fica guardada: abrir de novo é instantâneo.
+  - Novo módulo `legendas/falas.py`; na ponte, `edicao_falas` e `edicao_falas_cancelar`.
+
 # Versão 2.2.1 — Narração sem janela no caminho, moldura livre do vídeo
 
 - **Gravar narração:** a janela agora serve só para começar. Ao clicar na bolinha vermelha ela some;

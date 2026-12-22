@@ -25,8 +25,7 @@
   --sem-serifa: "Inter", "Segoe UI", system-ui, sans-serif;
 
   /* Cursores: a pena (geral) e a pena com brilho (clicável) */
-  --cursor:        -webkit-image-set(url("cursores/pena.png") 1x, url("cursores/pena@2x.png") 2x) 2 29, auto;
-  --cursor-clique: -webkit-image-set(url("cursores/pena-clique.png") 1x, url("cursores/pena-clique@2x.png") 2x) 2 29, pointer;
+  /* cursores: ver o bloco "cursores Ateliê" no fim deste arquivo */
 
   /* Medidas */
   --raio: 10px;
@@ -38,7 +37,7 @@
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { height: 100%; overflow-x: hidden; }
 html { cursor: var(--cursor); }
-input[type=text], input[type=search], input:not([type]), textarea, [contenteditable="true"] { cursor: text; }
+input[type=text], input[type=search], input:not([type]), textarea, [contenteditable="true"] { cursor: var(--c-texto); }
 input[type=range], select, summary, label:has(input[type=checkbox]) { cursor: var(--cursor-clique); }
 
 body {
@@ -1716,7 +1715,7 @@ body.modo-editor .campo-estilo .estilos-acoes { white-space: nowrap; }
 .bib-filtros button { min-height: 30px; padding: 0 11px; border-radius: 8px; background: none; border: 0; color: var(--papel-suave); font-size: 12.5px; cursor: var(--cursor-clique, pointer); }
 .bib-filtros button[aria-selected="true"] { background: var(--ouro); color: var(--tinta); font-weight: 600; }
 .bib-lista { list-style: none; margin: 0; padding: 0 4px 0 0; flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
-.bib-item { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto auto; align-items: center; gap: 12px;
+.bib-item { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto auto; align-items: center; gap: 12px;
   padding: 9px 10px 9px 12px; border-radius: 10px; border: 1px solid transparent; cursor: var(--cursor-clique, pointer); }
 .bib-item:hover { background: rgba(201,166,107,.05); }
 .bib-item.foco { border-color: var(--ouro-escuro); background: rgba(201,166,107,.08); }
@@ -1749,3 +1748,91 @@ body.modo-editor .campo-estilo .estilos-acoes { white-space: nowrap; }
 .dica-gg.visivel { opacity: 1; transform: none; }
 .dica-gg.medindo { transition: none; visibility: hidden; }
 .dica-gg kbd { margin-left: 8px; font-size: 11px; padding: 1px 6px; color: var(--ouro-claro); border: 1px solid var(--ouro-escuro); border-radius: 4px; }
+
+/* ===== seus trabalhos: um botão só, com as capas em leque (o espaço fica reservado mesmo vazio) ===== */
+.menu-recentes { justify-content: center; margin-top: -10px; min-height: 74px; }
+.menu-recentes.vazio { visibility: hidden; }
+.rec-grande { display: inline-flex; align-items: center; gap: 18px; padding: 12px 22px 12px 16px; border-radius: 16px;
+  background: linear-gradient(180deg, rgba(201,166,107,.09), rgba(201,166,107,.03)); border: 1px solid rgba(201,166,107,.32);
+  color: var(--papel); cursor: var(--cursor-clique, pointer); box-shadow: 0 10px 30px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.04);
+  transition: border-color .2s, transform .2s, box-shadow .2s, background .2s; font-size: 14px; }
+.rec-grande:hover, .rec-grande:focus-visible { border-color: var(--ouro); transform: translateY(-2px);
+  background: linear-gradient(180deg, rgba(201,166,107,.15), rgba(201,166,107,.05)); box-shadow: 0 16px 40px rgba(0,0,0,.45), 0 0 0 4px rgba(201,166,107,.08); }
+.rec-capas { position: relative; width: 92px; height: 50px; flex: none; }
+.rec-capa { position: absolute; top: 4px; width: 66px; height: 42px; border-radius: 6px; background: #1a1612 center / cover no-repeat;
+  border: 1px solid rgba(201,166,107,.45); box-shadow: 0 6px 14px rgba(0,0,0,.5); display: flex; align-items: center; justify-content: center;
+  color: var(--ouro); font-size: 17px; transition: transform .25s; }
+.rec-capa.c0 { left: 26px; z-index: 3; }
+.rec-capa.c1 { left: 13px; z-index: 2; transform: rotate(-6deg) scale(.94); opacity: .85; }
+.rec-capa.c2 { left: 0; z-index: 1; transform: rotate(-12deg) scale(.88); opacity: .65; }
+.rec-grande:hover .rec-capa.c1 { transform: rotate(-9deg) translateX(-4px) scale(.94); }
+.rec-grande:hover .rec-capa.c2 { transform: rotate(-16deg) translateX(-8px) scale(.88); }
+.rec-texto { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; min-width: 0; }
+.rec-texto b { font-family: var(--serifada); font-size: 21px; font-weight: 500; letter-spacing: .01em; }
+.rec-texto b em { font-style: normal; color: var(--ouro-claro); font-size: 16px; }
+.rec-texto small { font-size: 12px; color: var(--papel-suave); max-width: 380px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rec-seta { font-style: normal; color: var(--ouro); font-size: 20px; transition: transform .2s; }
+.rec-grande:hover .rec-seta { transform: translateX(4px); }
+/* na janela de trabalhos: a capa no lugar do ícone */
+.bib-capa { width: 64px; height: 40px; flex: none; border-radius: 6px; background: #1a1612 center / cover no-repeat;
+  border: 1px solid rgba(201,166,107,.3); display: inline-flex; align-items: center; justify-content: center; color: var(--ouro); font-size: 16px; }
+.menu-recentes { height: 86px; min-height: 86px; }
+.menu-recentes .rec-grande { margin: 0 auto; }
+.menu-recentes .rec-grande { align-self: center; border-style: solid; padding: 12px 22px 12px 16px; }
+.menu-recentes .rec-grande b { color: var(--papel); }
+.menu-recentes ul[hidden] { display: none !important; }
+
+/* capítulos do YouTube */
+.modal-capitulos .modal-caixa { width: min(560px, 92vw); }
+#cap-texto { width: 100%; box-sizing: border-box; margin-top: 10px; padding: 12px 14px; border-radius: 10px; resize: vertical;
+  background: #12100e; border: 1px solid var(--borda); color: var(--papel); font: 14px/1.7 ui-monospace, "Cascadia Mono", Consolas, monospace; }
+.cap-aviso { margin: 8px 0 0; font-size: 12.5px; color: var(--ouro-claro); min-height: 1em; }
+.modal-capitulos .acoes-modal { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+.cap-dica { margin-right: auto; font-size: 12px; color: var(--papel-apagado); }
+.modal-capitulos { z-index: 58; }
+
+/* Shorts */
+.modal-shorts { z-index: 58; }
+.modal-shorts .modal-caixa { width: min(640px, 94vw); }
+.sh-lista { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; max-height: 46vh; overflow-y: auto; }
+.sh-item { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 10px;
+  border: 1px solid var(--borda); background: rgba(255,255,255,.015); opacity: .6; transition: opacity .15s, border-color .15s; }
+.sh-item.marcado { opacity: 1; border-color: rgba(201,166,107,.4); }
+.sh-info { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.sh-info b { font-weight: 600; font-size: 13.5px; } .sh-info b em { font-style: normal; color: var(--ouro-claro); font-weight: 500; margin-left: 4px; }
+.sh-info q { font-family: var(--serifada); font-style: italic; font-size: 14px; color: var(--papel-suave); quotes: "“" "”"; }
+.sh-motivos { display: flex; flex-wrap: wrap; gap: 4px; }
+.sh-motivos i { font-style: normal; font-size: 11px; padding: 1px 7px; border-radius: 999px; background: rgba(201,166,107,.12); color: var(--ouro-claro); }
+.sh-opcoes { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 12px; font-size: 13px; color: var(--papel-suave); }
+.sh-opcoes input { vertical-align: -2px; margin-right: 5px; }
+.modal-shorts .acoes-modal { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+.sh-item input, .sh-opcoes input { accent-color: var(--ouro); }
+@media (max-height: 700px) { .menu-recentes { height: 70px; min-height: 70px; margin-top: -18px; } .rec-capas { transform: scale(.85); } }
+
+/* ===== cursores "Ateliê": a pena da logo (bico de caneta-tinteiro com tinta verde) e a família dourada =====
+   Tema escolhido em Desempenho → Cursor: html.cursor-pena (padrão), html.cursor-seta, html.cursor-sistema */
+:root {
+  --cursor:        -webkit-image-set(url("cursores/atelie/pena-logo.png") 1x, url("cursores/atelie/pena-logo@2x.png") 2x) 2 30, auto;
+  --cursor-clique: -webkit-image-set(url("cursores/atelie/pena-logo-clique.png") 1x, url("cursores/atelie/pena-logo-clique@2x.png") 2x) 2 30, pointer;
+  --c-texto:   -webkit-image-set(url("cursores/atelie/texto.png") 1x, url("cursores/atelie/texto@2x.png") 2x) 16 16, text;
+  --c-mira:    -webkit-image-set(url("cursores/atelie/mira.png") 1x, url("cursores/atelie/mira@2x.png") 2x) 16 16, crosshair;
+  --c-mover:   -webkit-image-set(url("cursores/atelie/mover.png") 1x, url("cursores/atelie/mover@2x.png") 2x) 16 16, move;
+  --c-ew:      -webkit-image-set(url("cursores/atelie/leste-oeste.png") 1x, url("cursores/atelie/leste-oeste@2x.png") 2x) 16 16, ew-resize;
+  --c-ns:      -webkit-image-set(url("cursores/atelie/norte-sul.png") 1x, url("cursores/atelie/norte-sul@2x.png") 2x) 16 16, ns-resize;
+  --c-nwse:    -webkit-image-set(url("cursores/atelie/diagonal-1.png") 1x, url("cursores/atelie/diagonal-1@2x.png") 2x) 16 16, nwse-resize;
+  --c-nesw:    -webkit-image-set(url("cursores/atelie/diagonal-2.png") 1x, url("cursores/atelie/diagonal-2@2x.png") 2x) 16 16, nesw-resize;
+  --c-linha:   -webkit-image-set(url("cursores/atelie/linha.png") 1x, url("cursores/atelie/linha@2x.png") 2x) 16 16, row-resize;
+  --c-mao:     -webkit-image-set(url("cursores/atelie/mao.png") 1x, url("cursores/atelie/mao@2x.png") 2x) 16 16, grab;
+  --c-pega:    -webkit-image-set(url("cursores/atelie/mao-fechada.png") 1x, url("cursores/atelie/mao-fechada@2x.png") 2x) 16 16, grabbing;
+}
+html.cursor-seta {
+  --cursor:        -webkit-image-set(url("cursores/atelie/seta.png") 1x, url("cursores/atelie/seta@2x.png") 2x) 2 2, auto;
+  --cursor-clique: -webkit-image-set(url("cursores/atelie/seta-clique.png") 1x, url("cursores/atelie/seta-clique@2x.png") 2x) 2 2, pointer;
+}
+html.cursor-sistema {
+  --cursor: auto; --cursor-clique: pointer; --c-texto: text; --c-mira: crosshair; --c-mover: move; --c-ew: ew-resize;
+  --c-ns: ns-resize; --c-nwse: nwse-resize; --c-nesw: nesw-resize; --c-linha: row-resize; --c-mao: grab; --c-pega: grabbing;
+}
+
+.cursores-escolha .pilula { display: inline-flex; align-items: center; gap: 6px; }
+.cursores-escolha img { image-rendering: auto; }

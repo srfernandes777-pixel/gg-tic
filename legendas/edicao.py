@@ -291,6 +291,8 @@ def normalizar(projeto: dict, fontes: Fontes) -> dict:
             "qualidade": exp.get("qualidade") if exp.get("qualidade") in QUALIDADES else "alta",
             "mbps": _numero(exp.get("mbps"), 8, 0.5, 100),
             "audio_kbps": int(exp.get("audio_kbps")) if exp.get("audio_kbps") in (0, 96, 128, 192, 256, 320) else 192,
+            # volume por plataforma: alvo em LUFS (−14 = YouTube/Instagram/TikTok/Spotify, −16 = podcast/Apple, −23 = TV)
+            "volume": int(exp.get("volume")) if str(exp.get("volume")) in ("-14", "-16", "-23") else 0,
         },
         "som": {"original": _numero(som.get("original"), 1, 0, 2), "mudo": bool(som.get("mudo")),
                 "musica": _numero(som.get("musica"), 1, 0, 2), "sobre": _numero(som.get("sobre"), 1, 0, 2),
@@ -654,12 +656,17 @@ def montar_comando(projeto: dict, fontes: Fontes, saida: Path, codec: list[str],
                 trilhas.append("musd")
             else:
                 trilhas.append("mus")
+        alvo = projeto["exportar"].get("volume", 0)
+        # sem alvo: só o limitador (nada estoura). Com alvo: deixa o som no nível que a plataforma espera
+        # (vídeo baixo sobe, alto desce sem perder força), com pico máximo de −1,5 dB
+        final = (f"loudnorm=I={alvo}:TP=-1.5:LRA=11,aresample=48000,alimiter=limit=0.89:level=0"
+                 if alvo else "alimiter=limit=0.97:level=0")
         if len(trilhas) > 1:
             partes.append("".join(f"[{x}]" for x in trilhas)
                           + f"amix=inputs={len(trilhas)}:normalize=0:duration=first:dropout_transition=0,"
-                            f"alimiter=limit=0.97:level=0[aud]")
+                            f"{final}[aud]")
         else:
-            partes.append(f"[{trilhas[0]}]alimiter=limit=0.97:level=0[aud]")
+            partes.append(f"[{trilhas[0]}]{final}[aud]")
 
     cor = filtro_cor(projeto["cor"])
     # os textos vêm DEPOIS da cor (o tom do vídeo não muda a cor que você escolheu para a letra)
@@ -698,11 +705,12 @@ def exportar(
     foi_cancelado: Callable[[], bool],
     log: Callable[[str], None] = lambda t: None,
     ao_etapa: Callable[[str], None] = lambda t: None,
+    sufixo: str = "_editado",
 ) -> Path:
     projeto = normalizar(projeto, fontes)
     if not projeto["v1"]:
         raise ValueError("Nada para exportar: a faixa de vídeo está vazia.")
-    saida = nome_livre(pasta, f"{nome_base}_editado", ".mp4")
+    saida = nome_livre(pasta, f"{nome_base}{sufixo}", ".mp4")
     parcial = saida.with_name(f".{saida.stem}.parcial.mp4")
     total = duracao_final(projeto)
     largura, altura = tamanho_final(projeto, fontes)
@@ -881,10 +889,17 @@ def tira_de_quadros(video: Path, duracao: float, destino: Path, quadros: int = 4
         except Exception as exc:                                  # noqa: BLE001
             registro.info("Tira por saltos falhou (%s); lendo o vídeo inteiro.", exc)
     taxa = max(quadros / max(duracao, 0.1), 0.0005)
-    cmd = ["ffmpeg", "-y", "-skip_frame", "nokey", "-i", str(video), "-an",
-           "-vf", f"fps={taxa:.6f},scale=-2:{altura},tile={quadros}x1",
-           "-frames:v", "1", "-q:v", "4", str(destino)]
-    ffmpeg_utils._rodar(cmd)
+    for so_chave in (True, False):     # vídeo curto com um quadro-chave só: a 2ª tentativa decodifica tudo
+        cmd = ["ffmpeg", "-y"] + (["-skip_frame", "nokey"] if so_chave else []) + ["-i", str(video), "-an",
+               "-vf", f"fps={taxa:.6f},scale=-2:{altura},tile={quadros}x1",
+               "-frames:v", "1", "-q:v", "4", str(destino)]
+        try:
+            ffmpeg_utils._rodar(cmd)
+        except subprocess.CalledProcessError:
+            if not so_chave:
+                raise
+        if destino.exists() and destino.stat().st_size > 0:
+            break
     return destino
 
 

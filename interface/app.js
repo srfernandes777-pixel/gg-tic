@@ -2631,7 +2631,7 @@ $("atu-depois").addEventListener("click", () => ($("menu-atualizacao").hidden = 
 $("atu-pular").addEventListener("click", () => { api?.atualizacao_pular?.(atualizacao?.versao); $("menu-atualizacao").hidden = true; });
 
 /* ======================================================= sobre e apoio ao projeto */
-const SOBRE_ENSAIO = { versao: "2.2.1", autor: "Daniel Alves Fernandes · GGPD", licenca: "GPL-3.0",
+const SOBRE_ENSAIO = { versao: "2.3.0", autor: "Daniel Alves Fernandes · GGPD", licenca: "GPL-3.0",
   site: "https://ggpd.com.br/gg-tic", codigo: "https://github.com/srfernandes777-pixel/gg-tic",
   doacao: "https://link.mercadopago.com.br/apoieggpdeducacao", atualizacao_auto: true };
 let sobre = SOBRE_ENSAIO;
@@ -2738,39 +2738,24 @@ async function carregarRecentes() {
 let recentesAtuais = [];
 function desenharRecentes(lista) {
   recentesAtuais = lista;
-  const ul = $("menu-recentes-lista");
-  ul.innerHTML = "";
-  $("menu-recentes").hidden = !lista.length;
-  $("rec-total").textContent = `(${lista.length})`;
-  lista.slice(0, 12).forEach((r) => {
-    const [ic, rot] = ROTULO_RECENTE[r.tipo] || ["•", ""];
-    const li = document.createElement("li");
-    const b = document.createElement("button");
-    b.type = "button"; b.className = "rec-item"; b.title = r.caminho;
-    b.innerHTML = `<i aria-hidden="true">${ic}</i><span><b></b><small></small></span>`;
-    b.querySelector("b").textContent = r.nome;
-    b.querySelector("small").textContent = `${rot} · ${r.quando.slice(8, 10)}/${r.quando.slice(5, 7)} ${r.quando.slice(11)}`;
-    b.addEventListener("click", () => abrirRecente(r));
-    const x = document.createElement("button");
-    x.type = "button"; x.className = "rec-tirar"; x.title = "Tirar da lista"; x.setAttribute("aria-label", "Tirar da lista"); x.textContent = "×";
-    x.addEventListener("click", async () => desenharRecentes((await api.recentes_remover(r.caminho)) || []));
-    li.append(b, x);
-    ul.appendChild(li);
+  const sec = $("menu-recentes");
+  sec.classList.toggle("vazio", !lista.length);          // sem trabalhos: o lugar fica reservado (os cartões não pulam)
+  $("rec-total").textContent = lista.length ? `· ${lista.length}` : "";
+  const u = lista[0];
+  $("rec-ultimo").textContent = u ? `Último: ${u.nome} · ${u.quando.slice(8, 10)}/${u.quando.slice(5, 7)} ${u.quando.slice(11)}` : "";
+  // até 3 capas em leque; sem capa, um quadrinho com o ícone do tipo
+  const capas = $("rec-capas");
+  capas.innerHTML = "";
+  lista.slice(0, 3).forEach((r, n) => {
+    const el = document.createElement("span");
+    el.className = `rec-capa c${n}`;
+    if (r.miniatura) el.style.backgroundImage = `url("${r.miniatura}")`;
+    else el.textContent = (ROTULO_RECENTE[r.tipo] || ["•"])[0];
+    capas.appendChild(el);
   });
-  requestAnimationFrame(caberRecentes);
 }
-/* só os que cabem numa linha (nada cortado na beirada); o resto fica em "Todos os trabalhos" */
-function caberRecentes() {
-  const ul = $("menu-recentes-lista");
-  const itens = [...ul.children];
-  itens.forEach((li) => (li.hidden = false));
-  const limite = ul.getBoundingClientRect().right;
-  let escondidos = 0;
-  itens.forEach((li) => { if (li.getBoundingClientRect().right > limite + 1) { li.hidden = true; escondidos++; } });
-  escondidos += Math.max(0, recentesAtuais.length - itens.length);
-  $("rec-todos").classList.toggle("tem-mais", escondidos > 0);
-}
-addEventListener("resize", () => { if (!$("menu-recentes").hidden) caberRecentes(); });
+function caberRecentes() {}
+
 
 /* ============================ biblioteca: todos os trabalhos */
 const bib = { itens: [], filtro: "todos", foco: 0, pasta: "" };
@@ -2781,7 +2766,7 @@ async function abrirBiblioteca() {
   bib.foco = 0;
   $("janela-trabalhos").hidden = false;
   $("bib-busca").value = "";
-  desenharBiblioteca();
+  desenharTrabalhos();
   setTimeout(() => $("bib-busca").focus(), 30);
 }
 function fecharBiblioteca() { $("janela-trabalhos").hidden = true; $("rec-todos").focus?.(); }
@@ -2795,7 +2780,7 @@ function itensVisiveis() {
   else l = [...l].sort((a, b) => (b.quando || "").localeCompare(a.quando || ""));
   return l;
 }
-function desenharBiblioteca() {
+function desenharTrabalhos() {
   const l = itensVisiveis();
   const ul = $("bib-lista");
   ul.innerHTML = "";
@@ -2811,12 +2796,13 @@ function desenharBiblioteca() {
     li.className = "bib-item" + (k === bib.foco ? " foco" : "");
     li.setAttribute("role", "option");
     li.setAttribute("aria-selected", String(k === bib.foco));
-    li.innerHTML = `<i aria-hidden="true">${ic}</i><span class="bib-nome"><b></b><small></small></span>`
+    li.innerHTML = `<span class="bib-capa${it.miniatura ? " com-imagem" : ""}" aria-hidden="true">${it.miniatura ? "" : ic}</span><span class="bib-nome"><b></b><small></small></span>`
       + `<span class="bib-quando"></span><span class="bib-acoes">`
       + `<button type="button" class="botao-pequeno dourado" data-a="abrir">Abrir</button>`
       + `<button type="button" class="link" data-a="pasta">mostrar na pasta</button>`
       + (it.da_pasta ? "" : `<button type="button" class="rec-tirar" data-a="tirar" title="Tirar da lista (o arquivo continua no computador)" aria-label="Tirar da lista">×</button>`)
       + `</span>`;
+    if (it.miniatura) li.querySelector(".bib-capa").style.backgroundImage = `url("${it.miniatura}")`;
     li.querySelector("b").textContent = it.nome;
     li.querySelector("small").textContent = `${rot}${it.da_pasta ? " · na pasta de projetos" : ""} · ${it.pasta || ""}`;
     li.querySelector(".bib-quando").textContent = dataCurta(it.quando);
@@ -2827,7 +2813,7 @@ function desenharBiblioteca() {
       if (a === "abrir") abrirDaBiblioteca(it);
       else if (a === "pasta") api?.recentes_mostrar?.(it.caminho);
       else if (a === "tirar") tirarDaBiblioteca(it);
-      else { bib.foco = k; desenharBiblioteca(); }
+      else { bib.foco = k; desenharTrabalhos(); }
     });
     ul.appendChild(li);
   });
@@ -2840,14 +2826,14 @@ function abrirDaBiblioteca(it) { fecharBiblioteca(); abrirRecente(it); }
 async function tirarDaBiblioteca(it) {
   desenharRecentes((await api?.recentes_remover?.(it.caminho)) || []);
   bib.itens = bib.itens.filter((x) => x !== it);
-  desenharBiblioteca();
+  desenharTrabalhos();
 }
 $("rec-todos").addEventListener("click", abrirBiblioteca);
 $("bib-fechar").addEventListener("click", fecharBiblioteca);
 $("bib-pasta").addEventListener("click", () => api?.autosalvar_abrir_pasta?.());
-$("bib-busca").addEventListener("input", () => { bib.foco = 0; desenharBiblioteca(); });
-$("bib-ordem").addEventListener("change", desenharBiblioteca);
-document.querySelectorAll(".bib-filtros button").forEach((b) => b.addEventListener("click", () => { bib.filtro = b.dataset.filtro; bib.foco = 0; desenharBiblioteca(); }));
+$("bib-busca").addEventListener("input", () => { bib.foco = 0; desenharTrabalhos(); });
+$("bib-ordem").addEventListener("change", desenharTrabalhos);
+document.querySelectorAll(".bib-filtros button").forEach((b) => b.addEventListener("click", () => { bib.filtro = b.dataset.filtro; bib.foco = 0; desenharTrabalhos(); }));
 $("janela-trabalhos").addEventListener("pointerdown", (e) => { if (e.target === $("janela-trabalhos")) fecharBiblioteca(); });
 document.addEventListener("keydown", (e) => {
   if ($("janela-trabalhos").hidden) {
@@ -2857,8 +2843,8 @@ document.addEventListener("keydown", (e) => {
   }
   const l = itensVisiveis();
   if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); fecharBiblioteca(); }
-  else if (e.key === "ArrowDown") { e.preventDefault(); e.stopPropagation(); bib.foco = Math.min(l.length - 1, bib.foco + 1); desenharBiblioteca(); }
-  else if (e.key === "ArrowUp") { e.preventDefault(); e.stopPropagation(); bib.foco = Math.max(0, bib.foco - 1); desenharBiblioteca(); }
+  else if (e.key === "ArrowDown") { e.preventDefault(); e.stopPropagation(); bib.foco = Math.min(l.length - 1, bib.foco + 1); desenharTrabalhos(); }
+  else if (e.key === "ArrowUp") { e.preventDefault(); e.stopPropagation(); bib.foco = Math.max(0, bib.foco - 1); desenharTrabalhos(); }
   else if (e.key === "Enter" && l[bib.foco]) { e.preventDefault(); e.stopPropagation(); abrirDaBiblioteca(l[bib.foco]); }
 }, true);
 async function abrirRecente(r) {
@@ -3306,7 +3292,11 @@ function criarApiDeEnsaio() {
         const t = tipos[i % 3], d = new Date(Date.now() - i * 5.3e6);
         const q = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
         const nome = `${nomes[i % nomes.length]}${i}${t === "projeto" ? ".ggtic" : ".mp4"}`;
-        return { tipo: t, nome, caminho: `C:\\Users\\Você\\Vídeos\\${nome}`, pasta: "C:\\Users\\Você\\Vídeos", quando: q, da_pasta: i > 35 };
+        // ensaio: projetos com uma "capa" desenhada (no app de verdade é a capa salva ou um quadro do vídeo)
+        const cores = [["#6b4a2a", "#1d2836"], ["#2b4a5e", "#141b24"], ["#5a2e3a", "#1b1316"], ["#3f5a3a", "#121812"]][i % 4];
+        const miniatura = t === "projeto" && i % 6 !== 4 ? "data:image/svg+xml;utf8," + encodeURIComponent(
+          `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 90'><defs><linearGradient id='g' x2='1' y2='1'><stop stop-color='${cores[0]}'/><stop offset='1' stop-color='${cores[1]}'/></linearGradient></defs><rect width='160' height='90' fill='url(#g)'/><circle cx='118' cy='30' r='12' fill='#F0D49A' opacity='.6'/><path d='M0 70 C40 52 80 66 160 56 V90 H0Z' fill='#0d0b0a' opacity='.7'/></svg>`) : undefined;
+        return { tipo: t, nome, caminho: `C:\\Users\\Você\\Vídeos\\${nome}`, pasta: "C:\\Users\\Você\\Vídeos", quando: q, da_pasta: i > 35, miniatura };
       });
       return { itens, pasta_projetos: "C:\\Users\\Você\\Documents\\GG-TIC\\Projetos" };
     },
@@ -3314,6 +3304,30 @@ function criarApiDeEnsaio() {
     kit_importar: async () => ({ nome: "Canal GGPD", estilos: await apiEnsaio.estilos_listar?.(),
       legenda: { estilo_id: "filosofico", karaoke: "atual", animacao: "desfoque", cor_destaque: "#7FD1B9", posicao: 12, ritmo: "ensaio" },
       video: { cor: { contraste: 22, saturacao: -18, temperatura: 12, vinheta: 45 }, formato: "original", ritmo: "ensaio" } }),
+    // ensaio: as falas do vídeo de exemplo (30 s), com hesitações e as mesmas pausas dos marcadores
+    edicao_falas: async (fid, modelo, soCache) => {
+      const frases = [[0.4, "Toda história começa no silêncio, antes da primeira palavra."],
+        [4.8, "É, hã, a gente às vezes tem pressa de preencher esse espaço."], [8.6, "Mas o silêncio também conta coisas."],
+        [12.3, "Ele mostra o que a imagem sozinha não diz, sabe?"], [15.4, "Hum, repare na luz, repare no tempo de cada gesto."],
+        [21.2, "E quando a palavra chega, ela chega inteira."], [25.0, "É isso. Até o próximo vídeo."]];
+      const palavras = [];
+      let fimAnt = 0;
+      frases.forEach(([t0, frase]) => {
+        t0 = Math.max(t0, fimAnt + 0.35);                 // sempre em ordem, com um respiro entre as frases
+        frase.split(" ").forEach((p) => {
+          const d = 0.12 + p.length * 0.035; palavras.push([+t0.toFixed(2), +(t0 + d).toFixed(2), p]); t0 += d + 0.07; fimAnt = t0;
+        });
+      });
+      const r = { modelo: "small", idioma: "pt", palavras };
+      if (apiEnsaio._falas?.[fid]) return { pronto: true, fonte: fid, ...r };
+      if (soCache) return { nada: true, modelo: "small" };
+      (apiEnsaio._falas ||= {})[fid] = true;
+      [0.05, 0.12, 0.35, 0.6, 0.85, 1].forEach((v, i) => setTimeout(() => app.receber({ tipo: "edicao_falas", etapa: "progresso", fonte: fid, valor: v,
+        texto: v < 0.1 ? "Separando o som…" : `Ouvindo as falas… ${Math.round(v * 100)}%` }), 250 + i * 260));
+      setTimeout(() => app.receber({ tipo: "edicao_falas", etapa: "fim", fonte: fid, ok: true, ...r }), 1900);
+      return { comecou: true, modelo: "small" };
+    },
+    edicao_falas_cancelar: async () => null,
     edicao_momentos: async (fids) => Object.fromEntries(fids.map((f) => [f, { pausas: [[3.2, 4.6], [11.0, 12.1], [19.4, 21.0]], picos: [{ t: 7.5, acima: 9 }, { t: 15.8, acima: 7 }, { t: 25.2, acima: 11 }] }])),
     autosalvar_info: async () => ({ ligado: apiEnsaio._auto ?? true, pasta: "C:\\Users\\Você\\Documents\\GG-TIC\\Projetos", padrao: true, projeto: null }),
     autosalvar_config: async (ligado) => { if (ligado !== null && ligado !== undefined) apiEnsaio._auto = ligado; return apiEnsaio.autosalvar_info(); },
@@ -3350,11 +3364,11 @@ function criarApiDeEnsaio() {
     },
     edicao_procurar_fonte: async () => null,
     // ----- Fase M (ensaio)
-    versao: async () => "2.2.1",
+    versao: async () => "2.3.0",
     atualizacao_verificar: async (forcar) => location.search.includes("atualizacao")
-      ? { atual: "2.2.1", configurado: true, nova: true, versao: "2.3.0", data: "2027-01-15", url: "https://exemplo.com/GG-TIC.exe",
+      ? { atual: "2.3.0", configurado: true, nova: true, versao: "2.4.0", data: "2027-01-15", url: "https://exemplo.com/GG-TIC.exe",
           notas: "Tradução mais rápida e 3 estilos novos." }
-      : { atual: "2.2.1", configurado: false, nova: false },
+      : { atual: "2.3.0", configurado: false, nova: false },
     atualizacao_pular: async () => {},
     abrir_link: async () => true,
     sobre: async () => SOBRE_ENSAIO,
@@ -3688,3 +3702,19 @@ const espera = setInterval(() => {
     conectar(criarApiDeEnsaio());
   }
 }, 100);
+
+/* ============================ cursor do mouse (Desempenho → Cursor) */
+(function cursorDoMouse() {
+  const aplicar = (v) => {
+    document.documentElement.classList.toggle("cursor-seta", v === "seta");
+    document.documentElement.classList.toggle("cursor-sistema", v === "sistema");
+    document.querySelectorAll("#escolha-cursor .pilula").forEach((b) => b.classList.toggle("ativa", b.dataset.valor === v));
+  };
+  let atual = "pena";
+  try { atual = localStorage.getItem("gg-tic.cursor") || "pena"; } catch { /* sem armazenamento */ }
+  aplicar(atual);
+  document.querySelectorAll("#escolha-cursor .pilula").forEach((b) => b.addEventListener("click", () => {
+    atual = b.dataset.valor; aplicar(atual);
+    try { localStorage.setItem("gg-tic.cursor", atual); } catch { /* sem armazenamento */ }
+  }));
+})();

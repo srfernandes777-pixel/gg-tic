@@ -69,9 +69,9 @@
        O "?v=" é só uma segunda proteção contra CSS/JS velho no cache: o main.py já apaga
        o cache da janela sozinho sempre que algum arquivo da interface muda. Pode deixar
        igual à VERSAO de legendas/config.py. -->
-  <link rel="stylesheet" href="fontes/fontes.css?v=2.2.1">
-  <link rel="stylesheet" href="estilo.css?v=2.2.1">
-  <link rel="stylesheet" href="video.css?v=2.2.1">
+  <link rel="stylesheet" href="fontes/fontes.css?v=2.3.0">
+  <link rel="stylesheet" href="estilo.css?v=2.3.0">
+  <link rel="stylesheet" href="video.css?v=2.3.0">
 </head>
 <!-- A classe do <body> diz em que fase estamos: preparar, transcrevendo, revisar, finalizando -->
 <body class="fase-preparar">
@@ -114,31 +114,47 @@
           <svg viewBox="0 0 400 230" class="arte arte-legendas">
             <defs>
               <linearGradient id="ceu-l" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0" stop-color="#4a3826"/><stop offset=".55" stop-color="#2a2620"/><stop offset="1" stop-color="#1b2633"/>
+                <stop offset="0" stop-color="#5a4429"/><stop offset=".5" stop-color="#2c2620"/><stop offset="1" stop-color="#18222e"/>
               </linearGradient>
-              <radialGradient id="sol-l" cx=".72" cy=".3" r=".5">
-                <stop offset="0" stop-color="#E0C28A" stop-opacity=".55"/><stop offset="1" stop-color="#E0C28A" stop-opacity="0"/>
+              <radialGradient id="sol-l" cx=".7" cy=".32" r=".55">
+                <stop offset="0" stop-color="#F0D49A" stop-opacity=".7"/><stop offset=".35" stop-color="#E0C28A" stop-opacity=".22"/><stop offset="1" stop-color="#E0C28A" stop-opacity="0"/>
               </radialGradient>
-              <clipPath id="tela-l"><rect x="46" y="18" width="268" height="152" rx="9"/></clipPath>
-              <clipPath id="escrita-l"><rect class="revela" x="70" y="118" width="220" height="40"/></clipPath>
+              <radialGradient id="vinheta-l" cx=".5" cy=".5" r=".7"><stop offset=".6" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".55"/></radialGradient>
+              <linearGradient id="ouro-l" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F3DEA8"/><stop offset=".55" stop-color="#D6B577"/><stop offset="1" stop-color="#9C7A43"/></linearGradient>
+              <linearGradient id="bico-l" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#E8CD8E"/><stop offset="1" stop-color="#A9874B"/></linearGradient>
+              <clipPath id="tela-l"><rect x="46" y="18" width="268" height="152" rx="8"/></clipPath>
+              <clipPath id="escrita-l"><rect class="revela" x="70" y="122" width="220" height="40"/></clipPath>
             </defs>
-            <!-- a tela -->
-            <rect x="46" y="18" width="268" height="152" rx="9" fill="url(#ceu-l)"/>
+            <!-- a tela: céu, sol, colinas e a faixa de cinema -->
+            <rect x="46" y="18" width="268" height="152" rx="8" fill="url(#ceu-l)"/>
             <g clip-path="url(#tela-l)">
               <rect x="46" y="18" width="268" height="152" fill="url(#sol-l)"/>
-              <path d="M46 135 C 95 112 130 128 170 118 S 250 100 314 122 L314 170 L46 170 Z" fill="#14110F" opacity=".55"/>
-              <path d="M46 150 C 110 135 170 152 230 140 S 290 132 314 140 L314 170 L46 170 Z" fill="#14110F" opacity=".8"/>
+              <circle cx="234" cy="62" r="13" fill="#F3DEA8" opacity=".55"/>
+              <path d="M46 128 C 92 108 130 122 172 112 S 252 96 314 116 L314 170 L46 170 Z" fill="#1a1512" opacity=".55"/>
+              <path d="M46 146 C 108 130 168 148 228 136 S 290 128 314 136 L314 170 L46 170 Z" fill="#110e0c" opacity=".85"/>
+              <rect x="46" y="18" width="268" height="152" fill="url(#vinheta-l)"/>
+              <rect x="46" y="18" width="268" height="9" fill="#0b0908" opacity=".85"/><rect x="46" y="161" width="268" height="9" fill="#0b0908" opacity=".85"/>
             </g>
-            <rect x="46" y="18" width="268" height="152" rx="9" fill="none" stroke="#9A8052" stroke-opacity=".6"/>
+            <rect x="46" y="18" width="268" height="152" rx="8" fill="none" stroke="#B89660" stroke-opacity=".55"/>
+            <!-- cantoneiras -->
+            <g stroke="#E0C28A" stroke-width="1.4" fill="none" stroke-linecap="round" opacity=".9">
+              <path d="M38 30 V10 H58"/><path d="M302 10 H322 V30"/><path d="M38 158 V178 H58"/><path d="M302 178 H322 V158"/>
+            </g>
             <!-- a legenda sendo escrita (a última palavra acesa, como no karaokê) -->
+            <rect x="112" y="128" width="136" height="26" rx="5" fill="#0b0908" opacity=".55"/>
             <g clip-path="url(#escrita-l)">
-              <text x="180" y="146" text-anchor="middle" class="legenda-arte">o que foi <tspan class="acesa">dito</tspan></text>
+              <text x="180" y="147" text-anchor="middle" class="legenda-arte">o que foi <tspan class="acesa">dito</tspan></text>
             </g>
-            <!-- a pena -->
+            <!-- a pena, como a da logo: pluma dourada e bico de caneta-tinteiro -->
             <g class="pena">
-              <path d="M0 0 C 14 -26 40 -58 74 -84 C 62 -56 40 -26 8 2 Z" fill="#E0C28A" opacity=".92"/>
-              <path d="M2 -1 C 24 -30 46 -55 70 -80" stroke="#7A6440" stroke-width="1.2" fill="none"/>
-              <path d="M0 0 L -6 8" stroke="#2BA59A" stroke-width="3" stroke-linecap="round"/>
+              <path d="M17.6 -23.7 L17.6 -23.7 L21.0 -25.3 L23.5 -27.0 L25.7 -28.7 L27.9 -30.4 L29.9 -32.0 L31.9 -33.7 L33.9 -35.3 L35.8 -37.0 L37.7 -38.6 L39.5 -40.2 L41.4 -41.8 L43.2 -43.4 L39.1 -46.3 L40.6 -48.0 L48.4 -48.1 L50.1 -49.7 L51.7 -51.3 L53.4 -52.9 L55.0 -54.5 L56.6 -56.1 L58.1 -57.7 L59.7 -59.3 L61.2 -61.0 L62.7 -62.6 L64.2 -64.2 L65.6 -65.9 L67.0 -67.5 L68.4 -69.2 L63.4 -73.0 L64.9 -74.6 L72.5 -74.2 L73.8 -75.9 L75.1 -77.7 L76.4 -79.4 L77.6 -81.1 L78.9 -82.9 L80.1 -84.6 L81.3 -86.4 L82.4 -88.2 L83.5 -90.0 L84.6 -91.9 L85.6 -93.8 L86.6 -95.7 L87.5 -97.6 L88.1 -99.6 L88.0 -102.0 L88.0 -102.0 L85.1 -101.9 L82.5 -101.3 L80.0 -100.5 L77.6 -99.7 L75.2 -98.8 L72.9 -97.8 L70.6 -96.7 L68.4 -95.6 L66.2 -94.5 L65.8 -90.4 L61.9 -92.1 L59.9 -90.8 L57.8 -89.5 L55.8 -88.2 L53.9 -86.8 L52.0 -85.4 L50.2 -83.9 L48.3 -82.4 L46.6 -80.8 L44.8 -79.2 L43.2 -77.6 L41.5 -75.9 L39.9 -74.2 L38.4 -72.5 L39.6 -66.8 L38.1 -65.0 L34.0 -67.0 L32.6 -65.1 L31.3 -63.1 L30.0 -61.1 L28.8 -59.1 L27.6 -57.0 L26.5 -55.0 L25.4 -52.8 L24.4 -50.7 L23.4 -48.5 L22.5 -46.2 L21.6 -43.9 L20.8 -41.6 L20.0 -39.3 L19.3 -36.9 L18.7 -34.5 L18.2 -32.0 L17.7 -29.5 L17.4 -26.8 L17.6 -23.7 Z" fill="url(#ouro-l)" opacity=".96"/>
+              <path d="M22.0 -32.1 L28.8 -31.6 M22.0 -32.1 L19.2 -35.7 M25.6 -38.3 L34.1 -37.4 M25.6 -38.3 L22.2 -42.9 M29.5 -44.4 L39.3 -43.1 M29.5 -44.4 L25.7 -49.8 M33.7 -50.3 L44.5 -48.6 M33.7 -50.3 L29.7 -56.5 M38.1 -56.2 L49.5 -54.2 M38.1 -56.2 L34.0 -62.7 M42.8 -61.9 L54.4 -59.6 M42.8 -61.9 L38.8 -68.7 M47.9 -67.6 L59.3 -65.1 M47.9 -67.6 L44.0 -74.4 M53.2 -73.1 L64.1 -70.6 M53.2 -73.1 L49.5 -79.7 M58.7 -78.5 L68.8 -76.0 M58.7 -78.5 L55.5 -84.6 M64.6 -83.8 L73.4 -81.5 M64.6 -83.8 L61.8 -89.2 M70.7 -89.0 L78.0 -87.0 M70.7 -89.0 L68.5 -93.5 M77.2 -94.1 L82.4 -92.6 M77.2 -94.1 L75.6 -97.4" stroke="#8C6B38" stroke-width=".7" stroke-opacity=".55" fill="none"/>
+              <path d="M15.0 -18.0 Q 36.0 -66.0 84.9 -99.8" stroke="#7A5C2E" stroke-width="1.3" fill="none" stroke-linecap="round"/>
+              <path d="M12.5 -15.5 L17.5 -21" stroke="#3a2d1c" stroke-width="4.2" stroke-linecap="round"/>
+              <path d="M0 0 L3.6 -12.4 C 5.4 -17 11.6 -19.4 15.2 -15.6 C 18.4 -12.2 16.6 -6.4 12.6 -4.6 Z" fill="url(#bico-l)" stroke="#6f5530" stroke-width=".6"/>
+              <path d="M0 0 L8.6 -9.6" stroke="#3a2d1c" stroke-width=".8"/>
+              <circle cx="9.6" cy="-10.8" r="1.9" fill="#2BA59A"/>
+              <path d="M0 0 L -3 4" stroke="#2BA59A" stroke-width="2.4" stroke-linecap="round" opacity=".9"/>
             </g>
             <!-- a onda da voz -->
             <g class="onda" fill="#C9A66B">
@@ -176,6 +192,7 @@
               <linearGradient id="q1-v" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5a4128"/><stop offset="1" stop-color="#2a2018"/></linearGradient>
               <linearGradient id="q2-v" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b3d52"/><stop offset="1" stop-color="#161e29"/></linearGradient>
               <linearGradient id="q3-v" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a2c36"/><stop offset="1" stop-color="#1f151a"/></linearGradient>
+              <linearGradient id="brilho-v" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".07"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".35"/></linearGradient>
               <clipPath id="faixa-v"><rect x="20" y="34" width="360" height="118" rx="6"/></clipPath>
             </defs>
             <g clip-path="url(#faixa-v)">
@@ -197,13 +214,19 @@
                 <use href="#tira-v" x="440"/>
               </g>
             </g>
-            <rect x="20" y="34" width="360" height="118" rx="6" fill="none" stroke="#9A8052" stroke-opacity=".6"/>
+            <rect x="20" y="34" width="360" height="118" fill="url(#brilho-v)" pointer-events="none"/>
+            <rect x="20" y="34" width="360" height="118" rx="6" fill="none" stroke="#B89660" stroke-opacity=".55"/>
+            <g stroke="#E0C28A" stroke-width="1.4" fill="none" stroke-linecap="round" opacity=".9">
+              <path d="M12 46 V26 H32"/><path d="M368 26 H388 V46"/><path d="M12 140 V160 H32"/><path d="M368 160 H388 V140"/>
+            </g>
             <!-- o corte -->
             <line x1="151" y1="26" x2="151" y2="160" stroke="#E0C28A" stroke-dasharray="4 5" stroke-opacity=".8"/>
             <g class="tesoura" transform="translate(151 24)">
-              <g class="lamina-a"><path d="M0 0 L-14 -16" stroke="#ECE2CE" stroke-width="2.4" stroke-linecap="round"/><circle cx="-17" cy="-20" r="5" fill="none" stroke="#ECE2CE" stroke-width="2"/></g>
-              <g class="lamina-b"><path d="M0 0 L14 -16" stroke="#ECE2CE" stroke-width="2.4" stroke-linecap="round"/><circle cx="17" cy="-20" r="5" fill="none" stroke="#ECE2CE" stroke-width="2"/></g>
-              <circle r="2" fill="#C9A66B"/>
+              <g class="lamina-a"><path d="M0 0 L-3 -3 L-16 -15 L-14 -16 Z" fill="#ECE2CE"/><path d="M-14 -16 L-15.5 -17.5" stroke="#C9A66B" stroke-width="2"/>
+                <ellipse cx="-19.5" cy="-21" rx="5.6" ry="4.4" transform="rotate(-40 -19.5 -21)" fill="none" stroke="#E0C28A" stroke-width="2.2"/></g>
+              <g class="lamina-b"><path d="M0 0 L3 -3 L16 -15 L14 -16 Z" fill="#ECE2CE"/><path d="M14 -16 L15.5 -17.5" stroke="#C9A66B" stroke-width="2"/>
+                <ellipse cx="19.5" cy="-21" rx="5.6" ry="4.4" transform="rotate(40 19.5 -21)" fill="none" stroke="#E0C28A" stroke-width="2.2"/></g>
+              <circle r="2.4" fill="#C9A66B" stroke="#7A5C2E" stroke-width=".6"/>
             </g>
             <!-- a linha do tempo -->
             <g class="linha-arte">
@@ -238,10 +261,15 @@
     </div>
 
     <!-- arquivos abertos há pouco: um clique e volta para onde estava -->
-    <section id="menu-recentes" class="menu-recentes" hidden>
-      <p class="menu-recentes-titulo">Recentes</p>
-      <ul id="menu-recentes-lista"></ul>
-      <button type="button" class="rec-todos" id="rec-todos" title="Ver todos os trabalhos: buscar, filtrar e abrir (Ctrl+O)">Todos os trabalhos <b id="rec-total"></b> →</button>
+    <!-- seus trabalhos: um botão só (abre a janela com todos, com as capas). O espaço fica reservado
+         mesmo sem trabalhos, para os cartões nunca mudarem de lugar. -->
+    <section id="menu-recentes" class="menu-recentes">
+      <ul id="menu-recentes-lista" hidden></ul>
+      <button type="button" class="rec-todos rec-grande" id="rec-todos" title="Ver todos os trabalhos: buscar, filtrar e abrir (Ctrl+O)">
+        <span class="rec-capas" id="rec-capas" aria-hidden="true"></span>
+        <span class="rec-texto"><b>Seus trabalhos <em id="rec-total"></em></b><small id="rec-ultimo"></small></span>
+        <i class="rec-seta" aria-hidden="true">→</i>
+      </button>
     </section>
 
     <footer class="menu-rodape">
@@ -393,6 +421,8 @@
           <button type="button" id="av-grav-parar" title="Parar a gravação (Espaço ou Esc)">■ Parar</button>
         </div>
         <p class="av-recado" id="av-recado" role="status" aria-live="polite"></p>
+        <!-- lupa da prévia: aparece quando a vista está aproximada (roda do mouse) -->
+        <button type="button" class="av-lupa" id="av-lupa" hidden title="Vista aproximada só na prévia (o vídeo final não muda). Roda do mouse aproxima · Espaço + arrastar move · clique para voltar a 100%">⌕ <b id="av-lupa-valor">100%</b> · voltar</button>
         <!-- moldura do Vídeo 1: esticar, diminuir e posicionar a imagem dentro do quadro -->
         <div class="av-moldura" id="av-moldura" hidden><div class="av-mol-corpo" id="av-mol-corpo"></div><b class="av-mol-medida" id="av-mol-medida"></b></div>
         <div class="av-palco" id="av-palco">
@@ -467,6 +497,7 @@
           <button class="av-aba" data-aba="midia" role="tab">Mídia</button>
           <button class="av-aba" data-aba="clipe" role="tab">Clipe</button>
           <button class="av-aba" data-aba="som" role="tab">Som</button>
+          <button class="av-aba" data-aba="falas" role="tab" title="Editar pelo texto: as falas do vídeo escritas; apague palavras para cortar o trecho">Falas</button>
           <button class="av-aba ativa" data-aba="formato" role="tab">Formato</button>
           <button class="av-aba" data-aba="cor" role="tab">Cor</button>
           <button class="av-aba" data-aba="capa" role="tab">Capa</button>
@@ -487,6 +518,10 @@
 
         <div class="av-painel" data-painel="som" hidden>
           <div id="av-som"></div>
+        </div>
+
+        <div class="av-painel av-painel-falas" data-painel="falas" hidden>
+          <div id="av-falas"></div>
         </div>
 
         <div class="av-painel" data-painel="formato">
@@ -670,6 +705,13 @@
       <p class="desempenho-nota">No ateliê de Vídeo, vídeos 4K, HEVC (celular) ou de 60 qps ganham uma cópia pequena só para a prévia:
         a linha do tempo fica leve e o arquivo final continua saindo do <b>original</b>, na qualidade cheia.</p>
       <label class="av-chave desempenho-chave"><input type="checkbox" id="desempenho-indicador"><span></span>Mostrar o uso de CPU, GPU e RAM</label>
+      <p class="rotulo">Cursor do mouse</p>
+      <div class="pilulas cursores-escolha" id="escolha-cursor">
+        <button class="pilula" type="button" data-valor="pena" title="A pena da logo: a ponta do bico é onde clica"><img src="cursores/atelie/pena-logo@2x.png" alt="" width="22" height="22"> Pena da logo</button>
+        <button class="pilula" type="button" data-valor="seta" title="Seta escura com filete dourado e um ponto de tinta verde"><img src="cursores/atelie/seta@2x.png" alt="" width="22" height="22"> Seta dourada</button>
+        <button class="pilula" type="button" data-valor="sistema" title="O cursor normal do Windows">Do sistema</button>
+      </div>
+      <p class="desempenho-nota">As setas de esticar, mover e pegar seguem o mesmo desenho dourado.</p>
       <div class="modal-rodape">
         <span id="desempenho-efetivo"></span>
         <button id="btn-fechar-desempenho" class="botao-pequeno" type="button">Fechar</button>
@@ -880,6 +922,40 @@
   </div>
 
   <!-- ateliê de Vídeo: gravar narração (Fase K) -->
+  <!-- vários Shorts de um vídeo longo -->
+  <div id="janela-shorts" class="modal modal-shorts" hidden>
+    <div class="modal-caixa" role="dialog" aria-labelledby="titulo-shorts">
+      <h2 id="titulo-shorts">Shorts deste vídeo</h2>
+      <p class="sub" id="sh-sub"></p>
+      <ul class="sh-lista" id="sh-lista"></ul>
+      <div class="sh-opcoes">
+        <label title="As falas viram legenda grande no meio de baixo, poucas palavras por vez"><input type="checkbox" id="sh-legenda" checked> Legenda queimada</label>
+        <label title="Câmera aproximando e afastando de leve, alternando a cada clipe (como o ritmo “Corte curto”)"><input type="checkbox" id="sh-ritmo" checked> Ritmo “Corte curto”</label>
+        <label title="Som no nível que Shorts, Reels e TikTok esperam"><input type="checkbox" id="sh-volume" checked> Som em −14 LUFS</label>
+      </div>
+      <div class="acoes-modal">
+        <span class="cap-dica">Formato 9:16. Os arquivos saem com “- short 1”, “- short 2”… no nome.</span>
+        <button type="button" class="botao-pequeno" id="sh-fechar">Fechar</button>
+        <button type="button" class="botao-pequeno dourado" id="sh-exportar">Exportar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- capítulos do YouTube: a lista pronta para colar na descrição -->
+  <div id="janela-capitulos" class="modal modal-capitulos" hidden>
+    <div class="modal-caixa" role="dialog" aria-labelledby="titulo-capitulos">
+      <h2 id="titulo-capitulos">Capítulos do YouTube</h2>
+      <p class="sub" id="cap-sub">Cole na descrição do vídeo. Dá para mudar os títulos aqui mesmo antes de copiar.</p>
+      <textarea id="cap-texto" spellcheck="false" rows="10"></textarea>
+      <p class="cap-aviso" id="cap-aviso"></p>
+      <div class="acoes-modal">
+        <span class="cap-dica">Os marcadores com nome viram capítulos com esse título.</span>
+        <button type="button" class="botao-pequeno" id="cap-fechar">Fechar</button>
+        <button type="button" class="botao-pequeno dourado" id="cap-copiar">Copiar</button>
+      </div>
+    </div>
+  </div>
+
   <div id="janela-narrar" class="modal modal-narrar" hidden>
     <div class="modal-caixa" role="dialog" aria-labelledby="titulo-narrar">
       <h2 id="titulo-narrar">Gravar narração</h2>
@@ -1228,8 +1304,8 @@
   <div id="selo-ensaio" class="selo-ensaio" hidden>modo de ensaio</div>
 
   <!-- ?v= = versão do programa (cache-busting; ver o comentário no <head>) -->
-  <script src="app.js?v=2.2.1"></script>
-  <script src="video.js?v=2.2.1"></script>
-  <script src="tutorial.js?v=2.2.1"></script>
+  <script src="app.js?v=2.3.0"></script>
+  <script src="video.js?v=2.3.0"></script>
+  <script src="tutorial.js?v=2.3.0"></script>
 </body>
 </html>

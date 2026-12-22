@@ -16,7 +16,7 @@
 
 #define Nome "GG-TIC"
 #ifndef Versao
-  #define Versao "2.2.1"   ; igual a VERSAO em legendas/config.py (o build automático passa /DVersao=...)
+  #define Versao "2.3.0"   ; igual a VERSAO em legendas/config.py (o build automático passa /DVersao=...)
 #endif
 #define Autor "GGPD - Daniel Alves Fernandes"
 #define Site "https://ggpd.com.br/gg-tic"

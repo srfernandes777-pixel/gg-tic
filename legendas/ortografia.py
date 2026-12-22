@@ -19,7 +19,6 @@ import logging
 import re
 import threading
 import unicodedata
-from pathlib import Path
 
 from . import config, modelos
 

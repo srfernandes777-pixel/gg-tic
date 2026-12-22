@@ -7,7 +7,6 @@ registrar_velocidade) e guarda em preferencias.json. A partir daí, as
 estimativas de todos os modelos passam a se basear no seu PC.
 """
 
-import json
 import logging
 import multiprocessing as mp
 import os

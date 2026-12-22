@@ -443,6 +443,8 @@
     sincronizarSobre(tocando);
     desenharFundo();
     agulha();
+    if (abaAtual === "falas") marcarFalaAtual();
+    if (paraEm != null && ev.tocando && ev.T >= paraEm) { paraEm = null; pausar(); }
     if (narr.silencio && narr.gravando) [...base.values(), ...sobre.values(), ...sons.values()].forEach((m) => { if (ehVideo(m) || m.tagName === "AUDIO") m.muted = true; });
   }
   const mostrarQuadro = () => renderizar(false);
@@ -1094,37 +1096,105 @@
   const soltar = () => { if (arraste) { arraste = null; palco.classList.remove("arrastando"); marcarMudanca(); } };
   palco.addEventListener("pointerup", soltar);
   palco.addEventListener("pointercancel", soltar);
-  palco.addEventListener("wheel", (e) => {
-    if (!palco.classList.contains("arrastavel")) return;
+  /* Lupa da prévia (só para ver detalhes; não muda o vídeo final):
+     roda do mouse aproxima onde o mouse está; segurando Espaço (ou o botão do meio) e arrastando, move a vista.
+     Ctrl + roda continua sendo o "Aproximar" do enquadramento. */
+  const vista = { s: 1, x: 0, y: 0 };
+  const areaLupa = $("av-palco-area");
+  function aplicarVista() {
+    palco.style.transformOrigin = "0 0";
+    palco.style.transform = vista.s > 1.001 ? `translate(${vista.x}px, ${vista.y}px) scale(${vista.s})` : "";
+    areaLupa.classList.toggle("com-lupa", vista.s > 1.001);
+    $("av-lupa-valor").textContent = `${Math.round(vista.s * 100)}%`;
+    $("av-lupa").hidden = vista.s <= 1.001;
+    aplicarCaixa();
+  }
+  function zerarVista() { vista.s = 1; vista.x = 0; vista.y = 0; aplicarVista(); }
+  function prenderVista() {                         // não deixa a imagem fugir toda para fora da área
+    const w = palco.offsetWidth * vista.s, h = palco.offsetHeight * vista.s;
+    const folgaX = Math.max(0, (w - palco.offsetWidth) / 2 + palco.offsetWidth * 0.4), folgaY = Math.max(0, (h - palco.offsetHeight) / 2 + palco.offsetHeight * 0.4);
+    const cx = -(w - palco.offsetWidth) / 2, cy = -(h - palco.offsetHeight) / 2;
+    vista.x = limitar(vista.x, cx - folgaX, cx + folgaX); vista.y = limitar(vista.y, cy - folgaY, cy + folgaY);
+  }
+  areaLupa.addEventListener("wheel", (e) => {
+    if (!ev.v1.length) return;
     e.preventDefault();
-    definirZoom(ev.enq.zoom * (e.deltaY < 0 ? 1.08 : 1 / 1.08));
+    if (e.ctrlKey) { if (palco.classList.contains("arrastavel")) definirZoom(ev.enq.zoom * (e.deltaY < 0 ? 1.08 : 1 / 1.08)); return; }
+    const r = palco.getBoundingClientRect();
+    const Lx = r.left - vista.x, Ly = r.top - vista.y;           // onde o palco estaria sem a lupa
+    const px = (e.clientX - Lx - vista.x) / vista.s, py = (e.clientY - Ly - vista.y) / vista.s;
+    const s = limitar(vista.s * (e.deltaY < 0 ? 1.15 : 1 / 1.15), 1, 8);
+    if (s <= 1.001) return zerarVista();
+    vista.x = e.clientX - Lx - s * px; vista.y = e.clientY - Ly - s * py; vista.s = s;
+    prenderVista(); aplicarVista();
   }, { passive: false });
+  let espaco = false, espacoMoveu = false, mao = null, mouseNaArea = false;
+  areaLupa.addEventListener("pointerenter", () => (mouseNaArea = true));
+  areaLupa.addEventListener("pointerleave", () => (mouseNaArea = false));
+  window.addEventListener("keydown", (e) => {
+    if (e.code !== "Space" || vista.s <= 1.001 || !mouseNaArea || narr.gravando || narr.contagem || e.target.closest?.("input, textarea, select, [contenteditable]")) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (!espaco) { espaco = true; espacoMoveu = false; areaLupa.classList.add("mao"); }
+  }, true);
+  window.addEventListener("keyup", (e) => {
+    if (e.code !== "Space" || !espaco) return;
+    espaco = false; areaLupa.classList.remove("mao");
+    if (!espacoMoveu && !mao) alternarTocar();             // Espaço tocado sem arrastar: continua sendo play/pausa
+  }, true);
+  areaLupa.addEventListener("pointerdown", (e) => {
+    if (!(espaco || e.button === 1) || vista.s <= 1.001) return;
+    e.preventDefault(); e.stopPropagation();
+    mao = { x: e.clientX, y: e.clientY, vx: vista.x, vy: vista.y };
+    areaLupa.setPointerCapture(e.pointerId); areaLupa.classList.add("mao", "puxando");
+  }, true);
+  areaLupa.addEventListener("pointermove", (e) => {
+    if (!mao) return;
+    espacoMoveu = true;
+    vista.x = mao.vx + e.clientX - mao.x; vista.y = mao.vy + e.clientY - mao.y;
+    prenderVista(); aplicarVista();
+  });
+  const soltarMao = () => { if (!mao) return; mao = null; areaLupa.classList.remove("puxando"); if (!espaco) areaLupa.classList.remove("mao"); };
+  areaLupa.addEventListener("pointerup", soltarMao);
+  areaLupa.addEventListener("pointercancel", soltarMao);
+  $("av-lupa").addEventListener("click", zerarVista);
 
   /* Moldura do Vídeo 1: o retângulo onde a imagem aparece dentro do quadro final.
      Cantos esticam livre (Shift mantém a proporção), lados esticam numa direção, o meio move.
      Encosta sozinho nas bordas e no centro (Alt solta). Fora da moldura fica preto, como no arquivo. */
   const CAIXA_CHEIA = { x: 0, y: 0, w: 1, h: 1 };
+  // as alças só aparecem depois de clicar no vídeo; clicar fora (ou Esc) esconde
+  let molduraAtiva = false;
+  palco.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || espaco) return;
+    if (!livres().some((o) => ev.sel.has(o.id) && e.target.closest?.(`[data-livre="${o.id}"]`))) { molduraAtiva = true; aplicarCaixa(); }
+  });
+  document.addEventListener("pointerdown", (e) => {
+    if (!molduraAtiva || e.target.closest?.("#av-palco, #av-moldura, .av-lado, .av-pop")) return;
+    molduraAtiva = false; aplicarCaixa();
+  }, true);
+  window.addEventListener("keydown", (e) => { if (e.key === "Escape" && molduraAtiva) { molduraAtiva = false; aplicarCaixa(); } });
   const caixa = () => ev.enq.caixa || CAIXA_CHEIA;
   const caixaMexida = () => { const c = caixa(); return Math.abs(c.x) > 1e-3 || Math.abs(c.y) > 1e-3 || Math.abs(c.w - 1) > 1e-3 || Math.abs(c.h - 1) > 1e-3; };
   const moldura = $("av-moldura");
   function aplicarCaixa() {
     const c = caixa(), pw = palco.clientWidth, ph = palco.clientHeight;
+    const lw = pw * (typeof vista === "object" ? vista.s : 1), lh = ph * (typeof vista === "object" ? vista.s : 1);   // tamanho na tela (com a lupa)
     $("av-v1").style.transform = caixaMexida() ? `translate(${c.x * pw}px, ${c.y * ph}px) scale(${c.w}, ${c.h})` : "";
-    const pode = !!ev.v1.length && !livres().some((o) => ev.sel.has(o.id)) && !$("av-palco-area").classList.contains("cheia");
+    const pode = molduraAtiva && !!ev.v1.length && !livres().some((o) => ev.sel.has(o.id)) && !$("av-palco-area").classList.contains("cheia");
     moldura.hidden = !pode;
     if (!pode) return;
     moldura.classList.toggle("mexida", caixaMexida());
     const pai = moldura.offsetParent || palco.parentElement, ar = pai.getBoundingClientRect(), pr = palco.getBoundingClientRect();
     const ox = pr.left - ar.left - pai.clientLeft, oy = pr.top - ar.top - pai.clientTop;
-    Object.assign(moldura.style, { left: `${ox + c.x * pw}px`, top: `${oy + c.y * ph}px`,
-                                    width: `${c.w * pw}px`, height: `${c.h * ph}px` });
+    Object.assign(moldura.style, { left: `${ox + c.x * lw}px`, top: `${oy + c.y * lh}px`,
+                                    width: `${c.w * lw}px`, height: `${c.h * lh}px` });
     $("av-mol-medida").textContent = caixaMexida() ? `${Math.round(c.w * 100)}% × ${Math.round(c.h * 100)}%` : "";
   }
   palco.addEventListener("transitionend", aplicarCaixa);
   const imas = (v, alvos, folga) => { for (const a of alvos) if (Math.abs(v - a) < folga) return a - v; return 0; };
   function mexerMoldura(e, tipo) {
     e.stopPropagation(); e.preventDefault();
-    const ini = { ...caixa() }, x0 = e.clientX, y0 = e.clientY, pw = palco.clientWidth, ph = palco.clientHeight;
+    const ini = { ...caixa() }, x0 = e.clientX, y0 = e.clientY, rp = palco.getBoundingClientRect(), pw = rp.width, ph = rp.height;
     const alvo = e.currentTarget;
     alvo.setPointerCapture(e.pointerId);
     guardar();
@@ -1355,10 +1425,10 @@
   }
 
   // prévia da capa: o palco inteiro (camadas + cor) copiado para um canvas
-  function desenharCapa() {
-    const c = $("av-capa-previa");
+  function desenharCapa(alvo, largura = 600) {
+    const c = alvo || $("av-capa-previa");
     const [l, a] = tamanhoFinal();
-    c.width = 600; c.height = Math.round(600 * a / l);
+    c.width = largura; c.height = Math.round(largura * a / l);
     const ctx = c.getContext("2d");
     ctx.fillStyle = "#000";
     ctx.fillRect(0, 0, c.width, c.height);
@@ -1388,6 +1458,634 @@
   ["pointerup", "pointerleave", "pointercancel"].forEach((t) => comparar.addEventListener(t, () => ligarComparar(false)));
   $("av-zerar").addEventListener("click", () => { ev.cor = corZerada(); aplicarCor(); desenharCorAvancada(); marcarMudanca(); });
 
+  /* ============================================= Falas: editar o vídeo pelo texto
+     A transcrição (palavra por palavra, com o tempo de cada uma no ARQUIVO) é posta na ordem da
+     linha do tempo. Palavras que estão dentro de um clipe do Vídeo 1 aparecem normais; as que
+     ficaram de fora aparecem riscadas, no lugar de onde saíram. Apagar palavras = cortar aquele
+     pedaço do clipe (o resto fecha o buraco, como no Delete). Restaurar = devolver o pedaço. */
+  const falas = {};                                   // fid → { estado, valor, texto, palavras, idioma }
+  const HESITACOES = new Set(["é", "éé", "ééé", "eh", "ehh", "hã", "hãã", "ãh", "ãã", "ah", "ahn", "hum", "hmm", "uhm", "um", "uh", "er", "erm"]);
+  const limparPalavra = (t) => t.toLowerCase().replace(/[.,!?;:…"“”'()\-]/g, "").trim();
+  // limpeza: pausa a partir de quanto, quanto silêncio deixar (respiro) e se "tipo" conta como vício
+  const limpeza = (() => { try { return { min: 0.8, respiro: 0.2, tipo: false, ...JSON.parse(localStorage.getItem("gg-tic.limpeza") || "{}") }; } catch { return { min: 0.8, respiro: 0.2, tipo: false }; } })();
+  const guardarLimpeza = () => { try { localStorage.setItem("gg-tic.limpeza", JSON.stringify(limpeza)); } catch { /* sem armazenamento */ } };
+  let PAUSA_MIN = limpeza.min, FOLGA_PAUSA = limpeza.respiro / 2;
+  const ehVicio = (t) => { const w = limparPalavra(t); return HESITACOES.has(w) || (limpeza.tipo && w === "tipo"); };
+  let docFalas = [], selFalas = null, ancoraSel = null;
+  const temFalas = (c) => !c.congelado && !ehFoto(c) && temSom(c);
+  const fontesComFala = () => [...new Set(ev.v1.filter(temFalas).map((c) => c.fonte))];
+
+  async function abrirFalas() {
+    // o que já foi transcrito antes (cache em disco) aparece na hora
+    for (const fid of fontesComFala()) {
+      if (falas[fid]) continue;
+      falas[fid] = { estado: "nada" };
+      const r = await api?.edicao_falas?.(fid, null, true);
+      if (r?.pronto) Object.assign(falas[fid], { estado: "pronto", palavras: r.palavras, idioma: r.idioma, modelo: r.modelo });
+    }
+    desenharFalas();
+  }
+  async function ouvirFalas() {
+    const fid = fontesComFala().find((f) => falas[f]?.estado !== "pronto");
+    if (!fid) return desenharFalas();
+    falas[fid] = { estado: "ouvindo", valor: 0, texto: "Começando…" };
+    desenharFalas();
+    const r = await api?.edicao_falas?.(fid);
+    if (r?.pronto) { Object.assign(falas[fid], { estado: "pronto", palavras: r.palavras, idioma: r.idioma }); return ouvirFalas(); }
+    if (r?.problema) { falas[fid] = { estado: "nada" }; desenharFalas(); return avisar(r.problema.titulo, r.problema.mensagem, true, r.problema.dica); }
+    if (r?.modelo) falas[fid].modelo = r.modelo;
+  }
+  function receberFalas(e) {
+    const f = falas[e.fonte] || (falas[e.fonte] = {});
+    if (e.etapa === "progresso") {
+      Object.assign(f, { estado: "ouvindo", valor: e.valor, texto: e.texto });
+      const barra = document.querySelector("#av-falas .av-falas-barra i"), txt = document.querySelector("#av-falas .av-falas-progresso span");
+      if (barra && txt) { barra.style.width = `${Math.round(e.valor * 100)}%`; txt.textContent = e.texto; return; }
+      if (abaAtual === "falas") desenharFalas();
+      return;
+    }
+    if (e.ok) { Object.assign(f, { estado: "pronto", palavras: e.palavras, idioma: e.idioma, modelo: e.modelo }); ouvirFalas(); }
+    else {
+      f.estado = "nada";
+      if (e.problema) avisar(e.problema.titulo, e.problema.mensagem, true, e.problema.dica);
+      else status("Parei de ouvir as falas.");
+      desenharFalas();
+    }
+  }
+
+  // o "documento": as palavras na ordem do vídeo final, com as cortadas no lugar de onde saíram
+  function montarDocFalas() {
+    const ps = posicoes(), doc = [];
+    const porFonte = {};
+    ev.v1.forEach((c) => temFalas(c) && (porFonte[c.fonte] ||= []).push(c));
+    const meio = (w) => (w[0] + w[1]) / 2;
+    const coberta = (f, w) => porFonte[f].some((c) => meio(w) >= c.ini && meio(w) < c.fim);
+    // cada palavra de fora fica "presa" a um clipe: depois do que termina logo antes dela, ou antes do primeiro
+    const ancoras = new Map();                       // clipe id → { antes: [i...], depois: [i...] }
+    Object.entries(porFonte).forEach(([f, clipes]) => {
+      const P = falas[f]?.palavras;
+      if (!P) return;
+      P.forEach((w, i) => {
+        if (coberta(f, w)) return;
+        const m = meio(w);
+        let anc = null;
+        clipes.forEach((c) => { if (c.fim <= m + 1e-6 && (!anc || c.fim > anc.fim)) anc = c; });
+        let lado = "depois";
+        if (!anc) { anc = clipes.reduce((x, c) => (c.ini < x.ini ? c : x)); lado = "antes"; }
+        const a = ancoras.get(anc.id) || { antes: [], depois: [] };
+        a[lado].push(i); ancoras.set(anc.id, a);
+      });
+    });
+    const cortada = (f, i, c, lado) => ({ tipo: "palavra", f, i, w: falas[f].palavras[i], cortada: true, ancora: c, lado });
+    ps.forEach((p) => {
+      const c = p.c;
+      if (!temFalas(c)) { doc.push({ tipo: "marca", texto: ehFoto(c) ? "foto" : c.congelado ? "quadro parado" : "sem som", p }); return; }
+      const P = falas[c.fonte]?.palavras;
+      if (!P) { doc.push({ tipo: "marca", texto: "ainda sem texto", p }); return; }
+      const anc = ancoras.get(c.id) || { antes: [], depois: [] };
+      anc.antes.forEach((i) => doc.push(cortada(c.fonte, i, c, "antes")));
+      doc.push({ tipo: "clipe", p });
+      let ant = null;
+      P.forEach((w, i) => {
+        const m = meio(w);
+        if (m < c.ini || m >= c.fim) return;
+        if (ant && w[0] - ant[1] >= PAUSA_MIN) doc.push({ tipo: "pausa", f: c.fonte, a: ant[1], b: w[0], c, p });
+        doc.push({ tipo: "palavra", f: c.fonte, i, w, c, p, t: p.a + Math.max(0, w[0] - c.ini) / vel(c) });
+        ant = w;
+      });
+      anc.depois.forEach((i) => doc.push(cortada(c.fonte, i, c, "depois")));
+    });
+    return doc;
+  }
+
+  function desenharFalas() {
+    const caixa = $("av-falas");
+    if (!caixa || abaAtual !== "falas") return;
+    const fids = fontesComFala();
+    if (!ev.v1.length || !fids.length) {
+      caixa.innerHTML = `<p class="av-nota-longa">Abra um vídeo com falas. Aqui aparece tudo o que é dito, palavra por palavra:
+        apague palavras para cortar aquele pedaço do vídeo.</p>`;
+      return;
+    }
+    const ouvindo = fids.find((f) => falas[f]?.estado === "ouvindo");
+    const faltam = fids.filter((f) => falas[f]?.estado !== "pronto");
+    let topo = "";
+    if (ouvindo) {
+      const f = falas[ouvindo];
+      topo = `<div class="av-falas-progresso"><span>${f.texto || "Ouvindo as falas…"}</span>
+        <div class="av-falas-barra"><i style="width:${Math.round((f.valor || 0) * 100)}%"></i></div>
+        <button type="button" class="link" id="av-falas-cancelar">cancelar</button></div>`;
+    } else if (faltam.length) {
+      topo = `<div class="av-falas-convite">
+        <p><b>Edite o vídeo pelo texto.</b> O GG-TIC escuta o vídeo e escreve tudo o que é dito. Depois é só
+        apagar palavras, frases ou pausas para cortar aqueles pedaços — como num editor de texto.</p>
+        <button type="button" class="botao-pequeno dourado" id="av-falas-ouvir">Ouvir as falas${faltam.length > 1 ? ` (${faltam.length} vídeos)` : ""}</button>
+        <small>Usa o modelo de transcrição das Legendas, no seu computador. Fica guardado: na próxima vez abre na hora.</small></div>`;
+    }
+    const opcoes = (lista, v) => lista.map((x) => `<option value="${x}"${Math.abs(x - v) < 1e-6 ? " selected" : ""}>${String(x).replace(".", ",")} s</option>`).join("");
+    const temTexto = fids.some((f) => falas[f]?.estado === "pronto");
+    topo = `<details class="av-limpeza" id="av-limpeza" ${temTexto && !limpeza.aberta ? "" : "open"}>
+        <summary class="rotulo">Limpeza rápida · pausas e vícios</summary>
+        <div class="av-limpeza-linha">Cortar pausas maiores que
+          <select id="av-limpa-min" title="Silêncios a partir deste tamanho são cortados">${opcoes([0.4, 0.5, 0.6, 0.8, 1, 1.5, 2], limpeza.min)}</select>
+          e deixar <select id="av-limpa-respiro" title="Quanto de silêncio sobra no lugar de cada pausa (metade antes, metade depois)">${opcoes([0, 0.1, 0.2, 0.3, 0.5], limpeza.respiro)}</select> de respiro</div>
+        <label class="av-limpeza-linha${temTexto ? "" : " av-sem-texto"}" title="${temTexto ? "Corta também os é, hã, hum…" : "Precisa das falas transcritas (Ouvir as falas)"}"><input type="checkbox" id="av-limpa-vicios" ${temTexto ? "checked" : "disabled"}> e também os “é”, “hã”, “hum”
+          <span class="av-limpa-tipo"><input type="checkbox" id="av-limpa-tipo" ${limpeza.tipo ? "checked" : ""} ${temTexto ? "" : "disabled"}> e “tipo”</span></label>
+        <button type="button" class="botao-pequeno dourado" id="av-limpa-tudo">✂ Cortar todas as pausas</button>
+        <small>${temTexto ? "Usa o tempo exato das palavras." : "Funciona já, sem transcrever: procura os silêncios no som."} Ctrl+Z desfaz tudo de uma vez.</small>
+      </details>${topo}`;
+    docFalas = temTexto ? montarDocFalas() : [];
+    if (!docFalas.length) { caixa.innerHTML = topo; ligarFalas(); return; }
+    const cortadas = docFalas.filter((d) => d.cortada).length;
+    let html = "", anterior = null, primeiro = true;
+    docFalas.forEach((d, k) => {
+      if (d.tipo === "clipe") {
+        if (!primeiro) html += `<i class="av-falas-tesoura" title="Aqui o vídeo pula (corte entre clipes)">✂</i>`;
+        primeiro = false; return;
+      }
+      if (d.tipo === "marca") { html += `<span class="av-falas-marca">[${d.texto}]</span> `; primeiro = false; return; }
+      if (d.tipo === "pausa") {
+        html += `<span class="av-falas-pausa" data-k="${k}" title="Silêncio de ${(d.b - d.a).toFixed(1).replace(".", ",")} s — escolha e aperte Delete para encurtar">⏸ ${(d.b - d.a).toFixed(1).replace(".", ",")} s</span> `;
+        return;
+      }
+      const w = d.w;
+      // parágrafo novo: depois de um silêncio grande, ou de um ponto final seguido de pausa
+      if (anterior && anterior.f === d.f && (w[0] - anterior.w[1] > 1.6 || (/[.?!…]$/.test(anterior.w[2]) && w[0] - anterior.w[1] > 0.7))) html += `<br class="av-falas-par">`;
+      const hesita = !d.cortada && ehVicio(w[2]);
+      html += `<span class="av-fala${d.cortada ? " cortada" : ""}${hesita ? " hesita" : ""}" data-k="${k}">${w[2].replace(/[<>&]/g, "")}</span> `;
+      anterior = d;
+    });
+    caixa.innerHTML = `${topo}
+      <div class="av-falas-ferr">
+        <button type="button" class="botao-pequeno" id="av-falas-cortar" disabled title="Corta do vídeo as palavras escolhidas (Delete)">✂ Cortar</button>
+        <button type="button" class="botao-pequeno" id="av-falas-restaurar" disabled title="Devolve ao vídeo as palavras riscadas escolhidas (Enter)">↺ Restaurar</button>
+        <button type="button" class="botao-pequeno" id="av-falas-shorts" title="Acha de 3 a 5 trechos bons de 30 a 60 s e exporta todos em 9:16">▮ Shorts</button>
+        <button type="button" class="botao-pequeno" id="av-falas-capitulos" title="Lista de capítulos (00:00 Título…) pronta para a descrição do YouTube">☰ Capítulos</button>
+      </div>
+      <p class="av-falas-ajuda">Clique numa palavra para ir até ela · arraste para escolher várias · <b>Delete</b> corta · riscadas já foram cortadas${cortadas ? ` (${cortadas})` : ""}</p>
+      <div class="av-falas-texto" id="av-falas-texto" tabindex="0">${html}</div>`;
+    ligarFalas();
+    if (selFalas) pintarSelFalas();
+    marcarFalaAtual(true);
+  }
+
+  /* ---------- capítulos do YouTube ----------
+     Começa sempre em 00:00. Os marcadores viram capítulos (com o nome, se tiverem). Com as falas
+     transcritas, o resto sai das maiores pausas (quando o assunto costuma mudar), com o começo da
+     frase como título. O YouTube pede: pelo menos 3 capítulos, cada um com 10 s ou mais. */
+  const tempoCapitulo = (t) => {
+    const s = Math.floor(t), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60;
+    return h ? `${h}:${String(m).padStart(2, "0")}:${String(x).padStart(2, "0")}` : `${String(m).padStart(2, "0")}:${String(x).padStart(2, "0")}`;
+  };
+  function tituloDaFrase(t) {
+    const ws = docFalas.filter((d) => d.tipo === "palavra" && !d.cortada && d.t >= t - 0.05).slice(0, 7).map((d) => d.w[2]);
+    if (!ws.length) return "";
+    let txt = ws.join(" ").replace(/[.?!…].*$/, "").replace(/[,;:]+$/, "").trim();
+    txt = txt.split(" ").filter((w, i) => i === 0 || !ehVicio(w)).join(" ");
+    if (ws.length === 7 && !/[.?!]/.test(ws.join(" "))) txt += "…";
+    return txt.charAt(0).toUpperCase() + txt.slice(1);
+  }
+  function capitulos() {
+    const T = total(), minimo = T >= 600 ? 30 : 10;
+    const pontos = [{ t: 0, nome: "" }];
+    [...ev.marcadores].sort((a, b) => a.t - b.t).forEach((m) => { if (m.t >= minimo && T - m.t >= 10) pontos.push({ t: m.t, nome: m.nome || "", marcador: true }); });
+    if (docFalas.length) {
+      const vivas = docFalas.filter((d) => d.tipo === "palavra" && !d.cortada);
+      const lacunas = [];
+      for (let i = 1; i < vivas.length; i++) {
+        const fimAnt = vivas[i - 1].t + (vivas[i - 1].w[1] - vivas[i - 1].w[0]) / vel(vivas[i - 1].c);
+        const g = vivas[i].t - fimAnt;
+        if (g > 0.35) lacunas.push({ t: vivas[i].t, g: g + (/[.?!…]$/.test(vivas[i - 1].w[2]) ? 0.6 : 0) });
+      }
+      const alvo = Math.max(3, Math.min(15, Math.round(T / 120)));
+      const espaco = Math.max(minimo, T / (alvo * 1.6));
+      lacunas.sort((a, b) => b.g - a.g).forEach((l) => {
+        if (pontos.length >= alvo + ev.marcadores.length) return;
+        if (l.t < espaco * 0.6 || T - l.t < minimo) return;
+        if (pontos.some((p) => Math.abs(p.t - l.t) < espaco)) return;
+        pontos.push({ t: l.t, nome: "" });
+      });
+    }
+    pontos.sort((a, b) => a.t - b.t);
+    let n = 0;
+    return pontos.map((p) => ({ ...p, nome: p.nome || (p.t === 0 ? (tituloDaFrase(0) || "Introdução") : tituloDaFrase(p.t) || `Parte ${++n + 1}`) }));
+  }
+  function abrirCapitulos() {
+    const lista = capitulos();
+    if (lista.length && lista[0].t === 0 && !docFalas.length) lista[0].nome = "Introdução";
+    $("cap-texto").value = lista.map((c) => `${tempoCapitulo(c.t)} ${c.nome}`).join("\n");
+    const avisos = [];
+    if (lista.length < 3) avisos.push("O YouTube só mostra capítulos a partir de 3. Ponha marcadores (tecla M) onde cada parte começa.");
+    if (!docFalas.length) avisos.push("Com as falas transcritas (Ouvir as falas), os títulos saem do que é dito.");
+    $("cap-aviso").textContent = avisos.join(" ");
+    $("cap-sub").textContent = `${plural(lista.length, "capítulo", "capítulos")} para um vídeo de ${relogio(total(), false)}. Cole na descrição; dá para mudar os títulos aqui antes de copiar.`;
+    $("janela-capitulos").hidden = false;
+    $("cap-texto").focus();
+  }
+  $("cap-fechar").addEventListener("click", () => ($("janela-capitulos").hidden = true));
+  $("janela-capitulos").addEventListener("pointerdown", (e) => { if (e.target === $("janela-capitulos")) $("janela-capitulos").hidden = true; });
+  $("janela-capitulos").addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); $("janela-capitulos").hidden = true; } });
+  $("cap-copiar").addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText($("cap-texto").value); }
+    catch { $("cap-texto").select(); document.execCommand("copy"); }
+    $("cap-copiar").textContent = "Copiado ✓"; setTimeout(() => ($("cap-copiar").textContent = "Copiar"), 1600);
+  });
+
+  /* ---------- vários Shorts de um vídeo longo ----------
+     Junta as falas em frases, monta janelas de 30 a 60 s que começam e terminam em frase inteira e dá
+     nota: fala corrida (sem buraco), começo forte (pergunta, exclamação), picos de energia do som e
+     duração perto de 45 s. Escolhe as melhores sem sobrepor. Você aprova e ele exporta todas. */
+  const SHORT = { min: 30, max: 60, ideal: 45 };
+  let shorts = [], paraEm = null;
+  function frasesFalas() {
+    const vivas = docFalas.filter((d) => d.tipo === "palavra" && !d.cortada);
+    const frases = [];
+    let atual = null;
+    vivas.forEach((d, i) => {
+      const fim = d.t + (d.w[1] - d.w[0]) / vel(d.c);
+      const ant = vivas[i - 1];
+      const fimAnt = ant ? ant.t + (ant.w[1] - ant.w[0]) / vel(ant.c) : 0;
+      if (!atual || (ant && (/[.?!…]$/.test(ant.w[2]) || d.t - fimAnt > 0.8))) { atual = { a: d.t, b: fim, ws: [] }; frases.push(atual); }
+      atual.ws.push(d); atual.b = fim;
+    });
+    return frases.map((f) => ({ ...f, texto: f.ws.map((d) => d.w[2]).join(" ") }));
+  }
+  async function sugerirShorts() {
+    const frases = frasesFalas(), T = total();
+    // picos de energia do som (tempo do arquivo → linha do tempo)
+    const picos = [];
+    try {
+      const m = (await api?.edicao_momentos?.(fontesComFala(), limpeza.min)) || {};
+      posicoes().forEach((p) => (m[p.c.fonte]?.picos || []).forEach((k) => {
+        if (k.t >= p.c.ini && k.t < p.c.fim) picos.push(p.a + (k.t - p.c.ini) / vel(p.c));
+      }));
+    } catch { /* sem picos: segue só com as falas */ }
+    const cands = [];
+    for (let s = 0; s < frases.length; s++) {
+      for (let e = s; e < frases.length; e++) {
+        const a = Math.max(0, frases[s].a - 0.15), b = Math.min(T, frases[e].b + 0.25), d = b - a;
+        if (d > SHORT.max) break;
+        if (d < SHORT.min) continue;
+        const ws = frases.slice(s, e + 1).flatMap((f) => f.ws);
+        let buracos = 0;
+        for (let i = 1; i < ws.length; i++) { const g = ws[i].t - (ws[i - 1].t + (ws[i - 1].w[1] - ws[i - 1].w[0]) / vel(ws[i - 1].c)); if (g > 0.6) buracos += g; }
+        const ritmo = ws.length / d;
+        const primeira = frases[s].texto, ultima = frases[e].texto;
+        const motivos = [];
+        let nota = 1 - Math.min(1, Math.abs(ritmo - 2.6) / 2.6);
+        nota -= Math.min(0.6, buracos / d * 2);
+        if (/\?$/.test(primeira)) { nota += 0.35; motivos.push("começa com pergunta"); }
+        else if (/!$/.test(primeira)) { nota += 0.2; motivos.push("começo forte"); }
+        if (ehVicio(frases[s].ws[0].w[2])) nota -= 0.25;
+        const nPicos = picos.filter((t) => t >= a && t <= b).length;
+        if (nPicos) { nota += Math.min(0.45, nPicos * 0.15); motivos.push(`${plural(nPicos, "pico", "picos")} de energia`); }
+        if (/[.?!]$/.test(ultima)) nota += 0.15; else nota -= 0.2;
+        nota -= Math.abs(d - SHORT.ideal) / 90;
+        if (buracos / d < 0.05) motivos.push("fala corrida");
+        cands.push({ a, b, d, nota, motivos, texto: primeira, s, e });
+      }
+    }
+    const quantos = Math.max(3, Math.min(5, Math.round(T / 150)));
+    const escolhidos = [];
+    cands.sort((x, y) => y.nota - x.nota).forEach((c) => {
+      if (escolhidos.length >= quantos) return;
+      if (escolhidos.some((o) => c.a < o.b + 2 && c.b > o.a - 2)) return;
+      escolhidos.push(c);
+    });
+    return escolhidos.sort((x, y) => x.a - y.a).map((c, i) => ({ ...c, n: i + 1, marcado: true }));
+  }
+  async function abrirShorts() {
+    if (total() < SHORT.min + 15) return avisar("Vídeo curto demais para Shorts", `Este vídeo tem ${relogio(total(), false)}. Para tirar vários Shorts de 30 a 60 s, ele precisa ter pelo menos 1 minuto (o ideal é 3 ou mais).`, false);
+    status("Procurando os melhores trechos…");
+    shorts = await sugerirShorts();
+    if (!shorts.length) return avisar("Não achei trechos bons", "Não encontrei trechos de 30 a 60 s com começo e fim de frase. Tente com um vídeo mais falado ou mais longo.", false);
+    desenharShorts();
+    $("janela-shorts").hidden = false;
+  }
+  function desenharShorts() {
+    const ul = $("sh-lista");
+    ul.innerHTML = "";
+    shorts.forEach((s) => {
+      const li = document.createElement("li");
+      li.className = "sh-item" + (s.marcado ? " marcado" : "");
+      li.innerHTML = `<label class="sh-marca"><input type="checkbox" ${s.marcado ? "checked" : ""}></label>
+        <div class="sh-info"><b>Short ${s.n} · ${relogio(s.a, false)} – ${relogio(s.b, false)} <em>${Math.round(s.d)} s</em></b>
+          <q></q><span class="sh-motivos">${s.motivos.map((m) => `<i>${m}</i>`).join("")}</span></div>
+        <button type="button" class="botao-pequeno" title="Tocar este trecho no palco">▶ ver</button>`;
+      li.querySelector("q").textContent = s.texto.length > 140 ? `${s.texto.slice(0, 140)}…` : s.texto;
+      li.querySelector("input").addEventListener("change", (e) => { s.marcado = e.target.checked; li.classList.toggle("marcado", s.marcado); contarShorts(); });
+      li.querySelector("button").addEventListener("click", () => { irPara(s.a); paraEm = s.b; if (!ev.tocando) alternarTocar(); });
+      ul.appendChild(li);
+    });
+    $("sh-sub").textContent = `Achei ${plural(shorts.length, "trecho bom", "trechos bons")} de 30 a 60 s, começando e terminando em frase inteira. Desmarque o que não quiser.`;
+    contarShorts();
+  }
+  function contarShorts() {
+    const n = shorts.filter((s) => s.marcado).length;
+    $("sh-exportar").textContent = n ? `Exportar ${plural(n, "Short", "Shorts")}` : "Exportar";
+    $("sh-exportar").disabled = !n;
+  }
+  // o projeto de um Short: só o pedaço [A, B] da linha do tempo, em 9:16
+  function projetoDoShort(s, comLegenda, comRitmo, comVolume) {
+    const base = projeto(), A = s.a, B = s.b, ps = posicoes();
+    const v1 = [];
+    ps.forEach((p, i) => {
+      if (p.b <= A || p.a >= B) return;
+      const c = base.v1[i], v = c.vel || 1;
+      const ini = c.ini + Math.max(0, A - p.a) * v, fim = c.ini + (Math.min(B, p.b) - p.a) * v;
+      if (fim - ini < 0.05) return;
+      const z = comRitmo ? RITMOS_VIDEO.curto.zoom(v1.length) : c.zoom;
+      v1.push({ ...c, ini, fim, transicao: v1.length ? c.transicao : null, zoom: z ? { x: 0.5, y: 0.5, suave: true, ...(c.zoom || {}), ...z } : null });
+    });
+    const recorta = (lista, comIni) => lista.filter((o) => o.inicio < B && o.inicio + (o.dur ?? (o.fim - o.ini) / (o.vel || 1)) > A).map((o) => {
+      const d = o.dur ?? (o.fim - o.ini) / (o.vel || 1);
+      const corteIni = Math.max(0, A - o.inicio), novo = { ...o, inicio: Math.max(0, o.inicio - A) };
+      const durNova = Math.min(o.inicio + d, B) - Math.max(o.inicio, A);
+      if (comIni) { novo.ini = o.ini + corteIni * (o.vel || 1); novo.fim = novo.ini + durNova * (o.vel || 1); }
+      if ("dur" in o) novo.dur = durNova;
+      return novo;
+    });
+    const tx = recorta(base.tx, false);
+    if (comLegenda) {
+      // poucas palavras por vez, grandes, no meio de baixo (o jeito dos Shorts)
+      const ws = docFalas.filter((d) => d.tipo === "palavra" && !d.cortada && d.t >= A && d.t < B);
+      let grupo = [];
+      const fechar = (fimT) => {
+        if (!grupo.length) return;
+        const ini = grupo[0].t - A, fim = Math.max(ini + 0.3, Math.min(fimT, B) - A);
+        tx.push({ texto: grupo.map((d) => d.w[2]).join(" ").replace(/[,;]$/, ""), inicio: r3(ini), dur: r3(fim - ini), fonte: "classico",
+                  tamanho: 0.068, x: 0.5, y: 0.74, alinhamento: "centro", cor: "#FFFFFF", contorno: { cor: "#000000", largura: 0.09 },
+                  sombra: { cor: "#000000", dist: 0.03, opac: 0.6 }, caixa: { ligada: false, cor: "#14110F", opac: 0.75 },
+                  entrada: { tipo: "zoom", dur: 0.12 }, saida: { tipo: "nenhuma", dur: 0 } });
+        grupo = [];
+      };
+      ws.forEach((d, i) => {
+        const prox = ws[i + 1], fimD = d.t + (d.w[1] - d.w[0]) / vel(d.c);
+        grupo.push(d);
+        const letras = grupo.map((x) => x.w[2]).join(" ").length;
+        if (!prox || grupo.length >= 3 || letras > 18 || /[.?!…,]$/.test(d.w[2]) || prox.t - fimD > 0.5) fechar(prox ? Math.min(prox.t, fimD + 0.4) : fimD + 0.3);
+      });
+    }
+    return { ...base, v1, tx, a2: recorta(base.a2, true), v2: recorta(base.v2, true), fx: recorta(base.fx, false),
+             formato: "9:16", preenchimento: "cortar",
+             exportar: { ...base.exportar, fps: base.exportar.fps || 30, volume: comVolume ? -14 : (base.exportar.volume || 0) } };
+  }
+  async function exportarShorts() {
+    const lista = shorts.filter((s) => s.marcado);
+    if (!lista.length) return;
+    $("janela-shorts").hidden = true;
+    pausar();
+    let ok = 0;
+    for (const s of lista) {
+      const p = projetoDoShort(s, $("sh-legenda").checked, $("sh-ritmo").checked, $("sh-volume").checked);
+      if (await api.edicao_exportar(p, ev.destino, ` - short ${s.n}`)) ok++;
+    }
+    status(ok ? `${plural(ok, "Short entrou", "Shorts entraram")} na fila de exportação. Pode continuar editando.` : "Não consegui começar a exportação.", !ok);
+  }
+  $("sh-fechar").addEventListener("click", () => ($("janela-shorts").hidden = true));
+  $("sh-exportar").addEventListener("click", exportarShorts);
+  $("janela-shorts").addEventListener("pointerdown", (e) => { if (e.target === $("janela-shorts")) $("janela-shorts").hidden = true; });
+  $("janela-shorts").addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); $("janela-shorts").hidden = true; } });
+
+  function ligarFalas() {
+    $("av-falas-shorts")?.addEventListener("click", abrirShorts);
+    $("av-falas-capitulos")?.addEventListener("click", abrirCapitulos);
+    $("av-limpa-tudo")?.addEventListener("click", limparTudo);
+    $("av-limpeza")?.addEventListener("toggle", (e) => { limpeza.aberta = e.target.open; guardarLimpeza(); });
+    $("av-limpa-min")?.addEventListener("change", (e) => { limpeza.min = +e.target.value; PAUSA_MIN = limpeza.min; guardarLimpeza(); desenharFalas(); });
+    $("av-limpa-respiro")?.addEventListener("change", (e) => { limpeza.respiro = +e.target.value; FOLGA_PAUSA = limpeza.respiro / 2; guardarLimpeza(); desenharFalas(); });
+    $("av-limpa-tipo")?.addEventListener("change", (e) => { limpeza.tipo = e.target.checked; guardarLimpeza(); desenharFalas(); });
+    $("av-falas-ouvir")?.addEventListener("click", ouvirFalas);
+    $("av-falas-cancelar")?.addEventListener("click", () => api?.edicao_falas_cancelar?.());
+    $("av-falas-cortar")?.addEventListener("click", cortarSelFalas);
+    $("av-falas-restaurar")?.addEventListener("click", restaurarSelFalas);
+    $("av-falas-hesita")?.addEventListener("click", () => {
+      const ks = docFalas.map((d, k) => (d.tipo === "palavra" && !d.cortada && ehVicio(d.w[2]) ? k : -1)).filter((k) => k >= 0);
+      cortarFalas(ks.map((k) => [k, k]), `${plural(ks.length, "hesitação cortada", "hesitações cortadas")}`);
+    });
+    $("av-falas-pausas")?.addEventListener("click", () => {
+      const ks = docFalas.map((d, k) => (d.tipo === "pausa" ? k : -1)).filter((k) => k >= 0);
+      cortarFalas(ks.map((k) => [k, k]), `${plural(ks.length, "pausa encurtada", "pausas encurtadas")}`);
+    });
+    const texto = $("av-falas-texto");
+    if (!texto) return;
+    let arrastando = false, moveu = false;
+    texto.addEventListener("pointerdown", (e) => {
+      const el = e.target.closest("[data-k]");
+      if (!el || e.button !== 0) return;
+      e.preventDefault(); texto.focus();
+      const k = +el.dataset.k;
+      if (e.shiftKey && ancoraSel != null) selFalas = [Math.min(ancoraSel, k), Math.max(ancoraSel, k)];
+      else { ancoraSel = k; selFalas = [k, k]; }
+      arrastando = true; moveu = false;
+      pintarSelFalas();
+    });
+    texto.addEventListener("pointerover", (e) => {
+      if (!arrastando) return;
+      const el = e.target.closest("[data-k]");
+      if (!el) return;
+      const k = +el.dataset.k;
+      if (k !== ancoraSel) moveu = true;
+      selFalas = [Math.min(ancoraSel, k), Math.max(ancoraSel, k)];
+      pintarSelFalas();
+    });
+    const fim = () => {
+      if (!arrastando) return;
+      arrastando = false;
+      const d = selFalas && docFalas[selFalas[0]];
+      // clique simples numa palavra que está no vídeo: a agulha vai até ela
+      if (!moveu && d && d.t != null) { irPara(d.t); desenharPalco(); }
+    };
+    window.addEventListener("pointerup", fim);
+    texto.addEventListener("keydown", (e) => {
+      if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); e.stopPropagation(); cortarSelFalas(); }
+      else if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); restaurarSelFalas(); }
+      else if (e.key === "Escape") { e.stopPropagation(); selFalas = null; pintarSelFalas(); }
+    });
+  }
+  function pintarSelFalas() {
+    const texto = $("av-falas-texto");
+    if (!texto) return;
+    texto.querySelectorAll(".escolhida").forEach((el) => el.classList.remove("escolhida"));
+    let vivas = 0, riscadas = 0;
+    if (selFalas) for (let k = selFalas[0]; k <= selFalas[1]; k++) {
+      const d = docFalas[k];
+      if (!d || (d.tipo !== "palavra" && d.tipo !== "pausa")) continue;
+      texto.querySelector(`[data-k="${k}"]`)?.classList.add("escolhida");
+      d.cortada ? riscadas++ : vivas++;
+    }
+    if ($("av-falas-cortar")) $("av-falas-cortar").disabled = !vivas;
+    if ($("av-falas-restaurar")) $("av-falas-restaurar").disabled = !riscadas;
+  }
+  // durante a reprodução, a palavra que está sendo dita fica acesa (e o texto acompanha)
+  let falaAcesa = -1;
+  function marcarFalaAtual(forcar) {
+    const texto = $("av-falas-texto");
+    if (!texto) return;
+    let achou = -1;
+    for (let k = 0; k < docFalas.length; k++) {
+      const d = docFalas[k];
+      if (d.tipo !== "palavra" || d.cortada) continue;
+      if (d.t <= ev.T + 0.02) achou = k; else break;
+    }
+    if (achou === falaAcesa && !forcar) return;
+    texto.querySelector(".atual")?.classList.remove("atual");
+    falaAcesa = achou;
+    const el = achou >= 0 && texto.querySelector(`[data-k="${achou}"]`);
+    if (!el) return;
+    el.classList.add("atual");
+    if (ev.tocando) {
+      const r = el.getBoundingClientRect(), q = texto.getBoundingClientRect();
+      if (r.top < q.top + 20 || r.bottom > q.bottom - 20) el.scrollIntoView({ block: "center", behavior: "smooth" });
+    }
+  }
+
+  function cortarSelFalas() {
+    if (!selFalas) return status("Escolha palavras no texto (clique e arraste) para cortar.");
+    cortarFalas([selFalas], null);
+  }
+  // cada intervalo [k0, k1] do documento vira um ou mais cortes (um por clipe tocado)
+  function cortarFalas(intervalos, recado) {
+    const cortes = [];
+    intervalos.forEach(([k0, k1]) => {
+      const grupos = new Map();
+      for (let k = k0; k <= k1; k++) {
+        const d = docFalas[k];
+        if (!d || d.cortada || (d.tipo !== "palavra" && d.tipo !== "pausa")) continue;
+        const g = grupos.get(d.c.id) || { c: d.c, p: d.p, itens: [] };
+        g.itens.push(k); grupos.set(d.c.id, g);
+      }
+      grupos.forEach((g) => {
+        const k0g = g.itens[0], k1g = g.itens[g.itens.length - 1], d0 = docFalas[k0g], d1 = docFalas[k1g], c = g.c;
+        const vizinha = (k, passo) => { for (let j = k + passo; j >= 0 && j < docFalas.length; j += passo) {
+          const d = docFalas[j]; if (d.tipo === "clipe" || d.cortada || d.c !== c) return null; if (d.tipo === "palavra") return d; } return null; };
+        let a, b;
+        if (d0.tipo === "pausa") a = d0.a + FOLGA_PAUSA;
+        else { const v = vizinha(k0g, -1); a = v ? Math.max((v.w[1] + d0.w[0]) / 2, v.w[1]) : c.ini; }
+        if (d1.tipo === "pausa") b = d1.b - FOLGA_PAUSA;
+        else { const v = vizinha(k1g, 1); b = v ? Math.min((d1.w[1] + v.w[0]) / 2, v.w[0]) : c.fim; }
+        a = limitar(a, c.ini, c.fim); b = limitar(b, c.ini, c.fim);
+        if (b - a > 0.02) cortes.push({ c, a, b, t: g.p.a + (a - c.ini) / vel(c) });
+      });
+    });
+    aplicarCortes(cortes, recado);
+  }
+  // cortes = [{ c, a, b, t }] em tempo do arquivo (a..b dentro do clipe c, que começa em t na linha do tempo)
+  function aplicarCortes(cortes, recado) {
+    if (!cortes.length) return status("Nada para cortar aí (escolha palavras que ainda estão no vídeo).");
+    guardar();
+    let tirado = 0;
+    cortes.sort((x, y) => y.t - x.t).forEach(({ c, a, b, t }) => {
+      const sai = (b - a) / vel(c);
+      tirado += sai;
+      const i = ev.v1.indexOf(c);
+      if (i < 0) return;
+      if (a - c.ini < 0.05 && c.fim - b < 0.05) ev.v1.splice(i, 1);
+      else if (a - c.ini < 0.05) { c.ini = b; c.transicao = i ? c.transicao : null; }
+      else if (c.fim - b < 0.05) c.fim = a;
+      else {
+        const dir = { ...c, id: novoId(), transicao: null, ini: b, fade_in: 0, afade_in: 0 };
+        c.fim = a; c.fade_out = 0; c.afade_out = 0;
+        ev.v1.splice(i + 1, 0, dir);
+      }
+      empurrarSobreposicoes(t + sai - 0.001, -sai);
+    });
+    selFalas = null;
+    depoisDeMudar();
+    status(`${recado || "Cortado"} · ${relogio(tirado, true)} a menos no vídeo. Ctrl+Z desfaz.`);
+  }
+
+  // trechos em tempo do arquivo ([{ f, a, b }]) → cortes em todos os clipes do Vídeo 1 que mostram esse pedaço
+  function cortarTrechosDaFonte(lista, recado) {
+    const ps = posicoes(), cortes = [];
+    lista.forEach(({ f, a, b }) => ps.forEach((p) => {
+      const c = p.c;
+      if (c.fonte !== f || !temFalas(c)) return;
+      const x = Math.max(a, c.ini), y = Math.min(b, c.fim);
+      if (y - x > 0.03) cortes.push({ c, a: x, b: y, t: p.a + (x - c.ini) / vel(c) });
+    }));
+    aplicarCortes(cortes, recado);
+  }
+  // um clique: corta TODAS as pausas (e, se pedir, os "é/hã/tipo"). Com as falas transcritas usa o tempo das
+  // palavras; sem elas, usa a detecção de silêncio do som (não precisa transcrever)
+  async function limparTudo() {
+    const r = limpeza.respiro / 2, trechos = [];
+    const fids = fontesComFala();
+    const semTexto = fids.filter((f) => falas[f]?.estado !== "pronto");
+    if (semTexto.length) {
+      status("Procurando as pausas no som…");
+      const m = (await api?.edicao_momentos?.(semTexto, limpeza.min)) || {};
+      semTexto.forEach((f) => (m[f]?.pausas || []).forEach(([a, b]) => { if (b - a >= limpeza.min) trechos.push({ f, a: a + r, b: b - r }); }));
+    }
+    fids.filter((f) => falas[f]?.estado === "pronto").forEach((f) => {
+      const P = falas[f].palavras;
+      for (let i = 1; i < P.length; i++) if (P[i][0] - P[i - 1][1] >= limpeza.min) trechos.push({ f, a: P[i - 1][1] + r, b: P[i][0] - r });
+      if ($("av-limpa-vicios")?.checked) P.forEach((w, i) => {
+        if (!ehVicio(w[2])) return;
+        const ant = P[i - 1], dep = P[i + 1];
+        trechos.push({ f, a: ant ? Math.max((ant[1] + w[0]) / 2, ant[1]) : w[0] - 0.05, b: dep ? Math.min((w[1] + dep[0]) / 2, dep[0]) : w[1] + 0.05 });
+      });
+    });
+    const n = trechos.length;
+    if (!n) return status(`Nenhuma pausa maior que ${String(limpeza.min).replace(".", ",")} s encontrada.`);
+    cortarTrechosDaFonte(trechos.filter((t) => t.b - t.a > 0.03), `${plural(n, "trecho limpo", "trechos limpos")} (pausas${$("av-limpa-vicios")?.checked ? " e vícios" : ""})`);
+  }
+
+  function restaurarSelFalas() {
+    if (!selFalas) return;
+    const itens = [];
+    for (let k = selFalas[0]; k <= selFalas[1]; k++) if (docFalas[k]?.cortada) itens.push(k);
+    if (!itens.length) return status("Escolha palavras riscadas para devolver ao vídeo.");
+    // agrupa por (clipe-âncora, lado) e por sequência contínua
+    const grupos = [];
+    itens.forEach((k) => {
+      const d = docFalas[k], g = grupos[grupos.length - 1];
+      if (g && g.c === d.ancora && g.lado === d.lado && g.ks[g.ks.length - 1] === k - 1) g.ks.push(k);
+      else grupos.push({ c: d.ancora, lado: d.lado, f: d.f, ks: [k] });
+    });
+    guardar();
+    let devolvido = 0;
+    grupos.reverse().forEach((g) => {
+      const P = falas[g.f].palavras, c = g.c, i = ev.v1.indexOf(c);
+      if (i < 0) return;
+      const doGrupo = docFalas.filter((d) => d.cortada && d.ancora === c && d.lado === g.lado);   // todas as riscadas desse lugar
+      const pri = docFalas[g.ks[0]].i, ult = docFalas[g.ks[g.ks.length - 1]].i;
+      const antesI = P[pri - 1], depoisI = P[ult + 1];
+      let a = antesI ? Math.max((antesI[1] + P[pri][0]) / 2, P[pri][0] - 0.25) : Math.max(0, P[pri][0] - 0.2);
+      let b = depoisI ? Math.min((P[ult][1] + depoisI[0]) / 2, P[ult][1] + 0.25) : P[ult][1] + 0.2;
+      const encostaNoClipe = g.lado === "depois" ? doGrupo[0] === docFalas[g.ks[0]] : doGrupo[doGrupo.length - 1] === docFalas[g.ks[g.ks.length - 1]];
+      const pos = posicoes()[i];
+      if (g.lado === "depois") {
+        const prox = ev.v1[i + 1];
+        const tudo = doGrupo[doGrupo.length - 1] === docFalas[g.ks[g.ks.length - 1]];
+        if (encostaNoClipe && tudo && prox && prox.fonte === c.fonte && !prox.transicao && prox.ini >= c.fim - 0.01 && vel(prox) === vel(c) && Math.abs(prox.ini - b) < 2) {
+          // devolveu o buraco inteiro entre dois pedaços do mesmo vídeo: eles voltam a ser um clipe só
+          devolvido += (prox.ini - c.fim) / vel(c);
+          empurrarSobreposicoes(pos.b - 0.001, (prox.ini - c.fim) / vel(c));
+          c.fim = prox.fim; c.fade_out = prox.fade_out || 0; c.afade_out = prox.afade_out || 0;
+          ev.v1.splice(i + 1, 1);
+        } else if (encostaNoClipe) {
+          b = prox && prox.fonte === c.fonte && prox.ini > c.fim ? Math.min(b, prox.ini) : b;
+          devolvido += (b - c.fim) / vel(c); empurrarSobreposicoes(pos.b - 0.001, (b - c.fim) / vel(c)); c.fim = b;
+        } else {
+          const novo = { ...c, id: novoId(), ini: a, fim: b, transicao: null, fade_in: 0, fade_out: 0, afade_in: 0, afade_out: 0 };
+          devolvido += (b - a) / vel(c); empurrarSobreposicoes(pos.b - 0.001, (b - a) / vel(c));
+          ev.v1.splice(i + 1, 0, novo);
+        }
+      } else {
+        if (encostaNoClipe) { a = Math.max(0, a); devolvido += (c.ini - a) / vel(c); empurrarSobreposicoes(pos.a - 0.001, (c.ini - a) / vel(c)); c.ini = a; }
+        else {
+          const novo = { ...c, id: novoId(), ini: a, fim: b, transicao: null, fade_in: 0, fade_out: 0, afade_in: 0, afade_out: 0 };
+          devolvido += (b - a) / vel(c); empurrarSobreposicoes(pos.a - 0.001, (b - a) / vel(c));
+          ev.v1.splice(i, 0, novo);
+        }
+      }
+    });
+    selFalas = null;
+    depoisDeMudar();
+    status(`Devolvido ao vídeo · ${relogio(devolvido, true)} a mais. Ctrl+Z desfaz.`);
+  }
+
   /* ============================================= abas */
   let abaAtual = "formato";
   function abrirAba(nome) {
@@ -1398,6 +2096,7 @@
     if (nome === "capa") desenharCapa();
     if (nome === "clipe") desenharInspetor();
     if (nome === "som") desenharSom();
+    if (nome === "falas") abrirFalas();
   }
   document.querySelectorAll(".av-aba").forEach((aba) => aba.addEventListener("click", () => abrirAba(aba.dataset.aba)));
 
@@ -3808,6 +4507,7 @@
   }
   function depoisDeMudar() {
     esconderExato();
+    if (abaAtual === "falas") queueMicrotask(desenharFalas);
     ajustarTransicoes();
     ev.T = Math.min(ev.T, total());
     if (!pop.hidden && popIndice >= ev.v1.length) fecharPop();
@@ -4105,6 +4805,14 @@
   });
   $("av-salvo-abrir").addEventListener("click", () => api?.autosalvar_abrir_pasta?.());
   carregarAutoSalvar();
+  // miniatura para a lista de trabalhos: a capa salva, ou o quadro que está no palco
+  function guardarMiniatura(caminho) {
+    if (!api?.projeto_miniatura || !caminho) return;
+    let imagem = null;
+    try { const c = document.createElement("canvas"); desenharCapa(c, 360); imagem = c.toDataURL("image/jpeg", 0.8); } catch { imagem = null; }
+    const capa = $("av-capa-salva").hidden ? null : $("av-capa-salva").dataset.caminho || null;
+    api.projeto_miniatura(caminho, imagem, capa).catch?.(() => {});
+  }
   let salvandoAuto = false;
   async function salvarSozinho() {
     if (salvandoAuto || !autoSalvar.ligado || !ev.naoSalvo || !ev.principal || !api?.edicao_autosalvar) return;
@@ -4117,6 +4825,7 @@
     if (r.problema) { $("av-salvo").dataset.estado = "erro"; $("av-salvo").title = `${r.problema.titulo}: ${r.problema.mensagem}`; return; }
     nomeProjeto = r.nome; ultimaHora = r.hora; autoSalvar.projeto = r.caminho;
     marcarNaoSalvo(false);
+    guardarMiniatura(r.caminho);
     const chip = $("av-salvo");
     $("av-projeto-nome").textContent = "salvo automaticamente";
     chip.classList.add("recem");
@@ -4132,6 +4841,7 @@
     if (r.problema) return avisar(r.problema.titulo, r.problema.mensagem, true, r.problema.dica);
     nomeProjeto = r.nome; ultimaHora = new Date().toTimeString().slice(0, 5); autoSalvar.projeto = r.caminho;
     marcarNaoSalvo(false);
+    guardarMiniatura(r.caminho);
     status(`Projeto salvo: ${r.nome}`);
   }
   async function abrirProjeto(rascunho) {
@@ -4237,15 +4947,15 @@
     .observe($("secao-video"), { attributes: true, attributeFilter: ["hidden"] });
 
   /* ============================================= exportação avançada */
-  const EXPORT_PADRAO = { preset: "auto", fps: 0, codec: "h264", modo: "qualidade", qualidade: "alta", mbps: 8, audio_kbps: 192 };
+  const EXPORT_PADRAO = { preset: "auto", fps: 0, codec: "h264", modo: "qualidade", qualidade: "alta", mbps: 8, audio_kbps: 192, volume: 0 };
   ev.exportar = { ...EXPORT_PADRAO };
   const PRESETS = {
     auto:     { nome: "Automático", desc: "do jeito que está, boa qualidade", exp: {} },
-    youtube:  { nome: "YouTube", desc: "1080p, alta qualidade", resolucao: "1080", exp: { qualidade: "alta", audio_kbps: 192 } },
+    youtube:  { nome: "YouTube", desc: "1080p, alta qualidade, som em −14 LUFS", resolucao: "1080", exp: { qualidade: "alta", audio_kbps: 192, volume: -14 } },
     shorts:   { nome: "Shorts · Reels · TikTok", desc: "em pé 9:16, 1080×1920, 30 qps", formato: "9:16", resolucao: "1080",
-                exp: { fps: 30, qualidade: "alta", audio_kbps: 192 } },
+                exp: { fps: 30, qualidade: "alta", audio_kbps: 192, volume: -14 } },
     insta:    { nome: "Instagram feed", desc: "4:5, 1080×1350, 30 qps", formato: "4:5", resolucao: "1080",
-                exp: { fps: 30, qualidade: "alta", audio_kbps: 192 } },
+                exp: { fps: 30, qualidade: "alta", audio_kbps: 192, volume: -14 } },
     whatsapp: { nome: "WhatsApp (leve)", desc: "720p, ~2,5 Mbps", resolucao: "720",
                 exp: { fps: 30, modo: "bitrate", mbps: 2.5, audio_kbps: 128 } },
     menor:    { nome: "Menor arquivo", desc: "H.265: metade do tamanho", exp: { codec: "h265", qualidade: "boa", audio_kbps: 128 } },
@@ -4358,6 +5068,7 @@
       r("Codec"), chips([["h264", "H.264 (abre em tudo)"], ["h265", "H.265 (menor)"]], x.codec, (v) => (x.codec = v)),
       r("Qualidade"), chips([["qualidade", "qualidade constante"], ["bitrate", "taxa fixa (Mbps)"]], x.modo, (v) => (x.modo = v)), qual,
       r("Áudio"), chips([[0, "sem áudio"], [96, "96"], [128, "128"], [192, "192"], [256, "256"], [320, "320 kbps"]], x.audio_kbps, (v) => (x.audio_kbps = v)),
+      r("Volume"), chips([[0, "como está"], [-14, "−14 LUFS · YouTube, Insta, TikTok"], [-16, "−16 · podcast"], [-23, "−23 · TV"]], x.volume || 0, (v) => (x.volume = v)),
       est);
   }
   // tamanho estimado: com taxa fixa é conta; com qualidade constante, uma média para vídeos comuns
@@ -4387,6 +5098,7 @@
   /* ============================================= avisos do Python */
   function receber(e) {
     switch (e.tipo) {
+      case "edicao_falas": receberFalas(e); break;
       case "edicao_midia": {
         const f = ev.fontes[e.fonte];
         if (!f) {                      // chegou antes do registro: guarda p/ registrarFonte
@@ -4872,5 +5584,5 @@
     } catch { /* ok */ }
   }
 
-  window.atelieVideo = { receber, abrirRecente, aoConectar, importarCaminhos, estadoKit, aplicarKit, status, temVideo: () => !$("av-editor").hidden, temMudancas: () => ev.mudou, ocupado: () => ev.exportando, _ev: ev, projeto };
+  window.atelieVideo = { receber, abrirRecente, aoConectar, importarCaminhos, estadoKit, aplicarKit, status, temVideo: () => !$("av-editor").hidden, temMudancas: () => ev.mudou, ocupado: () => ev.exportando, _ev: ev, projeto, _shorts: () => shorts.map((s) => projetoDoShort(s, true, true, true)) };
 })();

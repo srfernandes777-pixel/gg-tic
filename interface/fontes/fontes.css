@@ -1,13 +1,13 @@
 /* Fontes guardadas dentro do projeto (licença livre SIL OFL): funcionam sem internet. */
-@font-face { font-family: "Cormorant Garamond"; font-style: normal; font-weight: 400; font-display: swap; src: url("cormorant-garamond-latin-400-normal.woff2?v=2.2.1") format("woff2"); }
-@font-face { font-family: "Cormorant Garamond"; font-style: italic; font-weight: 400; font-display: swap; src: url("cormorant-garamond-latin-400-italic.woff2?v=2.2.1") format("woff2"); }
-@font-face { font-family: "Inter"; font-style: normal; font-weight: 400; font-display: swap; src: url("inter-latin-400-normal.woff2?v=2.2.1") format("woff2"); }
-@font-face { font-family: "Cormorant Garamond"; font-style: normal; font-weight: 500; font-display: swap; src: url("cormorant-garamond-latin-500-normal.woff2?v=2.2.1") format("woff2"); }
-@font-face { font-family: "Cormorant Garamond"; font-style: italic; font-weight: 500; font-display: swap; src: url("cormorant-garamond-latin-500-italic.woff2?v=2.2.1") format("woff2"); }
-@font-face { font-family: "Inter"; font-style: normal; font-weight: 500; font-display: swap; src: url("inter-latin-500-normal.woff2?v=2.2.1") format("woff2"); }
-@font-face { font-family: "Cormorant Garamond"; font-style: normal; font-weight: 600; font-display: swap; src: url("cormorant-garamond-latin-600-normal.woff2?v=2.2.1") format("woff2"); }
-@font-face { font-family: "Cormorant Garamond"; font-style: italic; font-weight: 600; font-display: swap; src: url("cormorant-garamond-latin-600-italic.woff2?v=2.2.1") format("woff2"); }
-@font-face { font-family: "Inter"; font-style: normal; font-weight: 600; font-display: swap; src: url("inter-latin-600-normal.woff2?v=2.2.1") format("woff2"); }
+@font-face { font-family: "Cormorant Garamond"; font-style: normal; font-weight: 400; font-display: swap; src: url("cormorant-garamond-latin-400-normal.woff2?v=2.3.0") format("woff2"); }
+@font-face { font-family: "Cormorant Garamond"; font-style: italic; font-weight: 400; font-display: swap; src: url("cormorant-garamond-latin-400-italic.woff2?v=2.3.0") format("woff2"); }
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 400; font-display: swap; src: url("inter-latin-400-normal.woff2?v=2.3.0") format("woff2"); }
+@font-face { font-family: "Cormorant Garamond"; font-style: normal; font-weight: 500; font-display: swap; src: url("cormorant-garamond-latin-500-normal.woff2?v=2.3.0") format("woff2"); }
+@font-face { font-family: "Cormorant Garamond"; font-style: italic; font-weight: 500; font-display: swap; src: url("cormorant-garamond-latin-500-italic.woff2?v=2.3.0") format("woff2"); }
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 500; font-display: swap; src: url("inter-latin-500-normal.woff2?v=2.3.0") format("woff2"); }
+@font-face { font-family: "Cormorant Garamond"; font-style: normal; font-weight: 600; font-display: swap; src: url("cormorant-garamond-latin-600-normal.woff2?v=2.3.0") format("woff2"); }
+@font-face { font-family: "Cormorant Garamond"; font-style: italic; font-weight: 600; font-display: swap; src: url("cormorant-garamond-latin-600-italic.woff2?v=2.3.0") format("woff2"); }
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 600; font-display: swap; src: url("inter-latin-600-normal.woff2?v=2.3.0") format("woff2"); }
 
-@font-face { font-family: "Chakra Petch"; font-weight: 600; font-display: swap; src: url("chakra-petch-latin-600-normal.woff2?v=2.2.1") format("woff2"); }
-@font-face { font-family: "Caveat"; font-weight: 600; font-display: swap; src: url("caveat-latin-600-normal.woff2?v=2.2.1") format("woff2"); }
+@font-face { font-family: "Chakra Petch"; font-weight: 600; font-display: swap; src: url("chakra-petch-latin-600-normal.woff2?v=2.3.0") format("woff2"); }
+@font-face { font-family: "Caveat"; font-weight: 600; font-display: swap; src: url("caveat-latin-600-normal.woff2?v=2.3.0") format("woff2"); }
