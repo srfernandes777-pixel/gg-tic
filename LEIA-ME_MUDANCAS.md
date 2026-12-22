@@ -1,3 +1,46 @@
+# Versão 2.4.0 — Keyframes, som mais limpo, 58 transições e atualização com um clique
+
+- **Animação do clipe do Vídeo 1** (aba Clipe → Animação): posição, tamanho, giro, opacidade e volume
+  que mudam com o tempo. Régua do clipe com os pontos ◆, botões ◀ ◆ ▶ ✕ e quatro curvas com desenho
+  (linha reta, suave, acelerando, freando). Sem ◆, mexer num valor muda o clipe todo; depois do
+  primeiro ◆, mexer em outro instante cria um ponto novo (como no CapCut).
+- **Animar direto no palco:** com o clipe escolhido aparecem alças — arrastar o meio move (ímã no
+  centro e nas bordas; Alt solta), os cantos mudam o tamanho, a bolinha de cima gira (Shift: 15 em 15°).
+  Duplo clique volta ao normal. O **caminho** que a imagem percorre aparece tracejado, com os pontos.
+- **Losangos da linha do tempo:** clique leva a agulha até o ponto; arrastar muda o instante dele.
+- **Os pontos acompanham a edição:** dividir (S) reparte os pontos entre os dois pedaços sem mudar a
+  animação; aparar o começo ou o fim e mudar a velocidade mantêm cada ponto no mesmo momento da imagem.
+- Atalhos: **K** põe um ponto, **Alt+←/→** pula entre os pontos.
+- As **sobreposições** também ganharam as quatro curvas.
+- **Corrigido:** "Aparecer do preto", "Sumir no preto" e "Visível" do Vídeo 1 só apareciam na prévia;
+  agora vão para o arquivo exportado.
+
+## Som mais limpo
+- **Limpar o som de tudo** (aba Som): redução de ruído, voz mais clara e tirar zumbido aplicados de uma
+  vez em todos os clipes com fala (Vídeo 1, sobreposições com som e narrações). Mostra "misto" quando os
+  clipes estão diferentes; "Ouvir limpo / Original" toca 8 s do clipe da agulha para comparar.
+- **Tirar zumbido:** o "hum" grave de tomada, cabo ou lâmpada (60 Hz e harmônicas), também por clipe.
+- **Narração não abaixa mais junto com a música:** a narração gravada no app vira 🎙 voz; a música
+  abaixa debaixo dela e da fala do vídeo. Qualquer áudio da faixa Música pode ser marcado como
+  "🎙 voz / narração" (locução, entrevista).
+
+## Transições
+- **58 transições** (todas as do FFmpeg): 16 novas — Dissolver rápido/lento, Canto ↗ e ↙, Vento nas quatro
+  direções, Cobrir e Revelar nas quatro direções.
+- **Seletor novo:** separado em Suaves, Deslizar, Cortinas, Formas e Fatias e vento; cada opção tem uma
+  miniatura com o último quadro do clipe que sai e o primeiro do que entra. Passando o mouse, a miniatura
+  anima. As miniaturas usam as mesmas contas do arquivo final (conferidas quadro a quadro com o FFmpeg).
+- Num FFmpeg antigo que não tenha alguma delas, o arquivo sai com "Dissolver" no lugar (fica anotado no registro de diagnóstico).
+
+## Atualizar com um clique
+- O aviso de versão nova ganhou **Atualizar agora**: baixa o instalador aqui dentro (com barra de
+  progresso e "cancelar"), confere a impressão digital SHA-256 publicada na versão e, no clique em
+  **Instalar e reabrir**, fecha o GG-TIC, instala por cima e abre de novo sozinho (Windows).
+  No Linux instala o .deb pelo sistema (pede a senha do computador).
+- Só baixa do GitHub do projeto e do site da GGPD; se o arquivo não conferir, nada é instalado.
+- A versão portátil (.zip) e quem roda pelo código-fonte continuam com "Baixar" pelo navegador.
+- O versao.json agora traz também o SHA-256 do .deb.
+
 # Versão 2.3.0 — Editar pelo texto, Shorts, capítulos e volume certo
 
 ## Correções da revisão antes de publicar

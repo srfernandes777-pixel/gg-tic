@@ -1836,3 +1836,12 @@ html.cursor-sistema {
 
 .cursores-escolha .pilula { display: inline-flex; align-items: center; gap: 6px; }
 .cursores-escolha img { image-rendering: auto; }
+
+/* "Atualizar agora": barra de download e o passo de instalar, dentro do mesmo aviso */
+.menu-atualizacao [hidden] { display: none !important; }
+.atu-andamento, .atu-pronta { flex-basis: 100%; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12.5px; color: var(--papel-suave); }
+.atu-barra { flex: 1 1 100%; height: 6px; border-radius: 999px; background: rgba(255,255,255,.07); overflow: hidden; }
+.atu-barra i { display: block; height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, var(--ouro-escuro), var(--ouro-claro)); transition: width .15s linear; }
+#atu-quanto { flex: 1; font-variant-numeric: tabular-nums; }
+.atu-pronta span { flex-basis: 100%; color: var(--papel); }
+.atu-pronta span::before { content: "✓ "; color: var(--ouro); }

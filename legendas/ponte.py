@@ -646,7 +646,8 @@ class Ponte:
             self._enviar("edicao_fim", ok=False, problema=erros.traduzir(exc).para_tela(), tarefa=job)
 
     # ------------------------------------------- ouvir a limpeza do som antes de exportar (Fase K)
-    def edicao_ouvir_limpo(self, fid: str, ini: float, duracao: float = 8, ruido: int = 0, voz: bool = False) -> dict | None:
+    def edicao_ouvir_limpo(self, fid: str, ini: float, duracao: float = 8, ruido: int = 0, voz: bool = False,
+                           zumbido: bool = False) -> dict | None:
         if fid not in self._fontes:
             return None
         caminho, info = self._fontes[fid]
@@ -654,7 +655,7 @@ class Ponte:
             return {"problema": {"titulo": "Sem som", "mensagem": "Este arquivo não tem áudio.", "dica": ""}}
         pasta = Path(tempfile.gettempdir()) / "gg-tic"
         pasta.mkdir(exist_ok=True)
-        filtro = edicao.filtro_limpeza({"ruido": ruido, "voz": voz}) or "anull"
+        filtro = edicao.filtro_limpeza({"ruido": ruido, "voz": voz, "zumbido": zumbido}) or "anull"
         destino = pasta / f"ouvir_{fid}_{int(time.time() * 1000)}.m4a"
         for velho in pasta.glob("ouvir_*.m4a"):
             if time.time() - velho.stat().st_mtime > 600:
@@ -1165,7 +1166,55 @@ class Ponte:
         return config.VERSAO
 
     def atualizacao_verificar(self, forcar: bool = False) -> dict:
-        return atualizacao.verificar(bool(forcar))
+        r = atualizacao.verificar(bool(forcar))
+        if r.get("nova"):
+            self._atu = r                      # o download usa SÓ o que veio do site (nunca um endereço da página)
+        return r
+
+    def atualizacao_baixar(self) -> dict:
+        """"Atualizar agora": baixa o instalador em segundo plano. Avisos: atualizacao_progresso / atualizacao_pronta."""
+        atu = getattr(self, "_atu", None)
+        if not atu or not atu.get("instalavel"):
+            return {"ok": False, "erro": "Esta versão não pode ser instalada por aqui; use o navegador."}
+        if getattr(self, "_atu_baixando", False):
+            return {"ok": True, "ja": True}
+        self._atu_baixando, self._atu_cancelar, self._atu_arquivo = True, False, None
+
+        def progresso(feito: int, total: int) -> None:
+            self._enviar("atualizacao_progresso", feito=feito, total=total)
+
+        def rodar() -> None:
+            try:
+                arq = atualizacao.baixar(atu["url"], atu.get("sha256", ""), atu["versao"], progresso,
+                                         lambda: self._atu_cancelar)
+                self._atu_arquivo = arq
+                self._enviar("atualizacao_pronta", ok=True, versao=atu["versao"])
+            except InterruptedError:
+                self._enviar("atualizacao_pronta", ok=False, cancelado=True)
+            except Exception as exc:                          # noqa: BLE001
+                registro.warning("Atualização: download falhou: %s", exc)
+                msg = str(exc) if isinstance(exc, ValueError) else "Não consegui baixar agora (internet?). Tente de novo mais tarde."
+                self._enviar("atualizacao_pronta", ok=False, erro=msg)
+            finally:
+                self._atu_baixando = False
+        threading.Thread(target=rodar, daemon=True).start()
+        return {"ok": True}
+
+    def atualizacao_cancelar(self) -> None:
+        self._atu_cancelar = True
+
+    def atualizacao_instalar(self) -> dict:
+        """Instala o que foi baixado. No Windows o GG-TIC fecha logo depois (o instalador abre de novo no fim)."""
+        arq = getattr(self, "_atu_arquivo", None)
+        if not arq:
+            return {"ok": False, "erro": "Baixe a atualização primeiro."}
+        if self._ocupado or getattr(self, "_exp_ativo", False):
+            return {"ok": False, "erro": "Espere terminar a legenda ou a exportação que está rodando e tente de novo."}
+        r = atualizacao.instalar(arq)
+        if r.get("fechar") and self._janela is not None:
+            janela = self._janela
+            threading.Timer(1.2, janela.destroy).start()     # dá tempo de a página mostrar "instalando…"
+        return r
 
     def atualizacao_pular(self, versao: str) -> None:
         atualizacao.pular(versao)

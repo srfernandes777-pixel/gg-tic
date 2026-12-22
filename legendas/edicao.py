@@ -56,7 +56,10 @@ TRANSICOES = {"fade", "fadeblack", "fadewhite", "dissolve", "slideleft", "slider
               # Fase J: mais transições (todas existem no FFmpeg desde a versão 4.3)
               "wipeup", "wipedown", "smoothright", "smoothup", "smoothdown", "circlecrop", "rectcrop",
               "vertopen", "vertclose", "horzopen", "horzclose", "diagtr", "diagbl", "diagbr",
-              "hlslice", "hrslice", "vuslice", "vdslice", "fadegrays", "squeezev", "wipetl", "wipebr"}
+              "hlslice", "hrslice", "vuslice", "vdslice", "fadegrays", "squeezev", "wipetl", "wipebr",
+              # mais transições (FFmpeg 6 e 7; num FFmpeg mais antigo viram "fade" sozinhas)
+              "wipetr", "wipebl", "fadefast", "fadeslow", "hlwind", "hrwind", "vuwind", "vdwind",
+              "coverleft", "coverright", "coverup", "coverdown", "revealleft", "revealright", "revealup", "revealdown"}
 
 Fontes = dict  # {id: (Path, info)}
 
@@ -216,9 +219,11 @@ def normalizar(projeto: dict, fontes: Fontes) -> dict:
         x["opacidade"] = _numero(c.get("opacidade"), 1, 0, 1)
         x["ruido"] = int(_numero(c.get("ruido"), 0, 0, 3))                  # redução de ruído (0–3)
         x["voz"] = bool(c.get("voz"))                                        # voz mais clara
+        x["zumbido"] = bool(c.get("zumbido"))                                # tirar o zumbido da rede elétrica
         info_c = fontes[x["fonte"]][1]
         x["estab"] = 0 if (x["congelado"] or info_c.get("imagem")) else int(_numero(c.get("estab"), 0, 0, 3))
         x["zoom"] = movimento.normalizar_zoom(c.get("zoom"))                 # zoom dinâmico (Ken Burns)
+        x["kf"] = movimento.normalizar_kf_v1(c.get("kf"), dur(x))             # v2.4: keyframes do clipe inteiro
         x["rot"] = _numero(c.get("rot"), 0, -180, 180)                        # girar (sem bordas pretas)
         if v1 and t and t.get("tipo") in TRANSICOES:
             # a transição não pode ser maior que os clipes que ela junta
@@ -248,6 +253,7 @@ def normalizar(projeto: dict, fontes: Fontes) -> dict:
         base["som"] = _numero(c.get("som"), 0, 0, 2)                          # som do vídeo de cima (0 = mudo)
         base["ruido"] = int(_numero(c.get("ruido"), 0, 0, 3))
         base["voz"] = bool(c.get("voz"))
+        base["zumbido"] = bool(c.get("zumbido"))
         base["chroma"] = efeitos.normalizar_chroma(c.get("chroma"))           # tela verde
         base["mascara"] = efeitos.normalizar_mascara(c.get("mascara"))        # mostrar só um círculo / cantos redondos
         base["rot"] = _numero(c.get("rot"), 0, -720, 720)                    # girar (graus)
@@ -274,7 +280,10 @@ def normalizar(projeto: dict, fontes: Fontes) -> dict:
                    "vol": _numero(c.get("vol"), 1, 0, 2),
                    "fade_in": _numero(c.get("fade_in"), 0, 0, min(10, d / 2)),
                    "fade_out": _numero(c.get("fade_out"), 0, 0, min(10, d / 2)),
-                   "ruido": int(_numero(c.get("ruido"), 0, 0, 3)), "voz": bool(c.get("voz"))})
+                   "ruido": int(_numero(c.get("ruido"), 0, 0, 3)), "voz": bool(c.get("voz")),
+                   "zumbido": bool(c.get("zumbido")),
+                   # narração gravada no app: é voz (não abaixa junto com a música; faz a música abaixar)
+                   "narracao": bool(c.get("narracao"))})
     som = projeto.get("som") or {}
     exp = projeto.get("exportar") or {}
 
@@ -318,6 +327,8 @@ NIVEIS_RUIDO = {1: 8, 2: 14, 3: 22}              # quanto o "afftdn" tira (dB)
 def filtro_limpeza(c: dict) -> str:
     """Filtros de áudio para um clipe com redução de ruído e/ou "voz mais clara" (vazio = nenhum)."""
     f = []
+    if c.get("zumbido"):              # zumbido de tomada/cabo (60 Hz no Brasil) e as harmônicas
+        f.append("bandreject=f=60:width_type=h:w=6,bandreject=f=120:width_type=h:w=6,bandreject=f=180:width_type=h:w=6")
     nr = NIVEIS_RUIDO.get(int(c.get("ruido") or 0))
     if nr:
         f.append(f"afftdn=nr={nr}:nf=-42:tn=1")
@@ -515,16 +526,22 @@ def montar_comando(projeto: dict, fontes: Fontes, saida: Path, codec: list[str],
             tempo += "," + ",".join(mov)
         partes.append(f"[{k}:v:0]{_hdr(info)}{tempo}[c{i}]")
         _encaixe(info, (ol, oa), projeto, f"c{i}", f"e{i}", partes)
-        partes.append(f"[e{i}]format=yuv420p,{_luz_v1(c, d)}settb=AVTB[v{i}]")      # iguais para concat/xfade
+        rotulo_e = f"e{i}"
+        if movimento.mexe_imagem_v1(c.get("kf") or []):        # keyframes: posição, tamanho, giro, opacidade
+            partes.extend(movimento.filtros_kf_v1(c["kf"], ol, oa, fps, d, f"e{i}", f"ek{i}"))
+            rotulo_e = f"ek{i}"
+        partes.append(f"[{rotulo_e}]format=yuv420p,{_luz_v1(c, d)}settb=AVTB[v{i}]")      # iguais para concat/xfade
         if com_audio:
             if tem_som(c) and not c.get("congelado") and not c.get("mudo") and c.get("vol", 1) > 0:
                 fi = max(min(FADE_AUDIO, d / 4), c.get("afade_in", 0))
                 fo = max(min(FADE_AUDIO, d / 4), c.get("afade_out", 0))
                 ritmo = _atempo(c.get("vel", 1))
                 volume = c.get("vol", 1) * som["original"]
+                vkf = movimento.expressao_vol_v1(c.get("kf") or [])      # volume com keyframes
                 partes.append(f"[{k}:a:0]asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo,"
                               f"{_limpeza(c)}{ritmo},volume={volume:.3f},"
-                              f"afade=t=in:d={fi:.3f},afade=t=out:st={max(0, d - fo):.3f}:d={fo:.3f}[a{i}]")
+                              + (f"volume=eval=frame:volume='{vkf}'," if vkf else "")
+                              + f"afade=t=in:d={fi:.3f},afade=t=out:st={max(0, d - fo):.3f}:d={fo:.3f}[a{i}]")
             else:                                   # foto, quadro congelado ou vídeo mudo: silêncio
                 partes.append(f"anullsrc=r=48000:cl=stereo,atrim=0:{d:.3f}[a{i}]")
 
@@ -628,7 +645,7 @@ def montar_comando(projeto: dict, fontes: Fontes, saida: Path, codec: list[str],
             trilhas.append("orig")
         trilhas += [f"so{j}" for j in sobre_com_som]
         if musicas:
-            nomes = []
+            nomes, vozes = [], []
             for m_i, m in enumerate(musicas):
                 caminho = fontes[m["fonte"]][0]
                 d = m["fim"] - m["ini"]
@@ -641,21 +658,41 @@ def montar_comando(projeto: dict, fontes: Fontes, saida: Path, codec: list[str],
                               + (f",afade=t=in:d={m['fade_in']:.3f}" if m["fade_in"] else "")
                               + (f",afade=t=out:st={max(0, d - m['fade_out']):.3f}:d={m['fade_out']:.3f}" if m["fade_out"] else "")
                               + f",adelay={ms}|{ms}[m{m_i}]")
-                nomes.append(f"m{m_i}")
-            if len(nomes) > 1:
-                partes.append("".join(f"[{x}]" for x in nomes) + f"amix=inputs={len(nomes)}:normalize=0:duration=longest[mus]")
-            else:
-                partes.append(f"[{nomes[0]}]anull[mus]")
-            if som["abaixar"] and com_audio:
-                # "ducking": a música abaixa sozinha quando o som original (a fala) aparece
-                partes.append("[orig]asplit=2[orig_m][orig_ch]")
-                trilhas[0] = "orig_m"
+                (vozes if m.get("narracao") else nomes).append(f"m{m_i}")
+            def juntar(lista: list[str], rotulo: str) -> None:
+                if len(lista) > 1:
+                    partes.append("".join(f"[{x}]" for x in lista) + f"amix=inputs={len(lista)}:normalize=0:duration=longest[{rotulo}]")
+                else:
+                    partes.append(f"[{lista[0]}]anull[{rotulo}]")
+            if vozes:
+                juntar(vozes, "narr")
+            if nomes:
+                juntar(nomes, "mus")
+            # "ducking": a música abaixa sozinha quando alguém fala — no vídeo (som original) ou na narração
+            chaves = (["orig"] if com_audio else []) + (["narr"] if vozes else [])
+            if nomes and som["abaixar"] and chaves:
+                fontes_chave = []
+                for ch in chaves:                   # cada voz: uma cópia vai para a mixagem, outra comanda o "abaixar"
+                    partes.append(f"[{ch}]asplit=2[{ch}_m][{ch}_ch]")
+                    if ch in trilhas:
+                        trilhas[trilhas.index(ch)] = f"{ch}_m"
+                    else:
+                        trilhas.append(f"{ch}_m")
+                    fontes_chave.append(f"{ch}_ch")
+                if len(fontes_chave) > 1:
+                    partes.append("".join(f"[{x}]" for x in fontes_chave) + "amix=inputs=2:normalize=0:duration=longest[chave]")
+                    chave = "chave"
+                else:
+                    chave = fontes_chave[0]
                 razao = 2 + som["quanto"] * 18
-                partes.append(f"[mus][orig_ch]sidechaincompress=threshold=0.015:ratio={razao:.1f}:"
+                partes.append(f"[mus][{chave}]sidechaincompress=threshold=0.015:ratio={razao:.1f}:"
                               f"attack=15:release=350:makeup=1[musd]")
                 trilhas.append("musd")
             else:
-                trilhas.append("mus")
+                if nomes:
+                    trilhas.append("mus")
+                if vozes:
+                    trilhas.append("narr")
         alvo = projeto["exportar"].get("volume", 0)
         # sem alvo: só o limitador (nada estoura). Com alvo: deixa o som no nível que a plataforma espera
         # (vídeo baixo sobe, alto desce sem perder força), com pico máximo de −1,5 dB

@@ -53,7 +53,7 @@ BEAM_SIZE = 5
 
 # ---- versão e atualizações (Fase M)
 # Ao lançar uma versão nova: mude VERSAO aqui E "Versao" em instalador/GG-TIC.iss.
-VERSAO = "2.3.0"
+VERSAO = "2.4.0"
 # Endereço do arquivo de versão no site (um JSON pequeno; veja o LEIA-ME, "Atualizações").
 # Vazio = o programa não procura atualizações. Quem usa pode desligar a busca automática em "Sobre".
 ATUALIZACAO_URL = "https://ggpd.com.br/downloads/gg-tic/versao.json"

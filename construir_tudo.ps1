@@ -96,8 +96,15 @@ if ($Etapa -in "tudo", "final") {
     $linhas | Write-Host
 
     Passo "versao.json (para o site)"
+    if (-not $Notas) {
+        # sem notas digitadas (lançamento pela tag): usa o título da versão no LEIA-ME_MUDANCAS.md
+        $padrao = "^# Vers[ãa]o $([regex]::Escape($versao))\s*[—-]\s*(.+)$"
+        $titulo = Get-Content "LEIA-ME_MUDANCAS.md" -Encoding UTF8 -TotalCount 5 | Where-Object { $_ -match $padrao } | Select-Object -First 1
+        if ($titulo -and ($titulo -match $padrao)) { $Notas = $Matches[1].Trim() + "." }
+    }
     if (-not $Notas) { $Notas = "Melhorias e correções. Veja as novidades no site." }
     $sha = ($linhas | Where-Object { $_ -like "*GG-TIC-Instalador.exe" }) -replace "\s.*$", ""
+    $shaDeb = ($linhas | Where-Object { $_ -like "*$deb" }) -replace "\s.*$", ""
     $json = [ordered]@{
         versao = $versao
         data   = (Get-Date -Format "yyyy-MM-dd")
@@ -105,6 +112,7 @@ if ($Etapa -in "tudo", "final") {
         url    = "https://github.com/$repo/releases/download/v$versao/GG-TIC-Instalador.exe"
         url_linux = "https://github.com/$repo/releases/download/v$versao/$deb"
         sha256 = $sha
+        sha256_linux = $shaDeb
         minima = "0"
     } | ConvertTo-Json
     # UTF-8 sem BOM (o programa lê assim)

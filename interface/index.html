@@ -69,9 +69,9 @@
        O "?v=" é só uma segunda proteção contra CSS/JS velho no cache: o main.py já apaga
        o cache da janela sozinho sempre que algum arquivo da interface muda. Pode deixar
        igual à VERSAO de legendas/config.py. -->
-  <link rel="stylesheet" href="fontes/fontes.css?v=2.3.0">
-  <link rel="stylesheet" href="estilo.css?v=2.3.0">
-  <link rel="stylesheet" href="video.css?v=2.3.0">
+  <link rel="stylesheet" href="fontes/fontes.css?v=2.4.0">
+  <link rel="stylesheet" href="estilo.css?v=2.4.0">
+  <link rel="stylesheet" href="video.css?v=2.4.0">
 </head>
 <!-- A classe do <body> diz em que fase estamos: preparar, transcrevendo, revisar, finalizando -->
 <body class="fase-preparar">
@@ -255,9 +255,22 @@
     <div id="menu-atualizacao" class="menu-atualizacao" hidden>
       <span class="atu-selo">Nova versão</span>
       <span class="atu-texto"><b id="atu-versao"></b><small id="atu-notas"></small></span>
+      <button id="atu-agora" class="botao-pequeno dourado" type="button" hidden>Atualizar agora</button>
       <button id="atu-baixar" class="botao-pequeno dourado" type="button">Baixar</button>
       <button id="atu-depois" class="link" type="button">agora não</button>
       <button id="atu-pular" class="link" type="button">pular esta versão</button>
+      <!-- "Atualizar agora": baixando (barra) → pronto (instalar) -->
+      <div id="atu-andamento" class="atu-andamento" hidden>
+        <div class="atu-barra"><i id="atu-barra"></i></div>
+        <span id="atu-quanto">Preparando…</span>
+        <button id="atu-cancelar" class="link" type="button">cancelar</button>
+      </div>
+      <div id="atu-pronta" class="atu-pronta" hidden>
+        <span id="atu-pronta-texto">Baixada e conferida.</span>
+        <button id="atu-instalar" class="botao-pequeno dourado" type="button">Instalar e reabrir</button>
+        <button id="atu-depois2" class="link" type="button">depois</button>
+      </div>
+      <button id="atu-navegador" class="link" type="button" hidden>baixar pelo navegador</button>
     </div>
 
     <!-- arquivos abertos há pouco: um clique e volta para onde estava -->
@@ -423,6 +436,14 @@
         <p class="av-recado" id="av-recado" role="status" aria-live="polite"></p>
         <!-- lupa da prévia: aparece quando a vista está aproximada (roda do mouse) -->
         <button type="button" class="av-lupa" id="av-lupa" hidden title="Vista aproximada só na prévia (o vídeo final não muda). Roda do mouse aproxima · Espaço + arrastar move · clique para voltar a 100%">⌕ <b id="av-lupa-valor">100%</b> · voltar</button>
+        <!-- animar no palco: o clipe escolhido do Vídeo 1 ganha alças (mover, tamanho, girar) que criam os pontos ◆ -->
+        <svg class="av-caminho" id="av-caminho" hidden aria-hidden="true"></svg>
+        <div class="av-gizmo" id="av-gizmo" hidden>
+          <div class="av-giz-corpo" id="av-giz-corpo" title="Arraste para mover · Alt solta dos ímãs · duplo clique volta ao centro"></div>
+          <span class="av-giz-canto nw"></span><span class="av-giz-canto ne"></span><span class="av-giz-canto sw"></span><span class="av-giz-canto se"></span>
+          <span class="av-giz-haste"></span><span class="av-giz-girar" title="Arraste para girar · Shift: de 15 em 15°"></span>
+          <b class="av-giz-medida" id="av-giz-medida"></b>
+        </div>
         <!-- moldura do Vídeo 1: esticar, diminuir e posicionar a imagem dentro do quadro -->
         <div class="av-moldura" id="av-moldura" hidden><div class="av-mol-corpo" id="av-mol-corpo"></div><b class="av-mol-medida" id="av-mol-medida"></b></div>
         <div class="av-palco" id="av-palco">
@@ -1304,8 +1325,9 @@
   <div id="selo-ensaio" class="selo-ensaio" hidden>modo de ensaio</div>
 
   <!-- ?v= = versão do programa (cache-busting; ver o comentário no <head>) -->
-  <script src="app.js?v=2.3.0"></script>
-  <script src="video.js?v=2.3.0"></script>
-  <script src="tutorial.js?v=2.3.0"></script>
+  <script src="app.js?v=2.4.0"></script>
+  <script src="transicoes.js?v=2.4.0"></script>
+  <script src="video.js?v=2.4.0"></script>
+  <script src="tutorial.js?v=2.4.0"></script>
 </body>
 </html>

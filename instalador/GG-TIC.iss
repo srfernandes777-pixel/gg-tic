@@ -16,7 +16,7 @@
 
 #define Nome "GG-TIC"
 #ifndef Versao
-  #define Versao "2.3.0"   ; igual a VERSAO em legendas/config.py (o build automático passa /DVersao=...)
+  #define Versao "2.4.0"   ; igual a VERSAO em legendas/config.py (o build automático passa /DVersao=...)
 #endif
 #define Autor "GGPD - Daniel Alves Fernandes"
 #define Site "https://ggpd.com.br/gg-tic"
@@ -76,8 +76,15 @@ Name: "{userdesktop}\{#Nome}"; Filename: "{app}\{#Exe}"; Tasks: atalho; AppUserM
 
 [Run]
 Filename: "{app}\{#Exe}"; Description: "Abrir o {#Nome} agora"; Flags: nowait postinstall skipifsilent
+; "Atualizar agora" (dentro do programa) roda o instalador em silêncio com /RELANCAR=1: abre de novo no fim
+Filename: "{app}\{#Exe}"; Flags: nowait; Check: Relancar
 
 [Code]
+function Relancar: Boolean;
+begin
+  Result := ExpandConstant('{param:RELANCAR|0}') = '1';
+end;
+
 // Depois de instalar: se o FFmpeg não veio junto e também não existe no PC, explica como instalar.
 procedure CurStepChanged(CurStep: TSetupStep);
 var

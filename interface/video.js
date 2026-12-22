@@ -36,21 +36,32 @@
     ["saturacao", "Saturação", -100, 100], ["temperatura", "Temperatura", -100, 100],
     ["vinheta", "Vinheta", 0, 100],
   ];
-  // transições: [nome no FFmpeg (xfade), nome na tela, ícone]
-  const TRANSICOES = [
-    ["fade", "Dissolver", "◐"], ["fadeblack", "Preto", "●"], ["fadewhite", "Branco", "○"], ["dissolve", "Grão", "⁘"],
-    ["slideleft", "Deslizar ←", "⇠"], ["slideright", "Deslizar →", "⇢"], ["slideup", "Subir", "⇡"], ["slidedown", "Descer", "⇣"],
-    ["zoomin", "Zoom", "⊕"], ["wipeleft", "Cortina ←", "◧"], ["wiperight", "Cortina →", "◨"], ["radial", "Relógio", "◔"],
-    ["circleopen", "Círculo abre", "◎"], ["circleclose", "Círculo fecha", "◉"], ["pixelize", "Pixels", "▦"], ["hblur", "Borrão", "≋"],
-    // Fase J: mais transições
-    ["wipeup", "Cortina ↑", "⬒"], ["wipedown", "Cortina ↓", "⬓"], ["smoothleft", "Suave ←", "⇜"], ["smoothright", "Suave →", "⇝"],
-    ["smoothup", "Suave ↑", "⤒"], ["smoothdown", "Suave ↓", "⤓"], ["vertopen", "Porta abre", "▯"], ["vertclose", "Porta fecha", "▮"],
-    ["horzopen", "Persiana abre", "▭"], ["horzclose", "Persiana fecha", "▬"], ["circlecrop", "Íris", "◌"], ["rectcrop", "Quadro", "▢"],
-    ["diagtl", "Diagonal ↖", "◤"], ["diagtr", "Diagonal ↗", "◥"], ["diagbl", "Diagonal ↙", "◣"], ["diagbr", "Diagonal ↘", "◢"],
-    ["hlslice", "Fatias ←", "⫷"], ["hrslice", "Fatias →", "⫸"], ["vuslice", "Fatias ↑", "⩚"], ["vdslice", "Fatias ↓", "⩛"],
-    ["fadegrays", "Cinza", "◑"], ["squeezeh", "Espremer ↔", "⇔"], ["squeezev", "Espremer ↕", "⇕"], ["distance", "Distância", "◇"],
-    ["wipetl", "Canto ↖", "◸"], ["wipebr", "Canto ↘", "◿"],
+  // transições: [nome no FFmpeg (xfade), nome na tela, ícone], agrupadas como no seletor.
+  // As 57 do FFmpeg; a miniatura de cada uma é desenhada com as mesmas contas do arquivo final (transicoes.js).
+  const GRUPOS_TRANSICAO = [
+    ["suaves", "Suaves", [
+      ["fade", "Dissolver", "◐"], ["fadefast", "Dissolver rápido", "◓"], ["fadeslow", "Dissolver lento", "◒"],
+      ["fadeblack", "Preto", "●"], ["fadewhite", "Branco", "○"], ["fadegrays", "Cinza", "◑"], ["dissolve", "Grão", "⁘"],
+      ["distance", "Distância", "◇"], ["hblur", "Borrão", "≋"], ["pixelize", "Pixels", "▦"], ["zoomin", "Zoom", "⊕"]]],
+    ["deslizar", "Deslizar", [
+      ["slideleft", "Deslizar ←", "⇠"], ["slideright", "Deslizar →", "⇢"], ["slideup", "Subir", "⇡"], ["slidedown", "Descer", "⇣"],
+      ["coverleft", "Cobrir ←", "⇤"], ["coverright", "Cobrir →", "⇥"], ["coverup", "Cobrir ↑", "⤒"], ["coverdown", "Cobrir ↓", "⤓"],
+      ["revealleft", "Revelar ←", "↞"], ["revealright", "Revelar →", "↠"], ["revealup", "Revelar ↑", "↟"], ["revealdown", "Revelar ↓", "↡"],
+      ["squeezeh", "Espremer ↕", "⇕"], ["squeezev", "Espremer ↔", "⇔"]]],
+    ["cortinas", "Cortinas", [
+      ["wipeleft", "Cortina ←", "◧"], ["wiperight", "Cortina →", "◨"], ["wipeup", "Cortina ↑", "⬒"], ["wipedown", "Cortina ↓", "⬓"],
+      ["smoothleft", "Suave ←", "⇜"], ["smoothright", "Suave →", "⇝"], ["smoothup", "Suave ↑", "⤊"], ["smoothdown", "Suave ↓", "⤋"],
+      ["wipetl", "Canto ↖", "◸"], ["wipetr", "Canto ↗", "◹"], ["wipebl", "Canto ↙", "◺"], ["wipebr", "Canto ↘", "◿"],
+      ["diagtl", "Diagonal ↖", "◤"], ["diagtr", "Diagonal ↗", "◥"], ["diagbl", "Diagonal ↙", "◣"], ["diagbr", "Diagonal ↘", "◢"]]],
+    ["formas", "Formas", [
+      ["circleopen", "Círculo abre", "◎"], ["circleclose", "Círculo fecha", "◉"], ["circlecrop", "Íris", "◌"], ["rectcrop", "Quadro", "▢"],
+      ["radial", "Relógio", "◔"], ["vertopen", "Porta abre", "▯"], ["vertclose", "Porta fecha", "▮"],
+      ["horzopen", "Persiana abre", "▭"], ["horzclose", "Persiana fecha", "▬"]]],
+    ["fatias", "Fatias e vento", [
+      ["hlslice", "Fatias ←", "⫷"], ["hrslice", "Fatias →", "⫸"], ["vuslice", "Fatias ↑", "⩚"], ["vdslice", "Fatias ↓", "⩛"],
+      ["hlwind", "Vento ←", "≺"], ["hrwind", "Vento →", "≻"], ["vuwind", "Vento ↑", "⋏"], ["vdwind", "Vento ↓", "⋎"]]],
   ];
+  const TRANSICOES = GRUPOS_TRANSICAO.flatMap((g) => g[2]);
   const nomeTransicao = (t) => (TRANSICOES.find((x) => x[0] === t) || [t, t])[1];
   const iconeTransicao = (t) => (TRANSICOES.find((x) => x[0] === t) || [t, t, "◇"])[2];
   const VELOCIDADES = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4];
@@ -422,7 +433,7 @@
       if (!p) { if (ehVideo(el) && !el.paused) el.pause(); return; }
       movimentoBase(el, p);
       // transparência e aparecer/sumir no preto (o fundo do Vídeo 1 é preto: escurecer = ficar transparente)
-      const luz = (p.c.opacidade ?? 1) * fadeImagem(p, ev.T);
+      const luz = (p.c.opacidade ?? 1) * fadeImagem(p, ev.T) * valorV1(p.c, "opacidade", ev.T - p.a);
       if (luz < 0.999) el.style.filter = `brightness(${luz.toFixed(3)})`;
       if (!ehVideo(el)) return;
       const alvo = tempoFonte(p.c, p.a, ev.T);
@@ -436,7 +447,7 @@
       }
       // volume: o do clipe × o geral × aparecer/sumir suave (a prévia não passa de 100%)
       el.muted = ev.som.mudo || !!p.c.mudo;
-      el.volume = limitar((p.c.vol ?? 1) * ev.som.original * fadeSom(p, ev.T), 0, 1);
+      el.volume = limitar((p.c.vol ?? 1) * ev.som.original * fadeSom(p, ev.T) * valorV1(p.c, "vol", ev.T - p.a), 0, 1);
     });
     if (ativos.length === 2) efeitoTransicao(ativos[0], ativos[1]);
     else $("av-veu").style.opacity = 0;
@@ -444,6 +455,7 @@
     desenharFundo();
     agulha();
     if (abaAtual === "falas") marcarFalaAtual();
+    atualizarGizmo();
     if (paraEm != null && ev.tocando && ev.T >= paraEm) { paraEm = null; pausar(); }
     if (narr.silencio && narr.gravando) [...base.values(), ...sobre.values(), ...sons.values()].forEach((m) => { if (ehVideo(m) || m.tagName === "AUDIO") m.muted = true; });
   }
@@ -483,6 +495,17 @@
         sai.style.transform = `translateY(${-s * k * ph}px)`;
         break;
       }
+      case "coverleft": case "coverright": case "coverup": case "coverdown": {     // o novo entra por cima
+        const s = { coverleft: [1, 0], coverright: [-1, 0], coverup: [0, 1], coverdown: [0, -1] }[t.tipo];
+        entra.style.transform = `translate(${s[0] * (1 - k) * pw}px, ${s[1] * (1 - k) * ph}px)`;
+        break;
+      }
+      case "revealleft": case "revealright": case "revealup": case "revealdown": {  // o velho sai e revela o novo
+        const s = { revealleft: [-1, 0], revealright: [1, 0], revealup: [0, -1], revealdown: [0, 1] }[t.tipo];
+        sai.style.zIndex = 3;
+        sai.style.transform = `translate(${s[0] * k * pw}px, ${s[1] * k * ph}px)`;
+        break;
+      }
       case "zoomin": {
         const o = em(sai);
         sai.style.zIndex = 3;
@@ -491,10 +514,10 @@
         sai.style.opacity = 1 - k;
         break;
       }
-      case "wipeleft": case "wiperight": {
+      case "wipeleft": case "wiperight": case "hlwind": case "hrwind": {
         const o = em(entra);
         const visivel = k * pw;
-        entra.style.clipPath = t.tipo === "wipeleft"
+        entra.style.clipPath = t.tipo === "wipeleft" || t.tipo === "hlwind"
           ? `inset(0 0 0 ${o.x + pw - visivel}px)`
           : `inset(0 calc(100% - ${o.x + visivel}px) 0 0)`;
         break;
@@ -518,8 +541,8 @@
         entra.style.opacity = k;
         break;
       }
-      case "wipeup": case "wipedown": case "smoothup": case "smoothdown": case "vuslice": case "vdslice": {
-        const o = em(entra), cima = ["wipeup", "smoothup", "vuslice"].includes(t.tipo);
+      case "wipeup": case "wipedown": case "smoothup": case "smoothdown": case "vuslice": case "vdslice": case "vuwind": case "vdwind": {
+        const o = em(entra), cima = ["wipeup", "smoothup", "vuslice", "vuwind"].includes(t.tipo);
         entra.style.clipPath = cima ? `inset(${o.y + ph * (1 - k)}px 0 0 0)` : `inset(0 0 calc(100% - ${o.y + ph * k}px) 0)`;
         break;
       }
@@ -545,9 +568,9 @@
           : `inset(${o.y + ph / 2 * (1 - f)}px calc(100% - ${o.x + pw / 2 * (1 + f)}px) calc(100% - ${o.y + ph / 2 * (1 + f)}px) ${o.x + pw / 2 * (1 - f)}px)`;
         break;
       }
-      case "diagtl": case "diagtr": case "diagbl": case "diagbr": case "wipetl": case "wipebr": {
+      case "diagtl": case "diagtr": case "diagbl": case "diagbr": case "wipetl": case "wipetr": case "wipebl": case "wipebr": {
         const o = em(entra), f = k * 2;
-        const c = { diagtl: [0, 0], wipetl: [0, 0], diagtr: [1, 0], diagbl: [0, 1], diagbr: [1, 1], wipebr: [1, 1] }[t.tipo];
+        const c = { diagtl: [0, 0], wipetl: [0, 0], diagtr: [1, 0], wipetr: [1, 0], diagbl: [0, 1], wipebl: [0, 1], diagbr: [1, 1], wipebr: [1, 1] }[t.tipo];
         const X = (u) => `${o.x + (c[0] ? pw - u * pw : u * pw)}px`, Y = (u) => `${o.y + (c[1] ? ph - u * ph : u * ph)}px`;
         entra.style.clipPath = `polygon(${X(0)} ${Y(0)}, ${X(f)} ${Y(0)}, ${X(0)} ${Y(f)})`;
         break;
@@ -572,6 +595,62 @@
 
   /* ----------------------------------------------- movimento (Fase J): zoom, giro e keyframes */
   const CAMPOS_MOV = ["x", "y", "escala", "opacidade", "rot"];
+  // curva do trecho que CHEGA num ponto (igual a movimento.py): reta, suave, entrada (acelera), saída (freia)
+  const CURVAS_KF = [["linear", "Linha reta", "M2 18 L18 2"], ["suave", "Suave", "M2 18 C 10 18, 10 2, 18 2"],
+                  ["entrada", "Acelerando", "M2 18 C 14 18, 16 12, 18 2"], ["saida", "Freando", "M2 18 C 4 8, 6 2, 18 2"]];
+  const curvaDe = (p) => (["linear", "suave", "entrada", "saida"].includes(p.curva) ? p.curva : p.suave === false ? "linear" : "suave");
+  const aplicarCurva = (u, c) => (c === "suave" ? u * u * (3 - 2 * u) : c === "entrada" ? u * u : c === "saida" ? u * (2 - u) : u);
+  /* ---- keyframes do Vídeo 1 (v2.4): o quadro inteiro do clipe anima — posição do centro (x, y), tamanho
+     (1 = enche o quadro), giro, opacidade (sobre o preto) e o volume do som. Sem pontos = tudo no padrão. */
+  const CAMPOS_V1 = ["x", "y", "escala", "opacidade", "rot", "vol"];
+  const PADRAO_V1 = { x: 0.5, y: 0.5, escala: 1, opacidade: 1, rot: 0, vol: 1 };
+  const valorV1 = (c, campo, u) => (c.kf?.length ? valorEm(c.kf, campo, u) ?? PADRAO_V1[campo] : PADRAO_V1[campo]);
+  // mexer num valor: sem pontos, o clipe inteiro fica com aquele valor (um ponto só, parado);
+  // com pontos, cria (ou atualiza) o ponto do instante da agulha — como no CapCut
+  function definirV1(c, campo, v, u) {
+    c.kf = c.kf || [];
+    // sem ◆: o valor vale para o clipe todo (um ponto "fixo", sem losango)
+    if (!c.kf.length) { c.kf.push({ t: 0, curva: "suave", fixo: true, ...PADRAO_V1, [campo]: v }); return; }
+    if (c.kf.length === 1 && c.kf[0].fixo) { c.kf[0][campo] = v; return; }
+    let i = c.kf.findIndex((p) => Math.abs(p.t - u) < 0.04);
+    if (i < 0) {
+      const novo = { t: +u.toFixed(3), curva: curvaDe(c.kf[c.kf.length - 1]) };
+      CAMPOS_V1.forEach((k) => (novo[k] = valorV1(c, k, u)));
+      c.kf.push(novo); c.kf.sort((a, b) => a.t - b.t); i = c.kf.indexOf(novo); pedirLinha();
+    }
+    c.kf[i][campo] = v;
+  }
+  // pontos "de verdade" (◆), sem contar o valor parado (fixo)
+  const temPontosKf = (c) => !!c.kf?.length && !(c.kf.length === 1 && c.kf[0].fixo);
+  const camposKf = (c) => (ev.v1.includes(c) ? CAMPOS_V1 : CAMPOS_MOV);
+  function pontoNoInstante(c, u, campos) {
+    const q = { t: u, curva: curvaDe(c.kf.find((k) => k.t >= u) || c.kf[c.kf.length - 1]) };
+    campos.forEach((k) => (q[k] = valorEm(c.kf, k, u)));
+    return q;
+  }
+  // o clipe passou a mostrar só o trecho [a, a + D] do tempo de antes: os pontos acompanham
+  // (os que ficaram de fora viram um ponto na borda, com o valor daquele instante)
+  function recortarKf(c, a, D, campos = camposKf(c)) {
+    if (!temPontosKf(c)) return;
+    const velhos = c.kf, e = 0.01;
+    const dentro = velhos.filter((q) => q.t > a + e && q.t < a + D - e).map((q) => ({ ...q, t: +(q.t - a).toFixed(3) }));
+    const ini = velhos.some((q) => q.t <= a + e) ? [{ ...pontoNoInstante(c, a, campos), t: 0 }] : [];
+    const fim = velhos.some((q) => q.t >= a + D - e) ? [{ ...pontoNoInstante(c, a + D, campos), t: +D.toFixed(3) }] : [];
+    c.kf = [...ini, ...dentro, ...fim];
+  }
+  const deslocarKf = (c, d) => { if (temPontosKf(c)) c.kf.forEach((q) => (q.t = +(q.t + d).toFixed(3))); };
+  const esticarKf = (c, k) => { if (temPontosKf(c)) c.kf.forEach((q) => (q.t = +(q.t * k).toFixed(3))); };
+
+  function pontoV1(c, u) {                              // ◆: guarda tudo como está neste instante
+    c.kf = c.kf || [];
+    const novo = { t: +u.toFixed(3), curva: c.kf.length ? curvaDe(c.kf[c.kf.length - 1]) : "suave" };
+    CAMPOS_V1.forEach((k) => (novo[k] = valorV1(c, k, u)));
+    if (c.kf.length === 1 && c.kf[0].fixo) c.kf = [];   // o valor parado vira o primeiro ◆ (neste instante)
+    const i = c.kf.findIndex((p) => Math.abs(p.t - u) < 0.04);
+    if (i >= 0) c.kf[i] = { ...c.kf[i], ...novo, t: c.kf[i].t };
+    else { c.kf.push(novo); c.kf.sort((a, b) => a.t - b.t); }
+    pedirLinha();
+  }
   // o mesmo cálculo de legendas/movimento.py (valor_em): linha reta ou "suave" entre dois pontos
   function valorEm(kf, campo, u) {
     if (!kf.length) return 0;
@@ -579,9 +658,8 @@
     for (let i = 0; i + 1 < kf.length; i++) {
       const a = kf[i], b = kf[i + 1];
       if (u < b.t) {
-        let f = (u - a.t) / Math.max(1e-6, b.t - a.t);
-        if (b.suave !== false) f = f * f * (3 - 2 * f);
-        return a[campo] + (b[campo] - a[campo]) * f;
+        const f = aplicarCurva((u - a.t) / Math.max(1e-6, b.t - a.t), curvaDe(b));
+        return (a[campo] ?? 0) + ((b[campo] ?? 0) - (a[campo] ?? 0)) * f;
       }
     }
     return kf[kf.length - 1][campo];
@@ -624,13 +702,26 @@
   }
   function movimentoBase(el, p) {
     const c = p.c, z = zoomEm(c, ev.T - p.a, p.b - p.a), r = c.rot || 0;
-    if (Math.abs(z - 1) < 1e-4 && Math.abs(r) < 0.01) return;
     const w = parseFloat(el.style.width) || 0, h = parseFloat(el.style.height) || 0;
+    // keyframes: o quadro inteiro anda, cresce e gira em volta do CENTRO DO PALCO
+    let fora = "";
+    if (c.kf?.length) {
+      const u = ev.T - p.a, kx = valorV1(c, "x", u), ky = valorV1(c, "y", u), ks = valorV1(c, "escala", u), kr = valorV1(c, "rot", u);
+      if (Math.abs(kx - 0.5) > 1e-4 || Math.abs(ky - 0.5) > 1e-4 || Math.abs(ks - 1) > 1e-4 || Math.abs(kr) > 0.01) {
+        const pw = palco.clientWidth, ph = palco.clientHeight;
+        const ox = pw / 2 - ((parseFloat(el.style.left) || 0) + w / 2), oy = ph / 2 - ((parseFloat(el.style.top) || 0) + h / 2);
+        fora = `translate(${ox}px, ${oy}px) translate(${(kx - 0.5) * pw}px, ${(ky - 0.5) * ph}px) rotate(${kr}deg) scale(${ks}) translate(${-ox}px, ${-oy}px) `;
+      }
+    }
+    if (Math.abs(z - 1) < 1e-4 && Math.abs(r) < 0.01) {
+      if (fora) { el.style.transformOrigin = "50% 50%"; el.style.transform = fora; }
+      return;
+    }
     const fx = c.zoom?.x ?? 0.5, fy = c.zoom?.y ?? 0.5;
     const px = (fx - 0.5) * w, py = (fy - 0.5) * h;
     const info = fonte(c).info, k = Math.abs(r) > 0.01 ? cobertura(r, info.largura, info.altura) : 1;
     el.style.transformOrigin = "50% 50%";
-    el.style.transform = `rotate(${r}deg) scale(${k}) translate(${px}px, ${py}px) scale(${z}) translate(${-px}px, ${-py}px)`;
+    el.style.transform = `${fora}rotate(${r}deg) scale(${k}) translate(${px}px, ${py}px) scale(${z}) translate(${-px}px, ${-py}px)`;
   }
 
 
@@ -656,7 +747,9 @@
     sons.forEach((el, id) => { if (!vivos.has(id)) { el.pause(); el.remove(); sons.delete(id); } });
     // abaixar na fala (aproximado na prévia): se há som original tocando agora, a música desce
     const p = clipeEm(ev.T);
-    const fala = ev.som.abaixar && p && temSom(p.c) && !p.c.mudo && !p.c.congelado && !ev.som.mudo;
+    const falaVideo = p && temSom(p.c) && !p.c.mudo && !p.c.congelado && !ev.som.mudo;
+    const falaNarr = ev.a2.some((m) => m.narracao && ativoV2(m, ev.T));
+    const fala = ev.som.abaixar && (falaVideo || falaNarr);
     ev.a2.forEach((m) => {
       let el = sons.get(m.id);
       if (!el || el.dataset.fonte !== m.fonte) {
@@ -670,7 +763,7 @@
       }
       const ativo = ativoV2(m, ev.T);
       if (!ativo) { if (!el.paused) el.pause(); return; }
-      el.volume = limitar(m.vol * ev.som.musica * fadeDe(m, ev.T) * (fala ? 1 - ev.som.quanto : 1), 0, 1);
+      el.volume = limitar(m.vol * ev.som.musica * fadeDe(m, ev.T) * (fala && !m.narracao ? 1 - ev.som.quanto : 1), 0, 1);
       const esperado = m.ini + (ev.T - m.inicio);
       if (tocando) {
         if (el.paused) { ajustarTempo(el, esperado, 0.01); el.play().catch(() => {}); }
@@ -1108,6 +1201,7 @@
     $("av-lupa-valor").textContent = `${Math.round(vista.s * 100)}%`;
     $("av-lupa").hidden = vista.s <= 1.001;
     aplicarCaixa();
+    atualizarGizmo();
   }
   function zerarVista() { vista.s = 1; vista.x = 0; vista.y = 0; aplicarVista(); }
   function prenderVista() {                         // não deixa a imagem fugir toda para fora da área
@@ -1180,7 +1274,7 @@
     const c = caixa(), pw = palco.clientWidth, ph = palco.clientHeight;
     const lw = pw * (typeof vista === "object" ? vista.s : 1), lh = ph * (typeof vista === "object" ? vista.s : 1);   // tamanho na tela (com a lupa)
     $("av-v1").style.transform = caixaMexida() ? `translate(${c.x * pw}px, ${c.y * ph}px) scale(${c.w}, ${c.h})` : "";
-    const pode = molduraAtiva && !!ev.v1.length && !livres().some((o) => ev.sel.has(o.id)) && !$("av-palco-area").classList.contains("cheia");
+    const pode = molduraAtiva && !gizmoClipe() && !!ev.v1.length && !livres().some((o) => ev.sel.has(o.id)) && !$("av-palco-area").classList.contains("cheia");
     moldura.hidden = !pode;
     if (!pode) return;
     moldura.classList.toggle("mexida", caixaMexida());
@@ -1191,6 +1285,114 @@
     $("av-mol-medida").textContent = caixaMexida() ? `${Math.round(c.w * 100)}% × ${Math.round(c.h * 100)}%` : "";
   }
   palco.addEventListener("transitionend", aplicarCaixa);
+
+  /* ---- v2.4: animar direto no palco. Com um clipe do Vídeo 1 escolhido (e a agulha nele), aparece uma
+     caixa com alças: arrastar o meio move, os cantos mudam o tamanho e a bolinha de cima gira.
+     Cada gesto usa a mesma regra dos deslizantes: sem ◆ muda o clipe todo; com ◆ cria/atualiza o
+     ponto deste instante. */
+  const gizmo = $("av-gizmo");
+  function gizmoClipe() {
+    if (ev.tocando || $("av-palco-area").classList.contains("cheia")) return null;
+    const c = ev.v1.find((x) => ev.sel.has(x.id));
+    if (!c || ev.sel.size !== 1) return null;
+    const p = posicoes().find((q) => q.c === c);
+    if (!p || ev.T < p.a - 0.001 || ev.T > p.b + 0.001) return null;
+    return p;
+  }
+  function geometriaGizmo(p) {                       // retângulo do clipe na tela (com a moldura e a lupa)
+    const c = p.c, u = limitar(ev.T - p.a, 0, p.b - p.a), cx = caixa();
+    const pr = palco.getBoundingClientRect(), pw = pr.width, ph = pr.height;
+    const x = valorV1(c, "x", u), y = valorV1(c, "y", u), s = valorV1(c, "escala", u), r = valorV1(c, "rot", u);
+    return { u, pr, pw: pw * cx.w, ph: ph * cx.h, ox: cx.x * pw, oy: cx.y * ph, x, y, s, r,
+             cxTela: cx.x * pw + cx.w * x * pw, cyTela: cx.y * ph + cx.h * y * ph, w: cx.w * s * pw, h: cx.h * s * ph };
+  }
+  function atualizarGizmo() {
+    const p = gizmoClipe();
+    gizmo.hidden = !p;
+    const semCaminho = !p || !temPontosKf(p.c) || p.c.kf.length < 2;
+    $("av-caminho").toggleAttribute("hidden", semCaminho);           // é um <svg>: "hidden" só pelo atributo
+    if (!p) return;
+    const g = geometriaGizmo(p), pai = gizmo.offsetParent || palco.parentElement, ar = pai.getBoundingClientRect();
+    const ox = g.pr.left - ar.left - pai.clientLeft, oy = g.pr.top - ar.top - pai.clientTop;
+    if (!semCaminho) {
+      // o caminho que o centro da imagem percorre: os pontos ◆ e o trajeto entre eles
+      const cx = caixa(), pw = g.pr.width, ph = g.pr.height;
+      const tela = (x, y) => [ox + cx.x * pw + cx.w * x * pw, oy + cx.y * ph + cx.h * y * ph];
+      const D = p.b - p.a, n = 48, pts = [];
+      for (let i = 0; i <= n; i++) { const u = (i / n) * D; pts.push(tela(valorV1(p.c, "x", u), valorV1(p.c, "y", u))); }
+      const losangos = p.c.kf.map((q) => {
+        const [x, y] = tela(q.x ?? 0.5, q.y ?? 0.5);
+        const aqui = Math.abs(q.t - g.u) < 0.04;
+        return `<rect x="${x - 4}" y="${y - 4}" width="8" height="8" transform="rotate(45 ${x} ${y})" class="${aqui ? "aqui" : ""}"/>`;
+      }).join("");
+      $("av-caminho").innerHTML = `<polyline points="${pts.map((q) => q.join(",")).join(" ")}"/>${losangos}`;
+    }
+    Object.assign(gizmo.style, { left: `${ox + g.cxTela - g.w / 2}px`, top: `${oy + g.cyTela - g.h / 2}px`,
+                                 width: `${g.w}px`, height: `${g.h}px`, transform: `rotate(${g.r}deg)` });
+    gizmo.style.setProperty("--giz-rot", `${-g.r}deg`);           // a medida fica sempre de pé
+    const temPonto = (p.c.kf || []).some((q) => !q.fixo && Math.abs(q.t - g.u) < 0.04);
+    gizmo.classList.toggle("no-ponto", temPonto);
+  }
+  function medidaGizmo(g) {
+    $("av-giz-medida").textContent = `${Math.round((g.x - 0.5) * 200)}% · ${Math.round((g.y - 0.5) * 200)}% · ${Math.round(g.s * 100)}% · ${Math.round(g.r)}°`;
+  }
+  function gestoGizmo(e, tipo) {
+    const p = gizmoClipe();
+    if (!p || e.button !== 0) return;
+    e.preventDefault(); e.stopPropagation();
+    const c = p.c, g0 = geometriaGizmo(p), alvo = e.currentTarget;
+    const centro = { x: g0.pr.left + g0.cxTela, y: g0.pr.top + g0.cyTela };
+    const d0 = Math.max(8, Math.hypot(e.clientX - centro.x, e.clientY - centro.y));
+    const a0 = Math.atan2(e.clientY - centro.y, e.clientX - centro.x);
+    alvo.setPointerCapture(e.pointerId);
+    guardar();
+    gizmo.classList.add("mexendo");
+    const mover = (m) => {
+      const g = { ...g0 };
+      if (tipo === "mover") {
+        let x = g0.x + (m.clientX - e.clientX) / g0.pw, y = g0.y + (m.clientY - e.clientY) / g0.ph;
+        if (!m.altKey) {                                   // ímã no centro e nas bordas do quadro
+          const ima = (v, alvos, f) => { for (const a of alvos) if (Math.abs(v - a) < f) return a; return v; };
+          x = ima(x, [0.5, g0.s / 2, 1 - g0.s / 2], 8 / g0.pw); y = ima(y, [0.5, g0.s / 2, 1 - g0.s / 2], 8 / g0.ph);
+        }
+        definirV1(c, "x", limitar(x, -0.5, 1.5), g0.u); definirV1(c, "y", limitar(y, -0.5, 1.5), g0.u);
+        g.x = x; g.y = y;
+      } else if (tipo === "tamanho") {
+        let s = g0.s * Math.hypot(m.clientX - centro.x, m.clientY - centro.y) / d0;
+        if (!m.altKey && Math.abs(s - 1) < 0.03) s = 1;
+        s = limitar(s, 0.05, 3);
+        definirV1(c, "escala", s, g0.u); g.s = s;
+      } else {
+        let r = g0.r + (Math.atan2(m.clientY - centro.y, m.clientX - centro.x) - a0) * 180 / Math.PI;
+        r = ((r + 540) % 360) - 180;
+        if (m.shiftKey) r = Math.round(r / 15) * 15; else if (!m.altKey && Math.abs(r) < 2) r = 0;
+        definirV1(c, "rot", r, g0.u); g.r = r;
+      }
+      medidaGizmo(g);
+      mostrarQuadro();
+    };
+    const fim = () => {
+      alvo.removeEventListener("pointermove", mover);
+      gizmo.classList.remove("mexendo");
+      depoisDeMudar();
+      desenharInspetor();
+    };
+    medidaGizmo(g0);
+    alvo.addEventListener("pointermove", mover);
+    alvo.addEventListener("pointerup", fim, { once: true });
+    alvo.addEventListener("pointercancel", fim, { once: true });
+  }
+  $("av-giz-corpo").addEventListener("pointerdown", (e) => gestoGizmo(e, "mover"));
+  gizmo.querySelectorAll(".av-giz-canto").forEach((el) => el.addEventListener("pointerdown", (e) => gestoGizmo(e, "tamanho")));
+  gizmo.querySelector(".av-giz-girar").addEventListener("pointerdown", (e) => gestoGizmo(e, "girar"));
+  $("av-giz-corpo").addEventListener("dblclick", () => {
+    const p = gizmoClipe();
+    if (!p) return;
+    const u = limitar(ev.T - p.a, 0, p.b - p.a);
+    guardar();
+    ["x", "y"].forEach((k) => definirV1(p.c, k, 0.5, u)); definirV1(p.c, "escala", 1, u); definirV1(p.c, "rot", 0, u);
+    depoisDeMudar(); desenharInspetor(); status("Posição, tamanho e giro voltaram ao normal neste instante.");
+  });
   const imas = (v, alvos, folga) => { for (const a of alvos) if (Math.abs(v - a) < folga) return a - v; return 0; };
   function mexerMoldura(e, tipo) {
     e.stopPropagation(); e.preventDefault();
@@ -2239,7 +2441,7 @@
                     <i class="av-borda esq" title="Arraste para aparar o começo"></i>
                     <i class="av-borda dir" title="Arraste para aparar o fim"></i>`;
     const nome = ehTexto(c) ? `Ｔ ${c.texto.split("\n")[0] || "texto"}`
-      : ehFx(c) ? (c.tipo === "pixel" ? "▦ pixelado" : "◌ desfoque") : (faixa === "a2" ? "♪ " : "") + fonte(c).nome;
+      : ehFx(c) ? (c.tipo === "pixel" ? "▦ pixelado" : "◌ desfoque") : (faixa === "a2" ? (c.narracao ? "🎙 " : "♪ ") : "") + fonte(c).nome;
     el.querySelector("b").textContent = nome;
     el.title = `${nome}\n${relogio(dur(c))}`;
     el.addEventListener("pointerdown", (e) => apertarClipe(e, c.id, faixa));
@@ -2252,14 +2454,42 @@
       else linhaNivel(el, c, "opacidade");
     }
     // pontos de animação: losangos no clipe
-    (c.kf || []).forEach((p) => {
+    (c.kf?.length && !(c.kf.length === 1 && c.kf[0].fixo) ? c.kf : []).forEach((p) => {   // valor parado ("fixo"): sem losango
       const k = document.createElement("i");
       k.className = "av-kf";
       k.style.left = `${p.t * pps}px`;
+      k.title = "Ponto de animação · clique para ir até ele · arraste para mudar o instante";
+      k.addEventListener("pointerdown", (e) => arrastarPonto(e, c, faixa, p, k));
       el.append(k);
     });
     if (faixa === "v1" && (c.zoom || c.rot)) el.querySelector(".av-rot").append(c.zoom ? " · 🔍" : "", c.rot ? " · ⟳" : "");
     return el;
+  }
+  function arrastarPonto(e, c, faixa, ponto, el) {
+    if (e.button !== 0) return;
+    e.stopPropagation(); e.preventDefault();
+    const inicio = faixa === "v1" ? posicoes().find((q) => q.c === c).a : c.inicio;
+    const i = c.kf.indexOf(ponto), t0 = ponto.t;
+    const minT = i > 0 ? c.kf[i - 1].t + 0.05 : 0, maxT = i < c.kf.length - 1 ? c.kf[i + 1].t - 0.05 : dur(c);
+    let moveu = false;
+    el.setPointerCapture(e.pointerId);
+    const mover = (m) => {
+      const dx = m.clientX - e.clientX;
+      if (!moveu && Math.abs(dx) < 3) return;
+      if (!moveu) { guardar(); moveu = true; }
+      ponto.t = +limitar(t0 + dx / pps, minT, maxT).toFixed(3);
+      el.style.left = `${ponto.t * pps}px`;
+      irPara(inicio + ponto.t);
+    };
+    const fim = () => {
+      el.removeEventListener("pointermove", mover);
+      if (!moveu) { if (!ev.sel.has(c.id)) selecionar([c.id]); irPara(inicio + ponto.t); }
+      else depoisDeMudar();
+      desenharInspetor();
+    };
+    el.addEventListener("pointermove", mover);
+    el.addEventListener("pointerup", fim, { once: true });
+    el.addEventListener("pointercancel", fim, { once: true });
   }
   /* --- fade nos cantos de cima do clipe: arraste para dentro = aparecer do preto / sumir no preto --- */
   const LIMITE_FADE = { v1: 5, v2: 3, a2: 10 };
@@ -2340,7 +2570,12 @@
         pos(); mostrarQuadro();
         status(`${ehVol ? "Volume" : "Transparência"}: ${rotulo(v)}`);
       };
-      const soltar = () => { linha.classList.remove("arrastando"); linha.removeEventListener("pointermove", mover); depoisDeMudar(); };
+      const soltar = () => {
+        linha.classList.remove("arrastando"); linha.removeEventListener("pointermove", mover);
+        // pegar a linha também escolhe o clipe (antes, clicar no meio do clipe de áudio não o escolhia)
+        if (!ev.sel.has(c.id) && !(e.ctrlKey || e.metaKey)) { ev.sel.clear(); ev.sel.add(c.id); ev.ultimoClicado = c.id; }
+        depoisDeMudar();
+      };
       linha.addEventListener("pointermove", mover);
       linha.addEventListener("pointerup", soltar, { once: true });
     });
@@ -2580,6 +2815,7 @@
   }
   function depoisDeSelecionar() {
     aplicarCaixa();
+    atualizarGizmo();
     document.querySelectorAll(".av-clipe[data-id]").forEach((el) => el.classList.toggle("escolhido", ev.sel.has(el.dataset.id)));
     document.querySelectorAll("#av-f-a1 .av-clipe").forEach((el, i) => el.classList.toggle("escolhido", ev.sel.has(ev.v1[i]?.id)));
     atualizarBotoes();
@@ -2737,6 +2973,13 @@
     const fim = () => {
       alvo.removeEventListener("pointermove", mover);
       mostrarLinhaEncaixe(null);
+      // pontos de animação: aparar o começo empurra o tempo deles; encurtar corta os que saíram
+      if (!orig.congelado && temPontosKf(c)) {
+        const tirouDoComeco = lado === "esq" ? dur(orig) - dur(c) : 0;
+        if (tirouDoComeco > 0) recortarKf(c, tirouDoComeco, dur(c));
+        else if (tirouDoComeco < 0) deslocarKf(c, -tirouDoComeco);
+        else if (dur(c) < dur(orig)) recortarKf(c, 0, dur(c));
+      }
       const finalizar = () => {
         if (faixa === "v1") {
           const delta = dur(c) - dur(orig);
@@ -3013,7 +3256,10 @@
   // corta um clipe no segundo t da sequência: muda o clipe (lado esquerdo) e devolve o lado direito
   function partir(c, inicio, t) {
     const corte = t - inicio, resto = dur(c) - corte;
-    const dir = { ...c, id: novoId(), transicao: null };
+    const dir = { ...c, id: novoId(), transicao: null, kf: (c.kf || []).map((q) => ({ ...q })) };
+    // os pontos de animação se dividem junto: cada pedaço fica com os seus (e a animação continua igual)
+    const campos = camposKf(c);
+    recortarKf(c, 0, corte, campos); recortarKf(dir, corte, resto, campos);
     if (c.congelado) { c.congelado = corte; dir.congelado = resto; }
     else if (ehFoto(c)) { c.fim = c.ini + corte; dir.fim = dir.ini + resto; }
     else { const s = c.ini + corte * vel(c); c.fim = s; dir.ini = s; }
@@ -3148,17 +3394,106 @@
     pop.style.left = `${limitar(r.left + r.width / 2 - w / 2, 10, innerWidth - w - 10)}px`;
     pop.style.top = `${Math.max(10, r.top - h - 10)}px`;
   }
-  function fecharPop() { pop.hidden = true; popIndice = -1; }
+  function fecharPop() { pop.hidden = true; popIndice = -1; cancelAnimationFrame(miniAnim); }
+  let popGrupo = "todas";
+
+  /* ---- miniaturas do seletor: o último quadro do clipe que sai e o primeiro do que entra (tirados da
+     tira da linha do tempo), misturados com as mesmas contas do FFmpeg. Parada no meio; anima ao passar o mouse. */
+  const MINI_W = 84, MINI_H = 48;
+  const imagensMini = new Map();
+  let miniAnim = 0;
+  function carregarImagem(url) {
+    if (!imagensMini.has(url)) imagensMini.set(url, new Promise((ok) => {
+      const im = new Image(); im.crossOrigin = "anonymous";
+      im.onload = () => ok(im); im.onerror = () => ok(null); im.src = url;
+    }));
+    return imagensMini.get(url);
+  }
+  function quadroFalso(quente) {                 // sem imagem do clipe: dois quadros de exemplo
+    const cv = document.createElement("canvas"); cv.width = MINI_W; cv.height = MINI_H;
+    const g = cv.getContext("2d");
+    const fundo = g.createLinearGradient(0, 0, MINI_W, MINI_H);
+    fundo.addColorStop(0, quente ? "#e2c48a" : "#1d3550"); fundo.addColorStop(1, quente ? "#8a5a2b" : "#0b1520");
+    g.fillStyle = fundo; g.fillRect(0, 0, MINI_W, MINI_H);
+    g.fillStyle = quente ? "rgba(255,244,214,.9)" : "rgba(160,205,235,.85)";
+    g.beginPath();
+    if (quente) g.arc(MINI_W * 0.68, MINI_H * 0.4, MINI_H * 0.2, 0, 7);
+    else { g.moveTo(0, MINI_H); g.lineTo(MINI_W * 0.35, MINI_H * 0.45); g.lineTo(MINI_W * 0.6, MINI_H * 0.75); g.lineTo(MINI_W * 0.78, MINI_H * 0.55); g.lineTo(MINI_W, MINI_H); }
+    g.fill();
+    return g.getImageData(0, 0, MINI_W, MINI_H).data;
+  }
+  async function quadroDoClipe(c, noFim) {
+    const f = fonte(c);
+    try {
+      if (!f || f.info?.so_audio) return null;
+      const cv = document.createElement("canvas"); cv.width = MINI_W; cv.height = MINI_H;
+      const g = cv.getContext("2d");
+      const capa = (w, h) => { const e = Math.max(MINI_W / w, MINI_H / h); return [(MINI_W - w * e) / 2, (MINI_H - h * e) / 2, w * e, h * e]; };
+      if (f.info?.imagem) {
+        const im = await carregarImagem(f.url); if (!im) return null;
+        g.drawImage(im, ...capa(im.naturalWidth, im.naturalHeight));
+      } else {
+        if (!f.tira || !f.info?.duracao) return null;
+        const im = await carregarImagem(f.tira); if (!im) return null;
+        const n = 40, lw = im.naturalWidth / n, t = c.congelado ? c.ini : noFim ? Math.max(c.ini, c.fim - 0.05) : c.ini;
+        const k = limitar(Math.floor((t / f.info.duracao) * n), 0, n - 1);
+        g.drawImage(im, k * lw, 0, lw, im.naturalHeight, ...capa(lw, im.naturalHeight));
+      }
+      return g.getImageData(0, 0, MINI_W, MINI_H).data;   // pode falhar (imagem de outra origem): fica o exemplo
+    } catch { return null; }
+  }
+  async function miniaturasTransicao(c) {
+    const meu = popIndice;
+    const telas = [...pop.querySelectorAll(".av-pop-tipos button")];
+    if (!window.GGXfade || !telas.length) return;
+    let A = quadroFalso(true), B = quadroFalso(false);
+    const desenha = (b, P) => {
+      const cv = b.querySelector("canvas"), g = cv.getContext("2d");
+      const img = g.createImageData(MINI_W, MINI_H);
+      GGXfade.desenhar(b.dataset.tipo, A, B, img.data, MINI_W, MINI_H, P);
+      g.putImageData(img, 0, 0);
+    };
+    const todas = () => telas.forEach((b) => desenha(b, 0.45));
+    todas();                                            // na hora, com os quadros de exemplo
+    // corte no meio da mesma tomada: os dois quadros são quase iguais e a miniatura não mostraria nada
+    const ant = ev.v1[meu - 1];
+    const mesmaTomada = ant && ant.fonte === c.fonte && Math.abs(c.ini - ant.fim) < 1.5;
+    const [qa, qb] = mesmaTomada ? [null, null] : await Promise.all([quadroDoClipe(ant, true), quadroDoClipe(c, false)]);
+    if (popIndice !== meu || pop.hidden) return;
+    if (qa) A = qa;
+    if (qb) B = qb;
+    if (qa || qb) todas();
+    telas.forEach((b) => {
+      b.addEventListener("pointerenter", () => {
+        cancelAnimationFrame(miniAnim);
+        const t0 = performance.now();
+        const passo = (agora) => {
+          const u = ((agora - t0) % 1700) / 1700;           // 0,2 s parado em cada ponta
+          desenha(b, 1 - limitar((u - 0.12) / 0.76, 0, 1));
+          miniAnim = requestAnimationFrame(passo);
+        };
+        miniAnim = requestAnimationFrame(passo);
+      });
+      b.addEventListener("pointerleave", () => { cancelAnimationFrame(miniAnim); desenha(b, 0.45); });
+    });
+  }
   function desenharPop() {
     const c = ev.v1[popIndice];
     if (!c) return fecharPop();
     const t = c.transicao;
     const maximo = Math.max(0.1, Math.min(3, dur(ev.v1[popIndice - 1]) - 0.05, dur(c) - 0.05));
+    const grupo = GRUPOS_TRANSICAO.some((g) => g[0] === popGrupo) ? popGrupo : "todas";
+    const visiveis = GRUPOS_TRANSICAO.filter((g) => grupo === "todas" || g[0] === grupo);
     pop.innerHTML = `
       <button type="button" class="av-pop-fechar" title="Fechar (Esc)" aria-label="Fechar">×</button>
-      <p class="av-pop-titulo">Transição <span>entre o clipe ${popIndice} e o ${popIndice + 1}</span></p>
-      <div class="av-pop-tipos">${TRANSICOES.map(([id, nome, ic]) =>
-        `<button type="button" data-tipo="${id}" class="${t?.tipo === id ? "ativo" : ""}"><i>${ic}</i>${nome}</button>`).join("")}</div>
+      <p class="av-pop-titulo">Transição <span>entre o clipe ${popIndice} e o ${popIndice + 1}</span>
+        <em class="av-pop-atual">${t ? `${nomeTransicao(t.tipo)}` : "corte seco"}</em></p>
+      <div class="av-pop-grupos" role="tablist">${[["todas", "Todas"], ...GRUPOS_TRANSICAO.map((g) => [g[0], g[1]])].map(([id, nome]) =>
+        `<button type="button" data-grupo="${id}" class="${grupo === id ? "ativo" : ""}">${nome}</button>`).join("")}</div>
+      <div class="av-pop-tipos">${visiveis.map(([, nome, lista]) => `
+        ${grupo === "todas" ? `<p class="av-pop-secao">${nome}</p>` : ""}
+        ${lista.map(([id, rot]) => `<button type="button" data-tipo="${id}" class="${t?.tipo === id ? "ativo" : ""}">
+          <canvas width="${MINI_W}" height="${MINI_H}"></canvas><span>${rot}</span></button>`).join("")}`).join("")}</div>
       <div class="av-deslizante"><label>Duração</label>
         <input type="range" min="0.1" max="${maximo.toFixed(2)}" step="0.05" value="${t ? t.dur : Math.min(0.8, maximo)}">
         <output>${(t ? t.dur : Math.min(0.8, maximo)).toFixed(2).replace(".", ",")} s</output></div>
@@ -3168,6 +3503,10 @@
         <button type="button" class="botao-pequeno perigo" data-acao="tirar" ${t ? "" : "disabled"}>Corte seco</button>
       </div>`;
     pop.querySelector(".av-pop-fechar").addEventListener("click", fecharPop);
+    pop.querySelectorAll("[data-grupo]").forEach((b) => b.addEventListener("click", () => { popGrupo = b.dataset.grupo; desenharPop(); }));
+    miniaturasTransicao(c);
+    const ativa = pop.querySelector(".av-pop-tipos button.ativo");
+    if (ativa) ativa.scrollIntoView({ block: "nearest" });
     const faixa = pop.querySelector("input");
     pop.querySelectorAll("[data-tipo]").forEach((b) => b.addEventListener("click", () => {
       guardar();
@@ -3419,6 +3758,7 @@
         deslizante("Visível", c.opacidade ?? 1, 0, 1, 0.01, (v) => `${Math.round(v * 100)}%`, (v) => (c.opacidade = v)));
       box.append(luz);
       if (!foto && !c.congelado) box.append(blocoEstabilizar(c));
+      box.append(blocoAnimacaoV1(c, p));
       box.append(blocoCamera(c));
       if (!foto && !c.congelado) box.append(blocoIaRostos(c));
       if (temSom(c) && !c.congelado) box.append(blocoSomClipe(c));
@@ -3525,13 +3865,15 @@
     r.innerHTML = `Limpar o som <span class="av-nota">chiado, ventilador, ruído de rua · ouça antes de exportar</span>`;
     const ruido = grupoBotoes([[0, "sem redução"], [1, "leve"], [2, "média"], [3, "forte"]], c.ruido || 0, (v) => (c.ruido = v));
     const voz = grupoBotoes([[false, "voz normal"], [true, "voz mais clara"]], !!c.voz, (v) => (c.voz = v));
+    const zumbido = grupoBotoes([[false, "com zumbido"], [true, "tirar zumbido"]], !!c.zumbido, (v) => (c.zumbido = v));
+    zumbido.title = "O “hum” grave de tomada, cabo ou lâmpada (60 Hz). Some sem mexer na voz.";
     const ouvir = (limpo) => async () => {
       somTeste?.pause();
       // a parte do clipe que está na agulha (ou o começo dele)
       const inicioSeq = faixaDe(c.id) === "v1" ? posicoes().find((p) => p.c.id === c.id).a : c.inicio;
       const u = limitar(ev.T - inicioSeq, 0, Math.max(0, dur(c) - 1));
       status(limpo ? "Preparando o trecho limpo…" : "Preparando o trecho original…");
-      const r2 = await api?.edicao_ouvir_limpo?.(c.fonte, c.ini + u * vel(c), Math.min(8, dur(c) - u), limpo ? c.ruido || 0 : 0, limpo && !!c.voz);
+      const r2 = await api?.edicao_ouvir_limpo?.(c.fonte, c.ini + u * vel(c), Math.min(8, dur(c) - u), limpo ? c.ruido || 0 : 0, limpo && !!c.voz, limpo && !!c.zumbido);
       if (!r2) return;
       if (r2.problema) return status(r2.problema.titulo, true);
       somTeste = new Audio(r2.url);
@@ -3543,15 +3885,56 @@
     ac.append(botao("▶ Ouvir limpo", ouvir(true), "8 segundos a partir da agulha, já com a limpeza"),
               botao("▶ Original", ouvir(false), "O mesmo trecho sem limpeza"),
               botao("■", () => somTeste?.pause(), "Parar"));
-    d.append(r, ruido, voz, ac);
+    d.append(r, ruido, voz, zumbido, ac);
+    return d;
+  }
+  /* ---- Som de tudo: a mesma limpeza aplicada de uma vez em todos os clipes com fala (Vídeo 1,
+     sobreposições com som e narrações). "Misto" quando os clipes estão diferentes. */
+  function blocoLimpezaGeral() {
+    const alvos = () => [...ev.v1.filter((c) => temSom(c) && !c.congelado), ...ev.v2.filter((o) => (o.som || 0) > 0 && temSom(o)), ...ev.a2.filter((m) => m.narracao)];
+    const d = document.createElement("div");
+    d.className = "av-limpeza av-limpeza-geral";
+    const lista = alvos();
+    const comum = (k, padrao) => { const vs = [...new Set(lista.map((c) => c[k] ?? padrao))]; return vs.length === 1 ? vs[0] : "misto"; };
+    const aplicar = (k) => (v) => { guardar(); alvos().forEach((c) => (c[k] = v)); marcarMudanca(); desenharSom(); status(`Aplicado em ${plural(alvos().length, "clipe", "clipes")}.`); };
+    const r = document.createElement("p");
+    r.className = "rotulo";
+    r.innerHTML = `Limpar o som de tudo <span class="av-nota">${lista.length ? `vale para ${plural(lista.length, "clipe", "clipes")} com fala (vídeo, sobreposições e narrações)` : "nenhum clipe com som ainda"}</span>`;
+    const g = (opcoes, k, padrao) => {
+      const el = grupoBotoes(opcoes, comum(k, padrao), aplicar(k));
+      if (comum(k, padrao) === "misto") el.classList.add("misto");
+      return el;
+    };
+    d.append(r,
+      g([[0, "sem redução"], [1, "leve"], [2, "média"], [3, "forte"]], "ruido", 0),
+      g([[false, "voz normal"], [true, "voz mais clara"]], "voz", false),
+      g([[false, "com zumbido"], [true, "tirar zumbido"]], "zumbido", false));
+    const p = clipeEm(ev.T);
+    const ouvir = (limpo) => async () => {
+      if (!p || !temSom(p.c)) return status("Leve a agulha para um clipe com som para ouvir.");
+      somTeste?.pause();
+      const c = p.c, u = limitar(ev.T - p.a, 0, Math.max(0, dur(c) - 1));
+      status(limpo ? "Preparando o trecho limpo…" : "Preparando o trecho original…");
+      const r2 = await api?.edicao_ouvir_limpo?.(c.fonte, c.ini + u * vel(c), Math.min(8, dur(c) - u), limpo ? c.ruido || 0 : 0, limpo && !!c.voz, limpo && !!c.zumbido);
+      if (!r2) return;
+      if (r2.problema) return status(r2.problema.titulo, true);
+      somTeste = new Audio(r2.url); somTeste.play().catch(() => {});
+      status(limpo ? "Tocando 8 s COM a limpeza (o clipe da agulha)." : "Tocando 8 s SEM limpeza (para comparar).");
+    };
+    const ac = document.createElement("div");
+    ac.className = "av-insp-acoes";
+    ac.append(botao("▶ Ouvir limpo", ouvir(true), "8 segundos a partir da agulha, já com a limpeza"),
+              botao("▶ Original", ouvir(false), "O mesmo trecho sem limpeza"), botao("■", () => somTeste?.pause(), "Parar"));
+    d.append(ac);
+    if (!lista.length) d.querySelectorAll("button").forEach((b) => (b.disabled = true));
     return d;
   }
   function inspetorMusica(box, c) {
     const titulo = document.createElement("p");
-    titulo.className = "av-insp-titulo"; titulo.textContent = `♪ ${fonte(c).nome}`;
+    titulo.className = "av-insp-titulo"; titulo.textContent = `${c.narracao ? "🎙" : "♪"} ${fonte(c).nome}`;
     const sub = document.createElement("p");
     sub.className = "av-insp-sub";
-    sub.textContent = "Música · arraste para mudar o momento, puxe as bordas para cortar, S divide na agulha.";
+    sub.textContent = (c.narracao ? "Narração" : "Música") + " · arraste para mudar o momento, puxe as bordas para cortar, S divide na agulha.";
     const campos = document.createElement("div");
     campos.className = "av-campos";
     campos.append(
@@ -3572,7 +3955,10 @@
     }, "Usa o resto da música até o vídeo acabar");
     const ac = document.createElement("div");
     ac.className = "av-insp-acoes"; ac.append(ouvir, ate);
-    box.append(titulo, sub, campos, aj, blocoLimpeza(c), ac, botoesClipe());
+    // é música ou é voz? A voz não abaixa com o "abaixar a música" — e faz a música abaixar
+    const tipo = grupoBotoes([[false, "♪ música"], [true, "🎙 voz / narração"]], !!c.narracao, (v) => (c.narracao = v));
+    tipo.title = "Marque como voz um áudio de fala (narração, locução, entrevista): a música abaixa debaixo dele.";
+    box.append(titulo, sub, tipo, campos, aj, blocoLimpeza(c), ac, botoesClipe());
   }
   function adicionarMusica(fid) {
     if (!ev.v1.length) return status("Abra um vídeo primeiro.");
@@ -3604,7 +3990,7 @@
     mudo.querySelector("input").addEventListener("change", (e) => { ev.som.mudo = e.target.checked; renderizar(ev.tocando); desenharLinha(); marcarMudanca(); });
     const abaixar = document.createElement("label");
     abaixar.className = "av-chave";
-    abaixar.innerHTML = `<input type="checkbox" ${ev.som.abaixar ? "checked" : ""}><span></span>Abaixar a música quando houver fala`;
+    abaixar.innerHTML = `<input type="checkbox" ${ev.som.abaixar ? "checked" : ""}><span></span>Abaixar a música quando alguém falar (no vídeo ou na narração)`;
     abaixar.querySelector("input").addEventListener("change", (e) => { ev.som.abaixar = e.target.checked; desenharSom(); marcarMudanca(); });
     const quanto = deslizante("Quanto", ev.som.quanto, 0.2, 0.9, 0.05, pct, mudar((v) => (ev.som.quanto = v)));
     quanto.hidden = !ev.som.abaixar;
@@ -3616,11 +4002,12 @@
     const nota = document.createElement("p");
     nota.className = "av-nota-longa";
     nota.innerHTML = `Volumes acima de 100% saem no arquivo final, mas a prévia vai até 100%. Um limitador
-      no fim evita que o som estoure. O "abaixar na fala" usa o som original como referência: na prévia ele é aproximado.`;
+      no fim evita que o som estoure. O "abaixar" ouve a fala do vídeo e as narrações gravadas aqui (elas nunca
+      abaixam junto com a música); na prévia ele é aproximado.`;
     const lista = document.createElement("div");
     lista.className = "av-ajustes";
     lista.append(orig, mus, sob);
-    box.append(add, r("Volumes gerais"), lista, mudo, r("Música"), abaixar, quanto, nota);
+    box.append(add, r("Volumes gerais"), lista, mudo, blocoLimpezaGeral(), r("Música"), abaixar, quanto, nota);
   }
   const botao = (rotulo, f, titulo = "") => {
     const b = document.createElement("button");
@@ -3833,6 +4220,7 @@
       const p = posicoes().find((q) => q.c.id === c.id);
       const antes = dur(c);
       c.vel = nova;
+      esticarKf(c, dur(c) / antes);                          // os pontos ficam no mesmo momento da imagem
       if (p) empurrarSobreposicoes(p.b - 0.001, dur(c) - antes);
       depoisDeMudar();
     }));
@@ -4075,6 +4463,109 @@
     }
     return d;
   }
+  function clipeDoPonto() {
+    const id = [...ev.sel][0];
+    const c = id && achar(id);
+    if (c && ev.v1.includes(c)) { const p = posicoes().find((q) => q.c === c); return { c, v1: true, u: limitar(ev.T - p.a, 0, p.b - p.a), a: p.a }; }
+    if (c && c.inicio != null && !ehTexto(c) && !ehFx(c)) return { c, v1: false, u: limitar(ev.T - c.inicio, 0, dur(c)), a: c.inicio };
+    const p = clipeEm(ev.T);
+    return p ? { c: p.c, v1: true, u: ev.T - p.a, a: p.a } : null;
+  }
+  function andarPonto(dir) {
+    const alvo = clipeDoPonto();
+    const kf = alvo?.c.kf || [];
+    const q = dir < 0 ? [...kf].reverse().find((k) => k.t < alvo.u - 0.04) : kf.find((k) => k.t > alvo.u + 0.04);
+    if (q) { pausar(); irPara(alvo.a + q.t); desenharInspetor(); }
+  }
+  /* ---- v2.4: Animação do clipe do Vídeo 1 (keyframes, como no CapCut)
+     Uma régua do clipe com os pontos (◆), os botões de ponto e navegação, as curvas e os valores do
+     instante da agulha. Mexer num valor com pontos = cria/atualiza o ponto deste instante. */
+  function blocoAnimacaoV1(c, p) {
+    const d = document.createElement("div");
+    d.className = "av-bloco av-anim";
+    const kf = c.kf || [], D = p.b - p.a, u = limitar(ev.T - p.a, 0, D);
+    const temPontos = kf.length > 1 || (kf.length === 1 && !kf[0].fixo);
+    const aqui = temPontos ? kf.findIndex((q) => Math.abs(q.t - u) < 0.04) : -1;
+    const r = document.createElement("p"); r.className = "rotulo";
+    r.innerHTML = `Animação <span class="av-nota">${temPontos
+      ? `${plural(kf.length, "ponto", "pontos")} · mexa num valor em outro instante e ele vira um ponto novo`
+      : "posição, tamanho, giro, opacidade e volume que mudam com o tempo"}</span>`;
+    d.append(r);
+    // a régua do clipe: os pontos e a agulha
+    const regua = document.createElement("div");
+    regua.className = "av-anim-regua";
+    regua.title = "Clique para levar a agulha até aqui";
+    regua.innerHTML = `<i class="av-anim-agulha" style="left:${(u / D) * 100}%"></i>`;
+    if (temPontos) kf.forEach((q, i) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = `av-anim-ponto${i === aqui ? " ativo" : ""}`;
+      b.style.left = `${(q.t / D) * 100}%`;
+      b.title = `◆ ${relogio(p.a + q.t)} · clique para ir até ele`;
+      b.addEventListener("click", (e) => { e.stopPropagation(); irPara(p.a + q.t); desenharInspetor(); });
+      regua.append(b);
+    });
+    regua.addEventListener("click", (e) => {
+      const rr = regua.getBoundingClientRect();
+      irPara(p.a + limitar((e.clientX - rr.left) / rr.width, 0, 1) * D); desenharInspetor();
+    });
+    d.append(regua);
+    // ponto aqui · anterior · próximo · tirar
+    const ir = (dir) => {
+      const alvo = dir < 0 ? [...kf].reverse().find((q) => q.t < u - 0.04) : kf.find((q) => q.t > u + 0.04);
+      if (alvo) { irPara(p.a + alvo.t); desenharInspetor(); }
+    };
+    const acoes = document.createElement("div");
+    acoes.className = "av-anim-acoes";
+    acoes.append(
+      botao("◀", () => ir(-1), "Ponto anterior (Alt+←)"),
+      botao(aqui >= 0 ? "◆ Ponto aqui ✓" : "◆ Ponto aqui", () => { guardar(); pontoV1(c, u); depoisDeMudar(); },
+            "Guarda posição, tamanho, giro, opacidade e volume deste instante (K)"),
+      botao("▶", () => ir(1), "Próximo ponto (Alt+→)"));
+    if (aqui >= 0) acoes.append(botao("✕", () => { guardar(); c.kf.splice(aqui, 1); if (c.kf.length === 1) c.kf[0].t = 0; depoisDeMudar(); }, "Tirar este ponto"));
+    d.append(acoes);
+    // valores do instante
+    const aj = document.createElement("div");
+    aj.className = "av-ajustes av-anim-valores";
+    const pct = (v) => `${Math.round(v * 100)}%`, graus = (v) => `${String(+v.toFixed(1)).replace(".", ",")}°`;
+    const varia = (k) => kf.length > 1 && Math.max(...kf.map((q) => q[k] ?? PADRAO_V1[k])) - Math.min(...kf.map((q) => q[k] ?? PADRAO_V1[k])) > 1e-4;
+    const linha = (rot, campo, min, max, passo, fmt) => {
+      const el = deslizante(`${varia(campo) ? '<b class="av-anim-mexe" title="Este valor muda com o tempo">◆</b> ' : ""}${rot}`,
+                            valorV1(c, campo, u), min, max, passo, fmt, (v) => { definirV1(c, campo, v, u); mostrarQuadro(); });
+      el.querySelector("input").addEventListener("change", () => desenharInspetor());
+      return el;
+    };
+    aj.append(
+      linha("Horizontal", "x", -0.5, 1.5, 0.005, (v) => `${Math.round((v - 0.5) * 200)}%`),
+      linha("Vertical", "y", -0.5, 1.5, 0.005, (v) => `${Math.round((v - 0.5) * 200)}%`),
+      linha("Tamanho", "escala", 0.05, 3, 0.01, pct),
+      linha("Girar", "rot", -180, 180, 0.5, graus),
+      linha("Opacidade", "opacidade", 0, 1, 0.01, pct));
+    if (temSom(c) && !c.congelado) aj.append(linha("Volume", "vol", 0, 2, 0.01, pct));
+    d.append(aj);
+    // curvas: do trecho que chega no ponto daqui (ou de todos, se a agulha não está num ponto)
+    if (kf.length > 1) {
+      const atual = aqui > 0 ? curvaDe(kf[aqui]) : curvaDe(kf[kf.length - 1]);
+      const cv = document.createElement("div");
+      cv.className = "av-anim-curvas";
+      cv.innerHTML = `<span>${aqui > 0 ? "Curva até este ponto" : "Curva de todos os trechos"}</span>`;
+      CURVAS_KF.forEach(([id, nome, caminho]) => {
+        const b = document.createElement("button");
+        b.type = "button"; b.className = id === atual ? "ativo" : ""; b.title = nome;
+        b.innerHTML = `<svg viewBox="0 0 20 20"><path d="${caminho}"/></svg>`;
+        b.addEventListener("click", () => {
+          guardar();
+          if (aqui > 0) kf[aqui].curva = id; else kf.forEach((q) => (q.curva = id));
+          kf.forEach((q) => (q.suave = curvaDe(q) !== "linear"));
+          depoisDeMudar(); desenharInspetor();
+        });
+        cv.append(b);
+      });
+      d.append(cv);
+    }
+    if (kf.length) d.append(botao("Tirar a animação", () => { guardar(); c.kf = []; depoisDeMudar(); desenharInspetor(); status("Animação tirada: o clipe voltou ao normal."); }));
+    return d;
+  }
+
   /* ---- Fase J: câmera do Vídeo 1 (zoom dinâmico e giro) */
   function blocoCamera(c) {
     const d = document.createElement("div");
@@ -4458,10 +4949,14 @@
     v1: ev.v1.map((c, i) => ({ fonte: c.fonte, ini: r3(c.ini), fim: r3(c.fim), vel: vel(c),
                                vol: r3(c.vol ?? 1), mudo: !!c.mudo, estab: c.estab || 0, afade_in: r3(c.afade_in || 0), afade_out: r3(c.afade_out || 0),
                                congelado: c.congelado ? r3(c.congelado) : null,
-                               zoom: c.zoom ? { ...c.zoom } : null, rot: r3(c.rot || 0), ruido: c.ruido || 0, voz: !!c.voz,
+                               zoom: c.zoom ? { ...c.zoom } : null, rot: r3(c.rot || 0), ruido: c.ruido || 0, voz: !!c.voz, zumbido: !!c.zumbido,
+                               // imagem: aparecer/sumir no preto e transparência (faltavam: o arquivo saía sem eles)
+                               fade_in: r3(c.fade_in || 0), fade_out: r3(c.fade_out || 0), opacidade: r3(c.opacidade ?? 1),
+                               kf: (c.kf || []).map((q) => ({ ...q })),                // keyframes do clipe (v2.4)
                                transicao: i > 0 && c.transicao ? { tipo: c.transicao.tipo, dur: r3(c.transicao.dur) } : null })),
     a2: ev.a2.map((m) => ({ fonte: m.fonte, ini: r3(m.ini), fim: r3(m.fim), inicio: r3(m.inicio), vol: r3(m.vol),
-                            fade_in: r3(m.fade_in || 0), fade_out: r3(m.fade_out || 0), ruido: m.ruido || 0, voz: !!m.voz })),
+                            fade_in: r3(m.fade_in || 0), fade_out: r3(m.fade_out || 0), ruido: m.ruido || 0, voz: !!m.voz,
+                            zumbido: !!m.zumbido, narracao: !!m.narracao })),
     som: { ...ev.som },
     fx: ev.fx.map((f) => ({ inicio: r3(f.inicio), dur: r3(dur(f)), x: r3(f.x), y: r3(f.y), w: r3(f.w), h: r3(f.h),
                             forma: f.forma, tipo: f.tipo, forca: r3(f.forca), kf: (f.kf || []).map((p) => ({ ...p })) })),
@@ -4472,7 +4967,7 @@
                             fade_in: o.fade_in || 0, fade_out: o.fade_out || 0, borda: o.borda || null, som: r3(o.som || 0),
                             chroma: o.chroma?.ligado ? { ...o.chroma } : null, mascara: o.mascara?.forma ? { ...o.mascara } : null,
                             x: r3(o.x), y: r3(o.y), escala: r3(o.escala), opacidade: r3(o.opacidade), rot: r3(o.rot || 0),
-                            ruido: o.ruido || 0, voz: !!o.voz, sem_fundo: !!o.sem_fundo,
+                            ruido: o.ruido || 0, voz: !!o.voz, zumbido: !!o.zumbido, sem_fundo: !!o.sem_fundo,
                             kf: (o.kf || []).map((p) => ({ ...p })) })),
     formato: ev.formato, preenchimento: ev.preenchimento,
     enquadramento: { ...ev.enq }, cor: clonar(ev.cor), resolucao: ev.resolucao, exportar: { ...ev.exportar },
@@ -4598,6 +5093,8 @@
     ["desfazer", "Desfazer", "ctrl+z"], ["refazer", "Refazer", "ctrl+shift+z"], ["tudo", "Escolher tudo", "ctrl+a"],
     ["antes", "Cortar antes da agulha", "["], ["depois", "Cortar depois da agulha", "]"],
     ["marcador", "Marcador", "m"], ["marcaAnt", "Marcador anterior", ","], ["marcaProx", "Próximo marcador", "."],
+    ["ponto", "Ponto de animação (keyframe) na agulha", "k"], ["pontoAnt", "Ponto de animação anterior", "alt+arrowleft"],
+    ["pontoProx", "Próximo ponto de animação", "alt+arrowright"],
     ["congelar", "Congelar quadro", "f"], ["transicao", "Transição no corte mais perto", "t"], ["ima", "Ligar/desligar ímã", "n"],
     ["texto", "Novo texto", ""], ["desfocar", "Nova região de desfoque", ""],
     ["andarEsq", "Andar para trás (segurar)", "a"], ["andarDir", "Andar para frente (segurar)", "d"],
@@ -4648,6 +5145,16 @@
       if (el) abrirTransicao(p.i, el);
     },
     texto: novoTexto, desfocar: () => novaRegiao(),
+    // keyframes: no clipe escolhido (ou no clipe do Vídeo 1 debaixo da agulha)
+    ponto: () => {
+      const alvo = clipeDoPonto();
+      if (!alvo) return status("Escolha um clipe para pôr um ponto de animação.");
+      guardar();
+      if (alvo.v1) pontoV1(alvo.c, alvo.u); else { gravarPonto(alvo.c, alvo.u); alvo.c._ultimo = null; }
+      depoisDeMudar(); desenharInspetor();
+      status(`◆ Ponto de animação em ${relogio(ev.T)}. Mude a posição, o tamanho, o giro ou a opacidade em outro instante.`);
+    },
+    pontoAnt: () => andarPonto(-1), pontoProx: () => andarPonto(1),
     quadroAnt: () => { pausar(); irPara(ev.T - 1 / 30); }, quadroProx: () => { pausar(); irPara(ev.T + 1 / 30); },
     segAnt: () => { pausar(); irPara(ev.T - 1); }, segProx: () => { pausar(); irPara(ev.T + 1); },
     inicio: () => irPara(0), fim: () => irPara(total()),
@@ -5341,7 +5848,7 @@
     // Entra "crua", sem redução de ruído nem voz mais clara: somadas ao tratamento do
     // microfone, abafavam a narração. Quem quiser, liga na aba Clipe.
     const c = { id: novoId(), fonte: f.id, ini: 0, fim: Math.min(f.info.duracao, total() - inicio), inicio, vel: 1, vol: 1,
-                fade_in: 0, fade_out: 0, ruido: 0, voz: false };
+                fade_in: 0, fade_out: 0, ruido: 0, voz: false, narracao: true };
     ev.a2.push(c);
     ev.sel = new Set([c.id]);
     depoisDeMudar();
@@ -5584,5 +6091,5 @@
     } catch { /* ok */ }
   }
 
-  window.atelieVideo = { receber, abrirRecente, aoConectar, importarCaminhos, estadoKit, aplicarKit, status, temVideo: () => !$("av-editor").hidden, temMudancas: () => ev.mudou, ocupado: () => ev.exportando, _ev: ev, projeto, _shorts: () => shorts.map((s) => projetoDoShort(s, true, true, true)) };
+  window.atelieVideo = { receber, abrirRecente, aoConectar, importarCaminhos, estadoKit, aplicarKit, status, temVideo: () => !$("av-editor").hidden, temMudancas: () => ev.mudou, ocupado: () => ev.exportando, _ev: ev, projeto, _redesenhar: () => { desenharLinha(); mostrarQuadro(); desenharInspetor(); }, _shorts: () => shorts.map((s) => projetoDoShort(s, true, true, true)) };
 })();

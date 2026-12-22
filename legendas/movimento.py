@@ -20,6 +20,31 @@ import math
 
 CAMPOS = ("x", "y", "escala", "opacidade", "rot")
 LIMITES = {"x": (-0.5, 1.5), "y": (-0.5, 1.5), "escala": (0.02, 2.0), "opacidade": (0.0, 1.0), "rot": (-720.0, 720.0)}
+# Vídeo 1 (v2.4): o quadro inteiro do clipe anima — posição do centro, tamanho (1 = enche o quadro),
+# giro, opacidade (sobre o preto) e o volume do som do clipe
+CAMPOS_V1 = ("x", "y", "escala", "opacidade", "rot", "vol")
+LIMITES_V1 = {**LIMITES, "escala": (0.05, 3.0), "vol": (0.0, 2.0)}
+PADRAO_V1 = {"x": 0.5, "y": 0.5, "escala": 1.0, "opacidade": 1.0, "rot": 0.0, "vol": 1.0}
+# curva de cada trecho (vale para o trecho que CHEGA no ponto): linha reta, suave (acelera e freia),
+# entrada (começa devagar e acelera) e saída (começa rápido e freia)
+CURVAS = ("linear", "suave", "entrada", "saida")
+
+
+def curva_de(p: dict) -> str:
+    c = p.get("curva")
+    if c in CURVAS:
+        return c
+    return "suave" if p.get("suave", True) else "linear"
+
+
+def _aplicar_curva(u: float, curva: str) -> float:
+    if curva == "suave":
+        return u * u * (3 - 2 * u)
+    if curva == "entrada":
+        return u * u
+    if curva == "saida":
+        return u * (2 - u)
+    return u
 
 
 def _num(v, padrao, lo, hi):
@@ -32,15 +57,16 @@ def _num(v, padrao, lo, hi):
     return max(lo, min(hi, v))
 
 
-def normalizar_kf(lista, duracao: float, padrao: dict) -> list[dict]:
-    """Os pontos de animação de uma sobreposição, conferidos e em ordem de tempo."""
+def normalizar_kf(lista, duracao: float, padrao: dict, campos=CAMPOS, limites=LIMITES) -> list[dict]:
+    """Os pontos de animação de uma sobreposição (ou de um clipe do Vídeo 1), conferidos e em ordem de tempo."""
     pontos = []
     for p in lista if isinstance(lista, list) else []:
         if not isinstance(p, dict):
             continue
-        ponto = {"t": round(_num(p.get("t"), 0, 0, duracao), 3), "suave": bool(p.get("suave", True))}
-        for c in CAMPOS:
-            lo, hi = LIMITES[c]
+        curva = curva_de(p)
+        ponto = {"t": round(_num(p.get("t"), 0, 0, duracao), 3), "suave": curva != "linear", "curva": curva}
+        for c in campos:
+            lo, hi = limites[c]
             ponto[c] = _num(p.get(c), padrao.get(c, 0), lo, hi)
         pontos.append(ponto)
     pontos.sort(key=lambda p: p["t"])
@@ -72,8 +98,7 @@ def valor_em(pontos: list[dict], campo: str, t: float) -> float:
     for a, b in zip(pontos, pontos[1:]):
         if t < b["t"]:
             u = (t - a["t"]) / max(1e-6, b["t"] - a["t"])
-            if b.get("suave", True):
-                u = u * u * (3 - 2 * u)
+            u = _aplicar_curva(u, curva_de(b))
             return a[campo] + (b[campo] - a[campo]) * u
     return pontos[-1][campo]
 
@@ -95,8 +120,13 @@ def expressao(pontos: list[dict], campo: str, var: str = "t", desloc: float = 0.
     def trecho(a: dict, b: dict) -> str:
         dt = max(0.001, b["t"] - a["t"])
         u = f"clip(({T}-{a['t']:.4f})/{dt:.4f},0,1)"
-        if b.get("suave", True):
+        curva = curva_de(b)
+        if curva == "suave":
             u = f"({u}*{u}*(3-2*{u}))"
+        elif curva == "entrada":
+            u = f"({u}*{u})"
+        elif curva == "saida":
+            u = f"({u}*(2-{u}))"
         return f"{a[campo] * k:.5f}+{(b[campo] - a[campo]) * k:.5f}*{u}"
 
     def arvore(i: int, j: int) -> str:            # trechos i..j-1 (entre os pontos i e j)
@@ -169,6 +199,46 @@ def filtros_v1(c: dict, largura: int, altura: int, duracao: float) -> list[str]:
         filtros.append(f"rotate=a={math.radians(rot):.6f}:c=black")
         filtros.append(f"crop={largura}:{altura}")
     return filtros
+
+
+def normalizar_kf_v1(lista, duracao: float) -> list[dict]:
+    """Pontos de animação de um clipe do Vídeo 1. Sem pontos (ou um só, com tudo no padrão) = lista vazia."""
+    kf = normalizar_kf(lista, duracao, PADRAO_V1, CAMPOS_V1, LIMITES_V1)
+    if len(kf) == 1 and all(abs(kf[0][c] - PADRAO_V1[c]) < 1e-4 for c in CAMPOS_V1):
+        return []
+    return kf
+
+
+def mexe_imagem_v1(kf: list[dict]) -> bool:
+    """Algum ponto muda a imagem (posição, tamanho, giro ou opacidade)? Só volume não precisa de filtro de imagem."""
+    return any(varia(kf, c) or abs(kf[0][c] - PADRAO_V1[c]) > 1e-4 for c in ("x", "y", "escala", "opacidade", "rot")) if kf else False
+
+
+def filtros_kf_v1(kf: list[dict], largura: int, altura: int, fps: float, duracao: float, entrada: str, saida: str) -> list[str]:
+    """O quadro do clipe (já no tamanho final largura × altura) anima sobre um fundo preto:
+    tamanho e giro (como numa sobreposição) e depois a posição do centro, tudo pelo tempo do clipe."""
+    pts = kf if len(kf) >= 2 else [dict(kf[0], t=0.0), dict(kf[0], t=max(0.01, duracao))]   # um ponto = parado
+    # tamanho animado: começa no MAIOR e o filtro diminui quadro a quadro; parado: já no tamanho certo
+    maior = max(p["escala"] for p in pts) if varia(pts, "escala") else pts[0]["escala"]
+    w, h = _par(largura * maior), _par(altura * maior)
+    o = {"kf": pts, "escala": pts[0]["escala"], "opacidade": pts[0]["opacidade"], "rot": pts[0]["rot"]}
+    anim, _ = filtros_sobre(o, w, h, maior)
+    px = expressao(o["kf"], "x", "t", 0, largura) if varia(o["kf"], "x") else f"{kf[0]['x'] * largura:.1f}"
+    py = expressao(o["kf"], "y", "t", 0, altura) if varia(o["kf"], "y") else f"{kf[0]['y'] * altura:.1f}"
+    return [
+        f"[{entrada}]format=rgba,scale={w}:{h}:flags=bicubic,{','.join(anim)}[{saida}_q]",
+        f"color=c=black:s={largura}x{altura}:r={fps:g}:d={duracao:.3f},format=rgba[{saida}_f]",
+        f"[{saida}_f][{saida}_q]overlay=x='{px}-w/2':y='{py}-h/2':eval=frame:shortest=1,format=yuv420p[{saida}]",
+    ]
+
+
+def expressao_vol_v1(kf: list[dict]) -> str | None:
+    """Volume animado do som do clipe (multiplica o volume do clipe). None = não varia."""
+    if not kf:
+        return None
+    if varia(kf, "vol"):
+        return expressao(kf, "vol", "t")
+    return None if abs(kf[0]["vol"] - 1) < 1e-4 else f"{kf[0]['vol']:.4f}"
 
 
 def filtros_sobre(o: dict, largura: int, altura: int, maior: float) -> tuple[list[str], str]:

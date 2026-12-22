@@ -2213,6 +2213,7 @@ $("btn-nao-desligar").addEventListener("click", async () => {
 const app = {
   receber(evento) {
     if (evento.tipo.startsWith("edicao_")) return window.atelieVideo?.receber(evento);
+    if (evento.tipo.startsWith("atualizacao_")) return receberAtualizacao(evento);
     switch (evento.tipo) {
       case "log": {
         registrar(evento.texto, evento.texto.startsWith("Erro"));
@@ -2618,6 +2619,10 @@ async function verificarAtualizacao(forcar) {
   atualizacao = r;
   $("menu-atualizacao").hidden = !r.nova;
   if (r.nova) {
+    // instalável por aqui (o .exe/.deb oficial, programa instalado): "Atualizar agora"; senão, só o navegador
+    $("atu-agora").hidden = !r.instalavel;
+    $("atu-baixar").hidden = !!r.instalavel;
+    $("atu-navegador").hidden = !r.instalavel;
     $("atu-versao").textContent = `GG-TIC ${r.versao}${r.data ? ` · ${r.data}` : ""}${r.obrigatoria ? " · recomendada" : ""}`;
     $("atu-notas").textContent = r.notas || "";
   } else if (forcar) {
@@ -2628,10 +2633,51 @@ async function verificarAtualizacao(forcar) {
 $("btn-atualizar").addEventListener("click", () => verificarAtualizacao(true));
 $("atu-baixar").addEventListener("click", () => atualizacao?.url && api?.abrir_link?.(atualizacao.url));
 $("atu-depois").addEventListener("click", () => ($("menu-atualizacao").hidden = true));
+$("atu-navegador").addEventListener("click", () => atualizacao?.url && api?.abrir_link?.(atualizacao.url));
+// ---- "Atualizar agora": baixa aqui dentro, confere o SHA-256 e instala com um clique
+const MB = (b) => (b / 1048576).toFixed(b > 104857600 ? 0 : 1).replace(".", ",");
+function estadoAtu(fase) {                     // "aviso" | "baixando" | "pronta"
+  const caixa = $("menu-atualizacao");
+  caixa.dataset.fase = fase;
+  ["atu-agora", "atu-depois", "atu-pular", "atu-navegador"].forEach((id) => ($(id).hidden = fase !== "aviso" || (id === "atu-navegador" && !atualizacao?.instalavel) || (id === "atu-agora" && !atualizacao?.instalavel)));
+  $("atu-baixar").hidden = fase !== "aviso" || !!atualizacao?.instalavel;
+  $("atu-andamento").hidden = fase !== "baixando";
+  $("atu-pronta").hidden = fase !== "pronta";
+}
+$("atu-agora").addEventListener("click", async () => {
+  $("atu-barra").style.width = "0%"; $("atu-quanto").textContent = "Começando o download…";
+  estadoAtu("baixando");
+  const r = await api?.atualizacao_baixar?.();
+  if (!r?.ok) { estadoAtu("aviso"); avisar("Não deu para atualizar por aqui", r?.erro || "Use “baixar pelo navegador”.", true); }
+});
+$("atu-cancelar").addEventListener("click", () => api?.atualizacao_cancelar?.());
+$("atu-depois2").addEventListener("click", () => { $("menu-atualizacao").hidden = true; estadoAtu("aviso"); });
+$("atu-instalar").addEventListener("click", async () => {
+  const video = window.atelieVideo?._ev;
+  const aviso = video?.naoSalvo ? "\n\nO projeto de vídeo tem mudanças não salvas: salve antes, ou elas se perdem." : "";
+  if (!confirm(`O GG-TIC vai fechar, instalar a versão ${atualizacao?.versao || "nova"} e abrir de novo sozinho.${aviso}\n\nContinuar?`)) return;
+  $("atu-pronta-texto").textContent = "Instalando… o GG-TIC fecha e abre de novo em instantes.";
+  $("atu-instalar").disabled = true;
+  const r = await api?.atualizacao_instalar?.();
+  $("atu-instalar").disabled = false;
+  if (!r?.ok) { $("atu-pronta-texto").textContent = "Baixada e conferida."; return avisar("Ainda não deu para instalar", r?.erro || "", true); }
+  if (r.reabrir) { $("atu-pronta-texto").textContent = `Pronto: a versão ${atualizacao?.versao} foi instalada. Feche e abra o GG-TIC para usar.`; $("atu-instalar").hidden = true; }
+  else if (r.manual) $("atu-pronta-texto").textContent = "Abri o instalador do sistema: confirme lá e depois abra o GG-TIC de novo.";
+});
+function receberAtualizacao(e) {
+  if (e.tipo === "atualizacao_progresso") {
+    const pc = e.total ? Math.min(100, (e.feito / e.total) * 100) : 0;
+    $("atu-barra").style.width = `${pc.toFixed(1)}%`;
+    $("atu-quanto").textContent = e.total ? `${MB(e.feito)} de ${MB(e.total)} MB` : `${MB(e.feito)} MB`;
+  } else if (e.tipo === "atualizacao_pronta") {
+    if (e.ok) { $("atu-pronta-texto").textContent = `Versão ${e.versao} baixada e conferida (SHA-256).`; $("atu-instalar").hidden = false; estadoAtu("pronta"); }
+    else { estadoAtu("aviso"); if (!e.cancelado) avisar("O download não terminou", e.erro || "", true); }
+  }
+}
 $("atu-pular").addEventListener("click", () => { api?.atualizacao_pular?.(atualizacao?.versao); $("menu-atualizacao").hidden = true; });
 
 /* ======================================================= sobre e apoio ao projeto */
-const SOBRE_ENSAIO = { versao: "2.3.0", autor: "Daniel Alves Fernandes · GGPD", licenca: "GPL-3.0",
+const SOBRE_ENSAIO = { versao: "2.4.0", autor: "Daniel Alves Fernandes · GGPD", licenca: "GPL-3.0",
   site: "https://ggpd.com.br/gg-tic", codigo: "https://github.com/srfernandes777-pixel/gg-tic",
   doacao: "https://link.mercadopago.com.br/apoieggpdeducacao", atualizacao_auto: true };
 let sobre = SOBRE_ENSAIO;
@@ -3364,12 +3410,24 @@ function criarApiDeEnsaio() {
     },
     edicao_procurar_fonte: async () => null,
     // ----- Fase M (ensaio)
-    versao: async () => "2.3.0",
+    versao: async () => "2.4.0",
     atualizacao_verificar: async (forcar) => location.search.includes("atualizacao")
-      ? { atual: "2.3.0", configurado: true, nova: true, versao: "2.4.0", data: "2027-01-15", url: "https://exemplo.com/GG-TIC.exe",
-          notas: "Tradução mais rápida e 3 estilos novos." }
-      : { atual: "2.3.0", configurado: false, nova: false },
+      ? { atual: "2.4.0", configurado: true, nova: true, versao: "2.5.0", data: "2027-02-15", url: "https://exemplo.com/GG-TIC.exe",
+          notas: "Exemplo de aviso de versão nova (modo de ensaio).", instalavel: true }
+      : { atual: "2.4.0", configurado: false, nova: false },
     atualizacao_pular: async () => {},
+    atualizacao_baixar: async () => {
+      let feito = 0; const total = 187 * 1048576;
+      clearInterval(window._ensaioAtu);
+      window._ensaioAtu = setInterval(() => {
+        feito = Math.min(total, feito + total / 25);
+        app.receber({ tipo: "atualizacao_progresso", feito, total });
+        if (feito >= total) { clearInterval(window._ensaioAtu); app.receber({ tipo: "atualizacao_pronta", ok: true, versao: "2.5.0" }); }
+      }, 120);
+      return { ok: true };
+    },
+    atualizacao_cancelar: async () => { clearInterval(window._ensaioAtu); app.receber({ tipo: "atualizacao_pronta", ok: false, cancelado: true }); },
+    atualizacao_instalar: async () => ({ ok: true, fechar: true }),
     abrir_link: async () => true,
     sobre: async () => SOBRE_ENSAIO,
     sobre_atualizacao_auto: async (v) => { SOBRE_ENSAIO.atualizacao_auto = !!v; return !!v; },
