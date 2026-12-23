@@ -1,3 +1,50 @@
+# Versão 2.5.0 — Curva de velocidade, animação de entrada e saída, cortar no ritmo, tocar ao contrário e efeitos de voz
+
+- **Transições na prévia, iguais ao arquivo final:** o palco desenhava as transições com uma aproximação
+  e muitas pareciam repetidas (as fatias, o vento e as suaves viravam uma cortina comum; outras viravam
+  um simples dissolver). Agora a prévia mistura os dois clipes pixel a pixel com as mesmas contas do FFmpeg:
+  as 58 aparecem do jeito que vão sair. Se o computador não deixar ler a imagem do vídeo, volta à aproximação.
+- **Curva de velocidade (Vídeo 1, aba Clipe → Velocidade → ∿ Curva):** a velocidade muda dentro do
+  mesmo clipe, de 0,1× a 10×. Modelos prontos (Montagem, Herói, Bala, Salto, Entrada rápida, Saída
+  rápida) ou a sua: arraste os pontos, duplo clique cria um ponto (num ponto, volta a 1×), "Tirar o
+  ponto", "Reta em 1×". Mostra a duração antes → depois e a agulha passando. O som acompanha sem mudar
+  o tom. Os pontos ficam presos à imagem: dividir ou aparar o clipe não estraga a curva.
+  O arquivo final usa as mesmas contas da prévia (legendas/curva_vel.py).
+- **Animação de entrada e saída (Vídeo 1, aba Clipe → Animação):** o clipe chega e vai embora com
+  movimento — Surgir, Aproximar, Afastar, pela esquerda/direita, de cima/de baixo, Girar, Quicar, Cair e
+  Balançar. Miniaturas que se mexem ao passar o mouse, duração ajustável e "▶ Ver" (toca só o trecho).
+  Funciona junto com os keyframes (o bloco de pontos agora se chama "Keyframes"). Ao dividir, a entrada
+  fica no primeiro pedaço e a saída no segundo.
+- **Cortar no ritmo da música:** ao pôr uma música, o GG-TIC ouve o ritmo sozinho (BPM e cada batida;
+  o "1" de cada compasso maior). As batidas aparecem como pontinhos na faixa Música e viram ímã: cortes,
+  bordas e a agulha grudam nelas. No clipe de música (aba Clipe → Ritmo): "Dividir nas batidas" (cada
+  batida, a cada 2 ou a cada compasso) corta o Vídeo 1 no ritmo, e "Próxima batida ▸" leva a agulha.
+  Música de 4 minutos: menos de 1 segundo para analisar; fica guardado para a próxima vez.
+- **Tocar ao contrário (aba Clipe → Sentido):** imagem e som de trás para frente, no Vídeo 1 e nas
+  sobreposições de vídeo. O GG-TIC grava uma cópia invertida só do trecho do clipe (em pedaços, sem
+  pesar na memória; ~1 s para 8 s de vídeo) e o clipe passa a usá-la — prévia, cortes e exportação
+  funcionam normalmente. Barra de progresso e "cancelar"; "↻ Voltar ao normal" acha o mesmo trecho no
+  original (mesmo depois de aparar). As cópias ficam na pasta do programa ("ao_contrario"), então um
+  projeto salvo continua abrindo; elas não aparecem na lista da Mídia.
+- **Efeitos de voz (aba Clipe, em clipes com som, músicas e narrações):** Robô, Grave, Aguda, Monstro,
+  Eco, Salão, Rádio, Telefone, Megafone e Coral. Ao escolher, já toca 8 s com o efeito exatamente como
+  vai sair no arquivo ("▶ Ouvir com o efeito" repete). A troca de tom não muda a duração, e eco/coral não
+  empurram o som dos clipes seguintes. A prévia normal toca a voz sem o efeito.
+- **Revisão das ferramentas novas (correções):**
+  - Com curva de velocidade, a prévia tocando escorregava até 0,07 s da imagem certa (o relógio usava a
+    velocidade média). Agora usa a conta exata da curva: ~0,01 s.
+  - Capa e "prévia exata" de um clipe com keyframes ou animação de entrada mostravam a pose do começo do
+    clipe (com entrada "pela esquerda", a capa saía preta). Agora mostram a pose daquele instante.
+  - Shorts de um clipe com curva de velocidade pegavam o trecho errado da fonte; com keyframes, a
+    animação começava do ponto 0 do clipe; a animação de entrada/saída aparecia no meio do Short.
+  - "Ouvir limpo" e "Ouvir com o efeito" num clipe com curva tocavam o trecho errado.
+  - Palavras (aba Falas) e marcadores num clipe com curva ficavam fora do lugar.
+  - Ao reabrir um projeto, as batidas da música voltam sozinhas (antes era preciso pedir de novo).
+- **Correção:** com giro animado (keyframes ou sobreposições), o arquivo final podia mostrar riscos e
+  "fantasmas" nos cantos vazios da imagem. Agora o fundo girado fica limpo.
+- O aviso de versão nova é conferido a cada abertura (antes, uma vez por dia: uma versão publicada
+  no mesmo dia só aparecia no dia seguinte).
+
 # Versão 2.4.0 — Keyframes, som mais limpo, 58 transições e atualização com um clique
 
 - **Animação do clipe do Vídeo 1** (aba Clipe → Animação): posição, tamanho, giro, opacidade e volume

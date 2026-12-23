@@ -1203,3 +1203,86 @@ br.av-falas-par { content: ""; display: block; margin-top: 10px; }
 .av-limpeza-geral { border-color: rgba(214,178,94,.28); background: linear-gradient(180deg, rgba(214,178,94,.05), rgba(255,255,255,.01)); }
 .av-escolhas.misto { position: relative; }
 .av-escolhas.misto::after { content: "misto"; position: absolute; right: -2px; top: -15px; font-size: 10px; letter-spacing: .06em; color: var(--papel-apagado); text-transform: uppercase; }
+
+/* transição na prévia: desenhada pixel a pixel com as contas do FFmpeg, por cima dos dois clipes */
+.av-trans-palco { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 6; pointer-events: none; display: block; }
+.av-trans-palco[hidden] { display: none; }
+
+/* ---- curva de velocidade (aba Clipe) */
+.av-vel-modo { display: inline-flex; gap: 2px; padding: 2px; border-radius: 999px; border: 1px solid var(--borda); margin: 2px 0 9px; }
+.av-vel-modo button { padding: 4px 13px; border-radius: 999px; font-size: 12px; color: var(--papel-suave); }
+.av-vel-modo button.ativo { background: var(--tinta-3); color: var(--ouro-claro); box-shadow: 0 0 0 1px var(--ouro-escuro) inset; }
+.av-curvavel { display: flex; flex-direction: column; gap: 9px; }
+.av-curva-modelos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.av-curva-modelos button {
+  display: flex; flex-direction: column; gap: 3px; align-items: stretch; padding: 6px 6px 5px; border-radius: 9px;
+  border: 1px solid var(--borda); background: var(--tinta); font-size: 10.5px; color: var(--papel-suave);
+  transition: border-color .15s, color .15s, transform .15s;
+}
+.av-curva-modelos button:hover { border-color: var(--ouro-escuro); color: var(--papel); transform: translateY(-1px); }
+.av-curva-modelos button svg { position: static; inset: auto; display: block; width: 100%; height: 26px; min-height: 26px; overflow: hidden; transform: none; pointer-events: none; }
+.av-curva-modelos svg path { fill: none; stroke: var(--ouro); stroke-width: 1.6; vector-effect: non-scaling-stroke; }
+.av-curva-modelos svg .meio, .av-curva-grafico .meio { stroke: rgba(255,255,255,.16); stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+.av-curva-modelos span { text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.av-curva-dica { margin: 0; }
+.av-curva-grafico {
+  width: 100%; height: auto; aspect-ratio: 300 / 132; border-radius: 10px; background: rgba(0,0,0,.28);
+  border: 1px solid var(--borda); touch-action: none; cursor: crosshair; overflow: visible;
+}
+.av-curva-grafico .grade { stroke: rgba(255,255,255,.05); }
+.av-curva-grafico text { fill: var(--papel-apagado); font-size: 8.5px; font-family: var(--sem-serifa, inherit); pointer-events: none; }
+.av-curva-grafico .linha { fill: none; stroke: var(--ouro-claro); stroke-width: 2; stroke-linejoin: round; }
+.av-curva-grafico .area { fill: rgba(214,178,94,.09); stroke: none; }
+.av-curva-grafico .agulha { stroke: #e8574a; stroke-width: 1.3; }
+.av-curva-grafico .agulha[hidden] { display: none; }
+.av-curva-grafico circle { fill: var(--tinta); stroke: var(--ouro-claro); stroke-width: 2; cursor: grab; transition: r .12s; }
+.av-curva-grafico circle:hover { r: 6; }
+.av-curva-grafico circle.escolhido { fill: var(--ouro); stroke: #fff6dd; }
+.av-curva-info { display: flex; justify-content: space-between; align-items: baseline; margin: -2px 2px 0; font-size: 12px; color: var(--papel-suave); }
+.av-curva-info b { color: var(--ouro-claro); font-weight: 600; }
+
+/* ---- animação de entrada e saída (aba Clipe) */
+.av-es-lado { margin-top: 2px; }
+.av-es-grade { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 4px 0 8px; }
+.av-es-grade button {
+  display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 5px 5px 6px; border-radius: 9px;
+  border: 1px solid var(--borda); background: var(--tinta); font-size: 10.5px; color: var(--papel-suave);
+  transition: border-color .15s, color .15s, background .15s;
+}
+.av-es-grade button:hover { border-color: var(--ouro-escuro); color: var(--papel); }
+.av-es-grade button.ativo { border-color: var(--ouro); color: var(--ouro-claro); background: var(--tinta-3); box-shadow: 0 0 0 1px var(--ouro) inset; }
+.av-es-grade span { text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.av-es-palco {
+  position: relative; display: block; aspect-ratio: 16 / 9; border-radius: 6px; overflow: hidden;
+  background: repeating-linear-gradient(45deg, rgba(255,255,255,.025) 0 4px, transparent 4px 8px), #0d0b09;
+}
+.av-es-palco b {
+  position: absolute; inset: 16% 20%; border-radius: 3px; transform-origin: 50% 50%;
+  background: linear-gradient(135deg, #e7c98c, #9b6b34); box-shadow: 0 1px 6px rgba(0,0,0,.5);
+}
+.av-es-palco b::after { content: ""; position: absolute; width: 22%; aspect-ratio: 1; border-radius: 50%; top: 18%; right: 16%; background: rgba(255,246,220,.85); }
+.av-es-palco b.nenhuma { inset: 0; background: none; box-shadow: none; display: grid; place-items: center; font-style: normal; font-size: 16px; color: var(--papel-apagado); }
+.av-es-palco b.nenhuma::after { display: none; }
+
+/* ---- batidas da música: pontinhos na faixa Música (os fortes, o "1" do compasso, maiores) */
+.av-batidas { position: absolute; left: 0; right: 0; top: 3px; height: 8px; pointer-events: none; z-index: 2; }
+.av-batidas b { position: absolute; top: 0; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: #f2d48c; opacity: .75; box-shadow: 0 0 3px rgba(0,0,0,.6); }
+.av-batidas b.forte { width: 6px; height: 6px; margin-left: -3px; background: #ffe7a8; opacity: 1; }
+.av-ritmo .av-escolhas { margin-bottom: 8px; }
+
+/* ---- tocar ao contrário */
+.av-reverso .av-insp-acoes { align-items: center; }
+.av-reverso-barra { flex: 1 1 100%; height: 6px; border-radius: 999px; background: rgba(255,255,255,.07); overflow: hidden; }
+.av-reverso-barra i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--ouro-escuro), var(--ouro-claro)); transition: width .2s; }
+
+/* ---- efeitos de voz */
+.av-efvoz { margin-top: 14px; }
+.av-efvoz-grade { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin: 4px 0 8px; }
+.av-efvoz-grade button {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 7px 4px 6px; border-radius: 9px;
+  border: 1px solid var(--borda); background: var(--tinta); font-size: 10.5px; color: var(--papel-suave);
+  transition: border-color .15s, color .15s, background .15s, transform .15s;
+}
+.av-efvoz-grade button i { font-style: normal; font-size: 15px; line-height: 1; color: var(--ouro); }
+.av-efvoz-grade button:hover { border-color: var(--ouro-escuro); color: var(--papel); transform: translateY(-1px); }
+.av-efvoz-grade button.ativo { border-color: var(--ouro); background: var(--tinta-3); color: var(--ouro-claro); box-shadow: 0 0 0 1px var(--ouro) inset; }

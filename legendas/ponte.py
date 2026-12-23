@@ -40,7 +40,7 @@ from pathlib import Path
 import webview
 import webview.util
 
-from . import blindagem, config, falas, diagnostico, kit, momentos, erros, estilos, ffmpeg_utils, hardware, modelos, pipeline, servidor_video, texto, trabalhador, vocabulario, importar, edicao, projeto, recentes, rascunho_legendas, recursos, ortografia, ia, plugins, atualizacao
+from . import blindagem, batidas, reverso, config, falas, diagnostico, kit, momentos, erros, estilos, ffmpeg_utils, hardware, modelos, pipeline, servidor_video, texto, trabalhador, vocabulario, importar, edicao, projeto, recentes, rascunho_legendas, recursos, ortografia, ia, plugins, atualizacao
 
 registro = logging.getLogger("gg-tic.ponte")
 
@@ -647,7 +647,7 @@ class Ponte:
 
     # ------------------------------------------- ouvir a limpeza do som antes de exportar (Fase K)
     def edicao_ouvir_limpo(self, fid: str, ini: float, duracao: float = 8, ruido: int = 0, voz: bool = False,
-                           zumbido: bool = False) -> dict | None:
+                           zumbido: bool = False, efeito_voz: str | None = None) -> dict | None:
         if fid not in self._fontes:
             return None
         caminho, info = self._fontes[fid]
@@ -655,7 +655,7 @@ class Ponte:
             return {"problema": {"titulo": "Sem som", "mensagem": "Este arquivo não tem áudio.", "dica": ""}}
         pasta = Path(tempfile.gettempdir()) / "gg-tic"
         pasta.mkdir(exist_ok=True)
-        filtro = edicao.filtro_limpeza({"ruido": ruido, "voz": voz, "zumbido": zumbido}) or "anull"
+        filtro = edicao.filtro_limpeza({"ruido": ruido, "voz": voz, "zumbido": zumbido, "efeito_voz": efeito_voz}) or "anull"
         destino = pasta / f"ouvir_{fid}_{int(time.time() * 1000)}.m4a"
         for velho in pasta.glob("ouvir_*.m4a"):
             if time.time() - velho.stat().st_mtime > 600:
@@ -851,6 +851,70 @@ class Ponte:
 
     def edicao_falas_cancelar(self) -> None:
         self._falas_cancelar = True
+
+    # ------------------------------------------- tocar ao contrário
+    def edicao_reverso(self, fid: str, ini: float, fim: float) -> dict:
+        """Grava o trecho [ini, fim] invertido e avisa com "edicao_reverso" (progresso e fim, com a fonte nova)."""
+        if fid not in self._fontes:
+            return {"problema": {"titulo": "Arquivo não encontrado", "mensagem": "Este clipe não está mais na Mídia."}}
+        caminho, info = self._fontes[fid]
+        if info.get("imagem") or not info.get("largura"):
+            return {"problema": {"titulo": "Não dá para inverter", "mensagem": "Só vídeos tocam ao contrário."}}
+        if getattr(self, "_reverso_ocupado", False):
+            return {"problema": {"titulo": "Já estou invertendo outro clipe", "mensagem": "Espere terminar."}}
+        ini = max(0.0, float(ini)); fim = min(float(info.get("duracao") or fim), float(fim))
+        if fim - ini < 0.1:
+            return {"problema": {"titulo": "Trecho curto demais", "mensagem": "O clipe precisa ter pelo menos 0,1 s."}}
+        self._reverso_ocupado, self._reverso_cancelar = True, False
+        ultimo = [0.0]
+
+        def progresso(v: float) -> None:
+            if v - ultimo[0] >= 0.02 or v >= 1:
+                ultimo[0] = v
+                self._enviar("edicao_reverso", etapa="progresso", origem=fid, valor=round(v, 3))
+
+        def rodar() -> None:
+            try:
+                novo = reverso.criar(Path(caminho), info, ini, fim, progresso, lambda: self._reverso_cancelar)
+                f = self._nova_fonte(novo)
+                if not f:
+                    raise RuntimeError("a cópia invertida não abriu")
+                self._enviar("edicao_reverso", etapa="fim", ok=True, origem=fid, ini=ini, fim=fim, fonte=f)
+            except reverso.Cancelado:
+                self._enviar("edicao_reverso", etapa="fim", ok=False, origem=fid, cancelado=True)
+            except Exception as exc:                          # noqa: BLE001
+                registro.exception("Inverter %s falhou", Path(caminho).name)
+                self._enviar("edicao_reverso", etapa="fim", ok=False, origem=fid, problema=erros.traduzir(exc).para_tela())
+            finally:
+                self._reverso_ocupado = False
+        threading.Thread(target=rodar, daemon=True).start()
+        return {"ok": True}
+
+    def edicao_reverso_cancelar(self) -> None:
+        self._reverso_cancelar = True
+
+    # ------------------------------------------- batidas da música (cortar no ritmo)
+    def edicao_batidas(self, fid: str) -> dict:
+        """Já analisada: devolve na hora. Senão analisa em segundo plano e avisa com "edicao_batidas"."""
+        if fid not in self._fontes:
+            return {"problema": {"titulo": "Arquivo não encontrado", "mensagem": "Esta música não está mais na Mídia."}}
+        caminho, info = self._fontes[fid]
+        caminho = Path(caminho)
+        if info.get("imagem") or not info.get("tem_audio", True):
+            return {"problema": {"titulo": "Sem som", "mensagem": "Este arquivo não tem som para ouvir o ritmo."}}
+        pronto = batidas.em_cache(caminho)
+        if pronto:
+            return {"pronto": True, "fonte": fid, **pronto}
+
+        def rodar() -> None:
+            try:
+                r = batidas.analisar(caminho)
+                self._enviar("edicao_batidas", fonte=fid, ok=True, **r)
+            except Exception as exc:                          # noqa: BLE001
+                registro.exception("Batidas de %s falharam", caminho.name)
+                self._enviar("edicao_batidas", fonte=fid, ok=False, problema=erros.traduzir(exc).para_tela())
+        threading.Thread(target=rodar, daemon=True).start()
+        return {"ok": True, "analisando": True}
 
     # ------------------------------------------- salvamento automático (pasta padrão)
     def _prefs_autosalvar(self) -> dict:

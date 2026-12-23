@@ -75,18 +75,20 @@ def verificar(forcar: bool = False) -> dict:
         return base | {"erro": "O endereço de atualização precisa começar com https://"}
     prefs = modelos._ler_prefs()
     ult = prefs.get("atualizacao_ultima") or {}
-    if not forcar and time.time() - float(ult.get("quando", 0)) < INTERVALO and ult.get("dados"):
-        dados = ult["dados"]
-    else:
-        try:
-            pedido = urllib.request.Request(url, headers={"User-Agent": f"GG-TIC/{config.VERSAO}"})
-            with urllib.request.urlopen(pedido, timeout=8) as r:
-                dados = json.loads(r.read(64 * 1024).decode("utf-8"))
-        except Exception as exc:                          # noqa: BLE001
-            registro.info("Atualização: não consegui ler %s (%s)", url, exc)
-            return base | {"erro": "Sem conexão com o site (tudo bem, o programa continua igual)."}
+    # O arquivo é minúsculo: lê a cada abertura do programa (antes guardava por 24 h, e uma versão
+    # publicada no mesmo dia só aparecia no dia seguinte). A cópia guardada só vale sem internet.
+    try:
+        pedido = urllib.request.Request(url, headers={"User-Agent": f"Mozilla/5.0 (GG-TIC/{config.VERSAO})",
+                                                      "Cache-Control": "no-cache"})
+        with urllib.request.urlopen(pedido, timeout=8) as r:
+            dados = json.loads(r.read(64 * 1024).decode("utf-8"))
         prefs["atualizacao_ultima"] = {"quando": time.time(), "dados": dados}
         modelos._gravar_prefs(prefs)
+    except Exception as exc:                              # noqa: BLE001
+        registro.info("Atualização: não consegui ler %s (%s)", url, exc)
+        if forcar or not ult.get("dados") or time.time() - float(ult.get("quando", 0)) > 7 * INTERVALO:
+            return base | {"erro": "Sem conexão com o site (tudo bem, o programa continua igual)."}
+        dados = ult["dados"]
     if not isinstance(dados, dict) or "versao" not in dados:
         return base | {"erro": "O arquivo de versão do site está num formato inesperado."}
     link = str(dados.get("url") or "")
@@ -152,7 +154,7 @@ class _SoNossos(urllib.request.HTTPRedirectHandler):
 
 def _abrir(url: str, timeout: float = 30):
     abridor = urllib.request.build_opener(_SoNossos)
-    return abridor.open(urllib.request.Request(url, headers={"User-Agent": f"GG-TIC/{config.VERSAO}"}), timeout=timeout)
+    return abridor.open(urllib.request.Request(url, headers={"User-Agent": f"Mozilla/5.0 (GG-TIC/{config.VERSAO})"}), timeout=timeout)
 
 
 def _sha_da_lista(url: str) -> str:

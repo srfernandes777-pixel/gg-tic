@@ -40,7 +40,7 @@ import subprocess
 from pathlib import Path
 from typing import Callable
 
-from . import movimento, efeitos, ffmpeg_utils, hardware, textos
+from . import movimento, efeitos, ffmpeg_utils, hardware, textos, curva_vel
 
 registro = logging.getLogger(__name__)
 
@@ -170,7 +170,22 @@ def _clipe_valido(c: dict, fontes: Fontes) -> dict | None:
 
 def dur(c: dict) -> float:
     """Quanto o clipe ocupa NA SEQUÊNCIA (já com velocidade ou quadro congelado)."""
-    return c["congelado"] if c.get("congelado") else (c["fim"] - c["ini"]) / (c.get("vel") or 1.0)
+    if c.get("congelado"):
+        return c["congelado"]
+    if c.get("curva"):                               # curva de velocidade: a duração vem da integral
+        if c.get("_dur") is None:
+            c["_dur"] = curva_vel.duracao(c["curva"], c["ini"], c["fim"])
+        return c["_dur"]
+    return (c["fim"] - c["ini"]) / (c.get("vel") or 1.0)
+
+
+def fonte_em(c: dict, u: float) -> float:
+    """Segundo da fonte no instante u do clipe (u = segundos desde o começo do clipe)."""
+    if c.get("congelado"):
+        return c["ini"]
+    if c.get("curva"):
+        return curva_vel.fonte_em(c["curva"], c["ini"], c["fim"], u)
+    return c["ini"] + u * (c.get("vel") or 1.0)
 
 
 def posicoes(v1: list[dict]) -> list[tuple[float, float]]:
@@ -206,6 +221,11 @@ def normalizar(projeto: dict, fontes: Fontes) -> dict:
         x = _clipe_valido(c, fontes)
         if not x:
             continue
+        # curva de velocidade (v2.4.1): substitui a velocidade fixa; foto e quadro congelado não têm
+        if not x["congelado"] and not fontes[x["fonte"]][1].get("imagem"):
+            x["curva"] = curva_vel.normalizar(c.get("curva"), x["ini"], x["fim"])
+            if x["curva"]:
+                x["vel"] = 1.0
         t = c.get("transicao") if isinstance(c.get("transicao"), dict) else None
         x["transicao"] = None
         # som do clipe: volume (0–200%), mudo e aparecer/sumir suave
@@ -220,10 +240,15 @@ def normalizar(projeto: dict, fontes: Fontes) -> dict:
         x["ruido"] = int(_numero(c.get("ruido"), 0, 0, 3))                  # redução de ruído (0–3)
         x["voz"] = bool(c.get("voz"))                                        # voz mais clara
         x["zumbido"] = bool(c.get("zumbido"))                                # tirar o zumbido da rede elétrica
+        x["efeito_voz"] = c.get("efeito_voz") if c.get("efeito_voz") in EFEITOS_VOZ else None
         info_c = fontes[x["fonte"]][1]
         x["estab"] = 0 if (x["congelado"] or info_c.get("imagem")) else int(_numero(c.get("estab"), 0, 0, 3))
         x["zoom"] = movimento.normalizar_zoom(c.get("zoom"))                 # zoom dinâmico (Ken Burns)
         x["kf"] = movimento.normalizar_kf_v1(c.get("kf"), dur(x))             # v2.4: keyframes do clipe inteiro
+        # animação de entrada/saída (v2.4.1): vira pontos extras por cima dos keyframes
+        x["anim"] = movimento.normalizar_animacao(c.get("anim"), dur(x))
+        if x["anim"]:
+            x["kf"] = movimento.kf_com_animacao(x["kf"], x["anim"], dur(x))
         x["rot"] = _numero(c.get("rot"), 0, -180, 180)                        # girar (sem bordas pretas)
         if v1 and t and t.get("tipo") in TRANSICOES:
             # a transição não pode ser maior que os clipes que ela junta
@@ -254,6 +279,7 @@ def normalizar(projeto: dict, fontes: Fontes) -> dict:
         base["ruido"] = int(_numero(c.get("ruido"), 0, 0, 3))
         base["voz"] = bool(c.get("voz"))
         base["zumbido"] = bool(c.get("zumbido"))
+        base["efeito_voz"] = c.get("efeito_voz") if c.get("efeito_voz") in EFEITOS_VOZ else None
         base["chroma"] = efeitos.normalizar_chroma(c.get("chroma"))           # tela verde
         base["mascara"] = efeitos.normalizar_mascara(c.get("mascara"))        # mostrar só um círculo / cantos redondos
         base["rot"] = _numero(c.get("rot"), 0, -720, 720)                    # girar (graus)
@@ -282,6 +308,7 @@ def normalizar(projeto: dict, fontes: Fontes) -> dict:
                    "fade_out": _numero(c.get("fade_out"), 0, 0, min(10, d / 2)),
                    "ruido": int(_numero(c.get("ruido"), 0, 0, 3)), "voz": bool(c.get("voz")),
                    "zumbido": bool(c.get("zumbido")),
+                   "efeito_voz": c.get("efeito_voz") if c.get("efeito_voz") in EFEITOS_VOZ else None,
                    # narração gravada no app: é voz (não abaixa junto com a música; faz a música abaixar)
                    "narracao": bool(c.get("narracao"))})
     som = projeto.get("som") or {}
@@ -324,6 +351,22 @@ def duracao_final(projeto: dict) -> float:
 NIVEIS_RUIDO = {1: 8, 2: 14, 3: 22}              # quanto o "afftdn" tira (dB)
 
 
+# efeitos de voz (v2.4.1), como no CapCut. Ficam DEPOIS da limpeza (o ruído sai antes de deformar a voz).
+# Mudar o tom sem mudar a duração: asetrate (tom e ritmo juntos) + atempo (devolve o ritmo).
+EFEITOS_VOZ = {
+    "robo": "afftfilt=real='hypot(re,im)*sin(0)':imag='hypot(re,im)*cos(0)':win_size=512:overlap=0.75,volume=1.4",
+    "grave": "aresample=48000,asetrate=48000*0.8,aresample=48000,atempo=1.25",
+    "aguda": "aresample=48000,asetrate=48000*1.3,aresample=48000,atempo=0.769231",
+    "monstro": "aresample=48000,asetrate=48000*0.66,aresample=48000,atempo=1.515152,lowpass=f=3800,volume=1.3",
+    "eco": "aecho=0.8:0.85:300|600:0.35|0.2",
+    "salao": "aecho=0.8:0.88:40|67|101|157|233:0.35|0.3|0.25|0.2|0.15",
+    "radio": "highpass=f=350,lowpass=f=3500,acompressor=threshold=0.08:ratio=8:attack=5:release=60,volume=2",
+    "telefone": "highpass=f=500,lowpass=f=2600,acrusher=bits=10:mode=log:aa=1:mix=0.4,volume=1.6",
+    "megafone": "highpass=f=700,lowpass=f=4500,acrusher=bits=6:mode=lin:mix=0.25,volume=2",
+    "coral": "chorus=0.6:0.9:50|60|40:0.4|0.32|0.3:0.25|0.4|0.3:2|2.3|1.3",
+}
+
+
 def filtro_limpeza(c: dict) -> str:
     """Filtros de áudio para um clipe com redução de ruído e/ou "voz mais clara" (vazio = nenhum)."""
     f = []
@@ -335,6 +378,13 @@ def filtro_limpeza(c: dict) -> str:
     if c.get("voz"):
         f += ["highpass=f=85", "equalizer=f=3200:t=q:w=1.1:g=3",
               "acompressor=threshold=0.09:ratio=3:attack=8:release=180:makeup=1.6"]
+    if c.get("efeito_voz") in EFEITOS_VOZ:
+        f.append(EFEITOS_VOZ[c["efeito_voz"]])
+        if c.get("fim") is not None and c.get("ini") is not None:
+            # eco e coral deixam um "rabo" e a troca de tom erra por milésimos: o pedaço continua do mesmo
+            # tamanho (senão o som dos clipes seguintes escorrega)
+            L = max(0.01, c["fim"] - c["ini"])
+            f.append(f"apad=whole_dur={L:.4f},atrim=0:{L:.4f}")
     return ",".join(f)
 
 
@@ -512,6 +562,9 @@ def montar_comando(projeto: dict, fontes: Fontes, saida: Path, codec: list[str],
         if c.get("congelado"):
             tempo = (f"trim=end_frame=1,setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop_duration={d:.3f},"
                      f"fps={fps:g},trim=duration={d:.3f}")
+        elif c.get("curva"):                        # curva de velocidade: 32 trechos de ritmo constante
+            expr = curva_vel.setpts(curva_vel.segmentos(c["curva"], c["ini"], c["fim"]), c["ini"])
+            tempo = f"setpts=PTS-STARTPTS,setpts='({expr})/TB',fps={fps:g}"
         elif c.get("vel", 1) != 1:
             tempo = f"setpts=(PTS-STARTPTS)/{c['vel']:.5f},fps={fps:g}"
         else:
@@ -538,8 +591,20 @@ def montar_comando(projeto: dict, fontes: Fontes, saida: Path, codec: list[str],
                 ritmo = _atempo(c.get("vel", 1))
                 volume = c.get("vol", 1) * som["original"]
                 vkf = movimento.expressao_vol_v1(c.get("kf") or [])      # volume com keyframes
-                partes.append(f"[{k}:a:0]asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo,"
-                              f"{_limpeza(c)}{ritmo},volume={volume:.3f},"
+                entrada_a = f"[{k}:a:0]asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo,{_limpeza(c)}"
+                if c.get("curva"):
+                    # o som segue a curva: cada trecho com o seu ritmo (atempo, sem mudar o tom) e emendados
+                    segs = curva_vel.segmentos(c["curva"], c["ini"], c["fim"])
+                    n = len(segs)
+                    partes.append(entrada_a + f"asplit={n}" + "".join(f"[as{i}_{j}]" for j in range(n)))
+                    for j, (s0, s1, o0, o1) in enumerate(segs):
+                        partes.append(f"[as{i}_{j}]atrim={s0 - c['ini']:.5f}:{s1 - c['ini']:.5f},asetpts=PTS-STARTPTS,"
+                                      f"{_atempo((s1 - s0) / max(1e-6, o1 - o0))},"
+                                      # o atempo perde uns milésimos nas pontas: completa para não sair de sincronia
+                                      f"apad=whole_dur={o1 - o0:.5f},atrim=0:{o1 - o0:.5f}[aq{i}_{j}]")
+                    partes.append("".join(f"[aq{i}_{j}]" for j in range(n)) + f"concat=n={n}:v=0:a=1[ac{i}]")
+                    entrada_a, ritmo = f"[ac{i}]", "anull"
+                partes.append(f"{entrada_a}{ritmo},volume={volume:.3f},"
                               + (f"volume=eval=frame:volume='{vkf}'," if vkf else "")
                               + f"afade=t=in:d={fi:.3f},afade=t=out:st={max(0, d - fo):.3f}:d={fo:.3f}[a{i}]")
             else:                                   # foto, quadro congelado ou vídeo mudo: silêncio
@@ -838,14 +903,20 @@ def fatiar(projeto: dict, t0: float, t1: float) -> dict:
         if c.get("congelado"):
             novo["v1"].append(dict(c, congelado=max(DURACAO_MINIMA, fimp - t0), transicao=None))
         else:
-            vel = c.get("vel", 1)
             z = c.get("zoom")
             if z:                                    # o zoom dinâmico "congela" no valor daquele instante
                 u = min(1.0, max(0.0, (t0 - a) / max(0.05, b - a)))
                 u = u * u * (3 - 2 * u) if z["suave"] else u
                 zv = z["de"] + (z["para"] - z["de"]) * u
                 z = dict(z, de=zv, para=zv)
-            novo["v1"].append(dict(c, ini=c["ini"] + (t0 - a) * vel, fim=c["ini"] + (fimp - a) * vel, transicao=None, zoom=z))
+            # keyframes (e a animação de entrada/saída, que já virou pontos): parados na pose daquele instante.
+            # Antes o pedaço começava do ponto 0 — a capa de um clipe com animação de entrada saía preta.
+            kf = c.get("kf") or []
+            if kf:
+                u0 = t0 - a
+                kf = [dict({k: movimento.valor_em(kf, k, u0) for k in movimento.CAMPOS_V1}, t=0.0, curva="linear", suave=False)]
+            novo["v1"].append(dict(c, ini=fonte_em(c, t0 - a), fim=fonte_em(c, fimp - a), transicao=None, zoom=z, _dur=None,
+                                   kf=kf, anim=None, curva=c.get("curva"), fade_in=0, fade_out=0))
     for o in projeto["v2"]:
         d = dur(o)
         a, b = max(t0, o["inicio"]), min(t1, o["inicio"] + d)

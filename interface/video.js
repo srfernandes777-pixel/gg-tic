@@ -113,9 +113,12 @@
   const limitar = (x, a, b) => Math.max(a, Math.min(b, x));
   const par = (n) => Math.max(2, Math.round(n / 2) * 2);
   // quanto o clipe ocupa NA SEQUÊNCIA (velocidade e quadro congelado mudam isso)
-  const dur = (c) => c.congelado ? c.congelado : (c.fim - c.ini) / (c.vel || 1);
-  const vel = (c) => c.vel || 1;
+  const dur = (c) => c.congelado ? c.congelado : c.curva ? tabelaCurva(c).dur : (c.fim - c.ini) / (c.vel || 1);
+  // com curva de velocidade, "vel" é a média (serve às contas aproximadas); o tempo exato vem de fonteNoClipe
+  const vel = (c) => c.curva ? (c.fim - c.ini) / Math.max(0.001, dur(c)) : c.vel || 1;
   const fonte = (c) => ev.fontes[c.fonte];
+  // invertido: mostra o nome do vídeo original (a cópia tem um nome técnico)
+  const nomeDoClipe = (c) => (c.reverso && ev.fontes[c.reverso.fonte] ? `${ev.fontes[c.reverso.fonte].nome} ⇆` : fonte(c).nome);
   const ehTexto = (c) => c.texto != null;
   const ehFoto = (c) => ehTexto(c) || c.regiao === true || !!fonte(c)?.info?.imagem;      // texto se comporta como foto (sem fonte)
   const limiteFonte = (c) => ehFoto(c) ? 3600 : fonte(c).info.duracao;
@@ -165,7 +168,107 @@
   }
   const ativosEm = (t) => posicoes().filter((p) => t >= p.a && t < p.b);
   // segundo da FONTE que aparece no segundo t da sequência
-  const tempoFonte = (c, inicio, t) => c.congelado ? c.ini : c.ini + (t - inicio) * vel(c);
+  /* ---- animação de entrada e saída (v2.4.1): modelo pronto por cima dos keyframes (soma posição e giro,
+     multiplica tamanho e opacidade). Mesmas contas de legendas/movimento.py (delta_animacao). */
+  const ANIMACOES_CLIPE = [
+    ["surgir", "Surgir"], ["aproximar", "Aproximar"], ["afastar", "Afastar"], ["esquerda", "Pela esquerda"],
+    ["direita", "Pela direita"], ["cima", "De cima"], ["baixo", "De baixo"], ["girar", "Girar"],
+    ["quicar", "Quicar"], ["cair", "Cair"], ["balancar", "Balançar"],
+  ];
+  const _suave = (e) => 1 - (1 - e) ** 3;
+  const _volta = (e) => { const k = 1.70158; return 1 + (k + 1) * (e - 1) ** 3 + k * (e - 1) ** 2; };
+  const _pulo = (e) => { const n = 7.5625, d = 2.75;
+    if (e < 1 / d) return n * e * e;
+    if (e < 2 / d) { e -= 1.5 / d; return n * e * e + 0.75; }
+    if (e < 2.5 / d) { e -= 2.25 / d; return n * e * e + 0.9375; }
+    e -= 2.625 / d; return n * e * e + 0.984375; };
+  function deltaAnimacao(tipo, e) {
+    e = limitar(e, 0, 1);
+    const q = _suave(e), d = { dx: 0, dy: 0, s: 1, r: 0, o: 1 };
+    switch (tipo) {
+      case "surgir": d.o = e; break;
+      case "aproximar": d.s = 0.6 + 0.4 * q; d.o = Math.min(1, e * 2); break;
+      case "afastar": d.s = 1.35 - 0.35 * q; d.o = Math.min(1, e * 2); break;
+      case "esquerda": d.dx = -(1 - q); break;
+      case "direita": d.dx = 1 - q; break;
+      case "cima": d.dy = -(1 - q); break;
+      case "baixo": d.dy = 1 - q; break;
+      case "girar": d.r = -200 * (1 - q); d.s = 0.3 + 0.7 * q; d.o = Math.min(1, e * 2); break;
+      case "quicar": d.s = Math.max(0.02, _volta(e)); d.o = Math.min(1, e * 3); break;
+      case "cair": d.dy = -(1 - _pulo(e)) * 0.8; break;
+      case "balancar": d.r = 18 * Math.sin(e * Math.PI * 3) * (1 - e); d.s = 0.85 + 0.15 * q; d.o = Math.min(1, e * 3); break;
+    }
+    return d;
+  }
+  const durAnim = (c, lado) => Math.min(c.anim?.[lado]?.dur || 0.5, Math.min(3, dur(c) / 2));
+  function animacaoEm(c, u) {
+    const d = { dx: 0, dy: 0, s: 1, r: 0, o: 1 }, D = dur(c);
+    for (const lado of ["entrada", "saida"]) {
+      const a = c.anim?.[lado];
+      if (!a) continue;
+      const da = durAnim(c, lado);
+      let k = null;
+      if (lado === "entrada" && u < da) k = deltaAnimacao(a.tipo, u / da);
+      else if (lado === "saida" && u > D - da) k = deltaAnimacao(a.tipo, (D - u) / da);
+      if (!k) continue;
+      d.dx += k.dx; d.dy += k.dy; d.r += k.r; d.s *= k.s; d.o *= k.o;
+    }
+    return d;
+  }
+  // o valor que aparece na tela: keyframes + animação de entrada/saída
+  function valorFinalV1(c, campo, u) {
+    const v = valorV1(c, campo, u);
+    if (!c.anim || campo === "vol") return v;
+    const d = animacaoEm(c, u);
+    if (campo === "x") return limitar(v + d.dx, -0.5, 1.5);
+    if (campo === "y") return limitar(v + d.dy, -0.5, 1.5);
+    if (campo === "escala") return limitar(v * d.s, 0.05, 3);
+    if (campo === "rot") return v + d.r;
+    if (campo === "opacidade") return limitar(v * d.o, 0, 1);
+    return v;
+  }
+  const tempoFonte = (c, inicio, t) => c.congelado ? c.ini : c.curva ? fonteNoClipe(c, t - inicio) : c.ini + (t - inicio) * vel(c);
+
+  /* ---- curva de velocidade (v2.4.1): pontos {s: segundo DA FONTE, v: velocidade}. Presos à imagem, então
+     aparar ou dividir não mexe neles. Entre pontos a velocidade muda suave (cosseno). Mesmas contas de
+     legendas/curva_vel.py — a prévia e o arquivo final andam juntos. */
+  const CURVA_MIN = 0.1, CURVA_MAX = 10, CURVA_PASSOS = 400;
+  function velCurvaEm(pts, s) {
+    if (s <= pts[0].s) return pts[0].v;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i];
+      if (s <= b.s) { const u = (1 - Math.cos(Math.PI * ((s - a.s) / Math.max(1e-9, b.s - a.s)))) / 2; return a.v + (b.v - a.v) * u; }
+    }
+    return pts[pts.length - 1].v;
+  }
+  const cacheCurva = new WeakMap();
+  function tabelaCurva(c) {
+    const chave = `${c.ini}|${c.fim}|${c.curva.map((q) => q.s + ":" + q.v).join(",")}`;
+    const ja = cacheCurva.get(c);
+    if (ja && ja.chave === chave) return ja;
+    const ds = (c.fim - c.ini) / CURVA_PASSOS, S = new Float64Array(CURVA_PASSOS + 1), O = new Float64Array(CURVA_PASSOS + 1);
+    S[0] = c.ini;
+    for (let j = 0; j < CURVA_PASSOS; j++) {
+      S[j + 1] = c.ini + (j + 1) * ds;
+      O[j + 1] = O[j] + ds / velCurvaEm(c.curva, c.ini + (j + 0.5) * ds);
+    }
+    const t = { chave, S, O, dur: O[CURVA_PASSOS] };
+    cacheCurva.set(c, t);
+    return t;
+  }
+  function interpTabela(xs, ys, x) {
+    const n = xs.length - 1;
+    if (x <= xs[0]) return ys[0];
+    if (x >= xs[n]) return ys[n];
+    let lo = 0, hi = n;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (xs[m] <= x) lo = m; else hi = m; }
+    return ys[lo] + (ys[hi] - ys[lo]) * ((x - xs[lo]) / Math.max(1e-12, xs[hi] - xs[lo]));
+  }
+  const fonteNoClipe = (c, u) => { const t = tabelaCurva(c); return interpTabela(t.O, t.S, u); };   // u: s desde o começo do clipe
+  const clipeNaFonte = (c, s) => { const t = tabelaCurva(c); return interpTabela(t.S, t.O, s); };
+  // segundo da fonte → segundos desde o começo do clipe (com curva, a conta exata)
+  const saidaDaFonte = (c, s) => (c.curva ? clipeNaFonte(c, s) : (s - c.ini) / vel(c));
+  const velInstante = (c, u) => (c.curva ? velCurvaEm(c.curva, fonteNoClipe(c, u)) : vel(c));
   // nenhuma transição pode ser maior que os clipes que ela junta
   function ajustarTransicoes() {
     ev.v1.forEach((c, i) => {
@@ -222,6 +325,8 @@
     conferirMidia(ev.fontes[f.id], "tira", ev.fontes[f.id].tira);
     conferirMidia(ev.fontes[f.id], "onda", ev.fontes[f.id].onda);
     desenharMidias();
+    // música (só som): o ritmo fica pronto em segundo plano — também ao reabrir um projeto salvo
+    if (f.info?.so_audio) setTimeout(() => procurarBatidas(f.id, true), 300);
   }
 
   async function abrir() {
@@ -289,7 +394,9 @@
   function desenharMidias() {
     const lista = $("av-midias");
     lista.innerHTML = "";
-    Object.values(ev.fontes).forEach((f) => {
+    // as cópias invertidas não aparecem (também depois de reabrir o projeto: reconhece pelo clipe)
+    const invertidas = new Set([...ev.v1, ...ev.v2].filter((c) => c.reverso).map((c) => c.fonte));
+    Object.values(ev.fontes).filter((f) => !f.reverso && !invertidas.has(f.id)).forEach((f) => {
       const li = document.createElement("li");
       li.className = "av-midia";
       li.dataset.fonte = f.id;
@@ -433,12 +540,12 @@
       if (!p) { if (ehVideo(el) && !el.paused) el.pause(); return; }
       movimentoBase(el, p);
       // transparência e aparecer/sumir no preto (o fundo do Vídeo 1 é preto: escurecer = ficar transparente)
-      const luz = (p.c.opacidade ?? 1) * fadeImagem(p, ev.T) * valorV1(p.c, "opacidade", ev.T - p.a);
+      const luz = (p.c.opacidade ?? 1) * fadeImagem(p, ev.T) * valorFinalV1(p.c, "opacidade", ev.T - p.a);
       if (luz < 0.999) el.style.filter = `brightness(${luz.toFixed(3)})`;
       if (!ehVideo(el)) return;
       const alvo = tempoFonte(p.c, p.a, ev.T);
       if (tocando && !p.c.congelado) {
-        el.playbackRate = vel(p.c);
+        el.playbackRate = limitar(velInstante(p.c, ev.T - p.a), 0.0625, 16);   // a curva muda o ritmo a cada quadro
         if (el.paused) { ajustarTempo(el, alvo, 0.02); el.play().catch(() => {}); }
         else ajustarTempo(el, alvo, folgaSync());          // só corrige se escorregou
       } else {
@@ -450,7 +557,7 @@
       el.volume = limitar((p.c.vol ?? 1) * ev.som.original * fadeSom(p, ev.T) * valorV1(p.c, "vol", ev.T - p.a), 0, 1);
     });
     if (ativos.length === 2) efeitoTransicao(ativos[0], ativos[1]);
-    else $("av-veu").style.opacity = 0;
+    else { $("av-veu").style.opacity = 0; $("av-trans-palco").hidden = true; }
     sincronizarSobre(tocando);
     desenharFundo();
     agulha();
@@ -465,7 +572,69 @@
     el.style.opacity = ""; el.style.transform = ""; el.style.clipPath = ""; el.style.filter = "";
     el.style.webkitMaskImage = ""; el.style.zIndex = ""; el.style.transformOrigin = "";
   }
-  // as transições na prévia (aproximadas; o arquivo final usa o "xfade" do FFmpeg)
+  /* ---- transição exata na prévia: os dois clipes são copiados (do jeito que estão no palco) para
+     canvas pequenos e misturados com as mesmas contas do "xfade" do FFmpeg (transicoes.js). Assim cada uma
+     das 58 aparece como vai sair no arquivo. Se o navegador não deixar ler os pixels, volta à aproximação. */
+  const TRANS_LARGURA = 640;
+  const transA = document.createElement("canvas"), transB = document.createElement("canvas");
+  let transFalhou = false, transImg = null;
+  function transicaoExata(tipo, k, sai, entra) {
+    const cv = $("av-trans-palco");
+    if (transFalhou || !window.GGXfade || !cv) return false;
+    const caixa = $("av-v1").getBoundingClientRect();
+    if (caixa.width < 4 || caixa.height < 4) return false;
+    const W = Math.min(TRANS_LARGURA, Math.round(caixa.width)), H = Math.max(2, Math.round((W * caixa.height) / caixa.width));
+    for (const c of [cv, transA, transB]) if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+    // um vídeo ainda buscando o quadro sairia preto: espera (quando ele chegar, a prévia se redesenha)
+    const pronto = (el) => (el.tagName === "VIDEO" ? el.readyState >= 2 && !el.seeking : el.tagName === "IMG" ? el.complete && el.naturalWidth > 0 : true);
+    const atrasados = [sai, entra].filter((el) => !pronto(el));
+    if (atrasados.length) {
+      atrasados.forEach((el) => { if (el.tagName === "VIDEO" && !el._esperaTrans) { el._esperaTrans = true;
+        const volta = () => { el._esperaTrans = false; if (!ev.tocando) mostrarQuadro(); };
+        el.addEventListener("seeked", volta, { once: true }); el.addEventListener("loadeddata", volta, { once: true }); } });
+      return !cv.hidden;                             // mantém o último quadro desenhado, se havia um
+    }
+    // desenha cada camada com a mesma geometria do palco (posição, tamanho, giro, espelho, zoom),
+    // em unidades de layout do #av-v1 (a moldura pode escalar o conjunto inteiro na tela)
+    const v1 = $("av-v1"), e = W / Math.max(1, v1.offsetWidth), fundo = $("av-fundo");
+    const desenharComo = (g, el) => {
+      const cs = getComputedStyle(el);
+      if (cs.display === "none" || cs.visibility === "hidden") return;
+      const m = cs.transform && cs.transform !== "none" ? new DOMMatrix(cs.transform) : null;
+      const [ox, oy] = (cs.transformOrigin || "0 0").split(" ").map((v) => parseFloat(v) || 0);
+      g.setTransform(e, 0, 0, e, 0, 0);
+      g.translate(el.offsetLeft + ox, el.offsetTop + oy);
+      if (m) g.transform(m.a, m.b, m.c, m.d, m.e, m.f);
+      g.translate(-ox, -oy);
+      g.filter = cs.filter && cs.filter !== "none" ? cs.filter : "none";       // a cor/luz do clipe
+      g.globalAlpha = limitar(parseFloat(cs.opacity), 0, 1);
+      if (g.globalAlpha > 0) g.drawImage(el, 0, 0, el.offsetWidth, el.offsetHeight);
+      g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.filter = "none";
+    };
+    const pinta = (alvo, el) => {
+      const g = alvo.getContext("2d", { willReadFrequently: true });
+      g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.filter = "none";
+      g.fillStyle = "#000"; g.fillRect(0, 0, W, H);
+      if (fundo?.width) desenharComo(g, fundo);
+      desenharComo(g, el);
+      return g.getImageData(0, 0, W, H).data;
+    };
+    try {
+      const A = pinta(transA, sai), B = pinta(transB, entra);
+      const g = cv.getContext("2d");
+      if (!transImg || transImg.width !== W || transImg.height !== H) transImg = g.createImageData(W, H);
+      GGXfade.desenhar(tipo, A, B, transImg.data, W, H, 1 - k);
+      g.putImageData(transImg, 0, 0);
+      cv.hidden = false;
+      return true;
+    } catch (erro) {                                  // imagem de outra origem: o canvas fica "sujo"
+      transFalhou = true;
+      console.warn("Transição exata indisponível, usando a aproximada:", erro);
+      cv.hidden = true;
+      return false;
+    }
+  }
+  // as transições na prévia (exatas quando dá; a aproximação por CSS fica de reserva)
   function efeitoTransicao(pSai, pEntra) {
     const t = pEntra.c.transicao;
     const k = limitar((ev.T - pEntra.a) / t.dur, 0, 1);
@@ -477,6 +646,8 @@
     if (ehVideo(entra)) entra.volume *= k;
     const veu = $("av-veu");
     veu.style.opacity = 0;
+    if (transicaoExata(t.tipo, k, sai, entra)) return;
+    $("av-trans-palco").hidden = true;
     switch (t.tipo) {
       case "fadeblack": case "fadewhite":
         veu.style.background = t.tipo === "fadeblack" ? "#000" : "#fff";
@@ -705,8 +876,8 @@
     const w = parseFloat(el.style.width) || 0, h = parseFloat(el.style.height) || 0;
     // keyframes: o quadro inteiro anda, cresce e gira em volta do CENTRO DO PALCO
     let fora = "";
-    if (c.kf?.length) {
-      const u = ev.T - p.a, kx = valorV1(c, "x", u), ky = valorV1(c, "y", u), ks = valorV1(c, "escala", u), kr = valorV1(c, "rot", u);
+    if (c.kf?.length || c.anim) {
+      const u = ev.T - p.a, kx = valorFinalV1(c, "x", u), ky = valorFinalV1(c, "y", u), ks = valorFinalV1(c, "escala", u), kr = valorFinalV1(c, "rot", u);
       if (Math.abs(kx - 0.5) > 1e-4 || Math.abs(ky - 0.5) > 1e-4 || Math.abs(ks - 1) > 1e-4 || Math.abs(kr) > 0.01) {
         const pw = palco.clientWidth, ph = palco.clientHeight;
         const ox = pw / 2 - ((parseFloat(el.style.left) || 0) + w / 2), oy = ph / 2 - ((parseFloat(el.style.top) || 0) + h / 2);
@@ -828,7 +999,7 @@
     const relogioP = ativos.find((p) => !p.c.congelado && !ehFoto(p.c));
     const el = relogioP && playerBase(relogioP.c, relogioP.i);
     if (el && !el.paused && !el.seeking && !el.ended && el.readyState >= 3) {
-      const t = relogioP.a + (el.currentTime - relogioP.c.ini) / vel(relogioP.c);
+      const t = relogioP.a + saidaDaFonte(relogioP.c, el.currentTime);
       ev.T = Math.abs(t - ev.T) < 0.5 ? Math.max(ev.T, t) : ev.T + dt;
     } else ev.T += dt;
     if (ev.T >= total()) { ev.T = total(); pausar(); mostrarQuadro(); return; }
@@ -1752,7 +1923,7 @@
         const m = meio(w);
         if (m < c.ini || m >= c.fim) return;
         if (ant && w[0] - ant[1] >= PAUSA_MIN) doc.push({ tipo: "pausa", f: c.fonte, a: ant[1], b: w[0], c, p });
-        doc.push({ tipo: "palavra", f: c.fonte, i, w, c, p, t: p.a + Math.max(0, w[0] - c.ini) / vel(c) });
+        doc.push({ tipo: "palavra", f: c.fonte, i, w, c, p, t: p.a + Math.max(0, saidaDaFonte(c, Math.max(c.ini, w[0]))) });
         ant = w;
       });
       anc.depois.forEach((i) => doc.push(cortada(c.fonte, i, c, "depois")));
@@ -1919,7 +2090,7 @@
     try {
       const m = (await api?.edicao_momentos?.(fontesComFala(), limpeza.min)) || {};
       posicoes().forEach((p) => (m[p.c.fonte]?.picos || []).forEach((k) => {
-        if (k.t >= p.c.ini && k.t < p.c.fim) picos.push(p.a + (k.t - p.c.ini) / vel(p.c));
+        if (k.t >= p.c.ini && k.t < p.c.fim) picos.push(p.a + saidaDaFonte(p.c, k.t));
       }));
     } catch { /* sem picos: segue só com as falas */ }
     const cands = [];
@@ -1993,11 +2164,20 @@
     const v1 = [];
     ps.forEach((p, i) => {
       if (p.b <= A || p.a >= B) return;
-      const c = base.v1[i], v = c.vel || 1;
-      const ini = c.ini + Math.max(0, A - p.a) * v, fim = c.ini + (Math.min(B, p.b) - p.a) * v;
+      const c = base.v1[i];
+      // tempo exato da fonte (com curva de velocidade também) nas duas pontas do pedaço
+      const u0 = Math.max(0, A - p.a), u1 = Math.min(B, p.b) - p.a;
+      const ini = tempoFonte(p.c, 0, u0), fim = tempoFonte(p.c, 0, u1);
       if (fim - ini < 0.05) return;
       const z = comRitmo ? RITMOS_VIDEO.curto.zoom(v1.length) : c.zoom;
-      v1.push({ ...c, ini, fim, transicao: v1.length ? c.transicao : null, zoom: z ? { x: 0.5, y: 0.5, suave: true, ...(c.zoom || {}), ...z } : null });
+      // keyframes do pedaço: começam onde o Short começa (antes começavam do ponto 0 do clipe)
+      const pedaco = { ...c, kf: (c.kf || []).map((q) => ({ ...q })) };
+      if (pedaco.kf.length) recortarKf(pedaco, u0, u1 - u0, camposKf(pedaco));
+      let anim = c.anim ? { ...c.anim } : null;              // entrada só se o Short pega o começo; saída, o fim
+      if (anim && u0 > 0.01) delete anim.entrada;
+      if (anim && p.b - p.a - u1 > 0.01) delete anim.saida;
+      if (anim && !anim.entrada && !anim.saida) anim = null;
+      v1.push({ ...pedaco, ini, fim, anim, transicao: v1.length ? c.transicao : null, zoom: z ? { x: 0.5, y: 0.5, suave: true, ...(c.zoom || {}), ...z } : null });
     });
     const recorta = (lista, comIni) => lista.filter((o) => o.inicio < B && o.inicio + (o.dur ?? (o.fim - o.ini) / (o.vel || 1)) > A).map((o) => {
       const d = o.dur ?? (o.fim - o.ini) / (o.vel || 1);
@@ -2167,7 +2347,7 @@
         if (d1.tipo === "pausa") b = d1.b - FOLGA_PAUSA;
         else { const v = vizinha(k1g, 1); b = v ? Math.min((d1.w[1] + v.w[0]) / 2, v.w[0]) : c.fim; }
         a = limitar(a, c.ini, c.fim); b = limitar(b, c.ini, c.fim);
-        if (b - a > 0.02) cortes.push({ c, a, b, t: g.p.a + (a - c.ini) / vel(c) });
+        if (b - a > 0.02) cortes.push({ c, a, b, t: g.p.a + saidaDaFonte(c, a) });
       });
     });
     aplicarCortes(cortes, recado);
@@ -2419,7 +2599,7 @@
       el.style.backgroundPosition = `${-c.ini * pps / vel(c)}px 0`;
     }
   }
-  const selos = (c) => (c.congelado ? " · ❄" : "") + (vel(c) !== 1 ? ` · ${String(vel(c)).replace(".", ",")}×` : "");
+  const selos = (c) => (c.congelado ? " · ❄" : "") + (c.reverso ? " · ⇆" : "") + (c.efeito_voz ? " · 🎚" : "") + (c.curva ? " · ∿ curva" : vel(c) !== 1 ? ` · ${String(vel(c)).replace(".", ",")}×` : "");
   function blocoClipe(c, inicio, faixa) {
     const el = document.createElement("div");
     el.className = "av-clipe" + (ev.sel.has(c.id) ? " escolhido" : "");
@@ -2441,7 +2621,7 @@
                     <i class="av-borda esq" title="Arraste para aparar o começo"></i>
                     <i class="av-borda dir" title="Arraste para aparar o fim"></i>`;
     const nome = ehTexto(c) ? `Ｔ ${c.texto.split("\n")[0] || "texto"}`
-      : ehFx(c) ? (c.tipo === "pixel" ? "▦ pixelado" : "◌ desfoque") : (faixa === "a2" ? (c.narracao ? "🎙 " : "♪ ") : "") + fonte(c).nome;
+      : ehFx(c) ? (c.tipo === "pixel" ? "▦ pixelado" : "◌ desfoque") : (faixa === "a2" ? (c.narracao ? "🎙 " : "♪ ") : "") + nomeDoClipe(c);
     el.querySelector("b").textContent = nome;
     el.title = `${nome}\n${relogio(dur(c))}`;
     el.addEventListener("pointerdown", (e) => apertarClipe(e, c.id, faixa));
@@ -2463,6 +2643,17 @@
       el.append(k);
     });
     if (faixa === "v1" && (c.zoom || c.rot)) el.querySelector(".av-rot").append(c.zoom ? " · 🔍" : "", c.rot ? " · ⟳" : "");
+    // batidas da música: pontinhos (os fortes maiores)
+    const bat = faixa === "a2" && !c.narracao && ev.som.batidas !== false && fonte(c)?.batidas;
+    if (bat && bat.tempos.length) {
+      const fila = document.createElement("i");
+      fila.className = "av-batidas";
+      const passo = bat.tempos.length > 1 ? (bat.tempos[bat.tempos.length - 1] - bat.tempos[0]) / (bat.tempos.length - 1) : 1;
+      const soFortes = passo * pps < 7;                 // muito juntas (linha do tempo afastada): só os fortes
+      fila.innerHTML = bat.tempos.filter((s) => s >= c.ini && s <= c.fim)
+        .map((s) => { const forte = bat.fortes.has(Math.round(s * 1000)); return soFortes && !forte ? "" : `<b class="${forte ? "forte" : ""}" style="left:${((s - c.ini) * pps).toFixed(1)}px"></b>`; }).join("");
+      el.append(fila);
+    }
     return el;
   }
   function arrastarPonto(e, c, faixa, ponto, el) {
@@ -2790,6 +2981,7 @@
   /* ============================================= encaixe (ímã) */
   function pontosDeEncaixe(ignorar = new Set()) {
     const pts = [0, total(), ev.T, ...ev.marcadores.map((m) => m.t)];
+    if (ev.som.batidas !== false) batidasNaSequencia().forEach((q) => pts.push(q.t));
     posicoes().forEach((p) => { if (!ignorar.has(p.c.id)) pts.push(p.a, p.b); });
     livres().forEach((o) => { if (!ignorar.has(o.id)) pts.push(o.inicio, o.inicio + dur(o)); });
     return pts;
@@ -3256,13 +3448,16 @@
   // corta um clipe no segundo t da sequência: muda o clipe (lado esquerdo) e devolve o lado direito
   function partir(c, inicio, t) {
     const corte = t - inicio, resto = dur(c) - corte;
-    const dir = { ...c, id: novoId(), transicao: null, kf: (c.kf || []).map((q) => ({ ...q })) };
+    const dir = { ...c, id: novoId(), transicao: null, kf: (c.kf || []).map((q) => ({ ...q })),
+                  curva: c.curva ? c.curva.map((q) => ({ ...q })) : undefined,
+                  anim: c.anim?.saida ? { saida: { ...c.anim.saida } } : undefined };
+    if (c.anim) { if (c.anim.entrada) c.anim = { entrada: c.anim.entrada }; else delete c.anim; }
     // os pontos de animação se dividem junto: cada pedaço fica com os seus (e a animação continua igual)
     const campos = camposKf(c);
     recortarKf(c, 0, corte, campos); recortarKf(dir, corte, resto, campos);
     if (c.congelado) { c.congelado = corte; dir.congelado = resto; }
     else if (ehFoto(c)) { c.fim = c.ini + corte; dir.fim = dir.ini + resto; }
-    else { const s = c.ini + corte * vel(c); c.fim = s; dir.ini = s; }
+    else { const s = tempoFonte(c, 0, corte); c.fim = s; dir.ini = s; }
     // aparecer suave fica só no começo, sumir suave só no fim
     if (c.fade_out) { c.fade_out = 0; } if (dir.fade_in) dir.fade_in = 0;
     if (c.afade_out) { c.afade_out = 0; } if (dir.afade_in) dir.afade_in = 0;
@@ -3724,7 +3919,7 @@
     if (faixa === "a2") return inspetorMusica(box, c);
     if (faixa === "fx") return inspetorRegiao(box, c);
     const t = document.createElement("p");
-    t.className = "av-insp-titulo"; t.textContent = fonte(c).nome;
+    t.className = "av-insp-titulo"; t.textContent = nomeDoClipe(c);
     const sub = document.createElement("p");
     sub.className = "av-insp-sub";
     const campos = document.createElement("div");
@@ -3746,7 +3941,7 @@
         }
         campos.append(campoTempo("Duração", dur(c), (v) => (c.fim = limitar(c.ini + v * vel(c), c.ini + MINIMO, limiteFonte(c)))));
         box.append(t, sub, campos);
-        if (!foto) box.append(seletorVelocidade(c));
+        if (!foto) box.append(seletorVelocidade(c, true), blocoReverso(c));
       }
       if (p.i > 0) box.append(seletorTransicao(c, p.i));
       const luz = document.createElement("div");
@@ -3758,6 +3953,7 @@
         deslizante("Visível", c.opacidade ?? 1, 0, 1, 0.01, (v) => `${Math.round(v * 100)}%`, (v) => (c.opacidade = v)));
       box.append(luz);
       if (!foto && !c.congelado) box.append(blocoEstabilizar(c));
+      box.append(blocoEntradaSaida(c, p));
       box.append(blocoAnimacaoV1(c, p));
       box.append(blocoCamera(c));
       if (!foto && !c.congelado) box.append(blocoIaRostos(c));
@@ -3769,12 +3965,12 @@
         campoTempo("Duração", dur(c), (v) => (c.fim = limitar(c.ini + v * vel(c), c.ini + MINIMO, limiteFonte(c)))));
       if (!foto) campos.append(campoTempo("Início na fonte", c.ini, (v) => { const d = c.fim - c.ini; c.ini = limitar(v, 0, limiteFonte(c) - MINIMO); c.fim = Math.min(limiteFonte(c), c.ini + d); }));
       box.append(t, sub, campos);
-      if (!foto) box.append(seletorVelocidade(c));
+      if (!foto) box.append(seletorVelocidade(c), blocoReverso(c));
       if (temSom(c)) {
         const ss = document.createElement("div");
         ss.className = "av-ajustes";
         ss.append(deslizante("Som do vídeo", c.som || 0, 0, 2, 0.01, (v) => v ? `${Math.round(v * 100)}%` : "mudo", (v) => (c.som = v)));
-        box.append(ss, blocoLimpeza(c));
+        box.append(ss, blocoLimpeza(c), blocoEfeitoVoz(c));
       }
       const ajustes = document.createElement("div");
       ajustes.className = "av-ajustes";
@@ -3852,7 +4048,7 @@
     [vol, fi, fo].forEach((x) => x.querySelector("input").addEventListener("change", () => desenharLinha()));
     aj.append(vol, fi, fo);
     const mudo = grupoBotoes([[false, "♪ com som"], [true, "🔇 sem som"]], !!c.mudo, (v) => (c.mudo = v));
-    d.append(r, mudo, aj, blocoLimpeza(c));
+    d.append(r, mudo, aj, blocoLimpeza(c), blocoEfeitoVoz(c));
     return d;
   }
   // Fase K: tirar ruído e deixar a voz mais clara (afftdn + equalizador no FFmpeg)
@@ -3873,7 +4069,7 @@
       const inicioSeq = faixaDe(c.id) === "v1" ? posicoes().find((p) => p.c.id === c.id).a : c.inicio;
       const u = limitar(ev.T - inicioSeq, 0, Math.max(0, dur(c) - 1));
       status(limpo ? "Preparando o trecho limpo…" : "Preparando o trecho original…");
-      const r2 = await api?.edicao_ouvir_limpo?.(c.fonte, c.ini + u * vel(c), Math.min(8, dur(c) - u), limpo ? c.ruido || 0 : 0, limpo && !!c.voz, limpo && !!c.zumbido);
+      const r2 = await api?.edicao_ouvir_limpo?.(c.fonte, tempoFonte(c, 0, u), Math.min(8, dur(c) - u), limpo ? c.ruido || 0 : 0, limpo && !!c.voz, limpo && !!c.zumbido);
       if (!r2) return;
       if (r2.problema) return status(r2.problema.titulo, true);
       somTeste = new Audio(r2.url);
@@ -3886,6 +4082,48 @@
               botao("▶ Original", ouvir(false), "O mesmo trecho sem limpeza"),
               botao("■", () => somTeste?.pause(), "Parar"));
     d.append(r, ruido, voz, zumbido, ac);
+    return d;
+  }
+  /* ---- Efeitos de voz (v2.4.1): o arquivo final usa os filtros de legendas/edicao.py (EFEITOS_VOZ).
+     A prévia normal toca a voz sem efeito; "Ouvir com o efeito" gera 8 s exatos com o FFmpeg. */
+  const EFEITOS_VOZ = [
+    ["", "Nenhum", "∅"], ["robo", "Robô", "⚙"], ["grave", "Grave", "↓"], ["aguda", "Aguda", "↑"],
+    ["monstro", "Monstro", "⇓"], ["eco", "Eco", "〰"], ["salao", "Salão", "⌂"], ["radio", "Rádio", "◫"],
+    ["telefone", "Telefone", "☏"], ["megafone", "Megafone", "◁"], ["coral", "Coral", "≋"],
+  ];
+  function blocoEfeitoVoz(c) {
+    const d = document.createElement("div");
+    d.className = "av-efvoz";
+    const atual = c.efeito_voz || "";
+    d.innerHTML = `<p class="rotulo">Efeito de voz <span class="av-nota">${atual
+      ? "a prévia toca sem o efeito · ouça com ele abaixo" : "robô, eco, rádio, voz grave ou aguda"}</span></p>
+      <div class="av-efvoz-grade">${EFEITOS_VOZ.map(([id, nome, ic]) =>
+        `<button type="button" data-ef="${id}" class="${atual === id ? "ativo" : ""}"><i>${ic}</i><span>${nome}</span></button>`).join("")}</div>`;
+    const ouvir = async () => {
+      somTeste?.pause();
+      const inicioSeq = faixaDe(c.id) === "v1" ? posicoes().find((p) => p.c.id === c.id).a : c.inicio;
+      const u = limitar(ev.T - inicioSeq, 0, Math.max(0, dur(c) - 1));
+      status("Preparando 8 s com o efeito…");
+      const r2 = await api?.edicao_ouvir_limpo?.(c.fonte, tempoFonte(c, 0, u), Math.min(8, dur(c) - u),
+        c.ruido || 0, !!c.voz, !!c.zumbido, c.efeito_voz || null);
+      if (!r2) return;
+      if (r2.problema) return status(r2.problema.titulo, true);
+      somTeste = new Audio(r2.url);
+      somTeste.play().catch(() => {});
+      status(`Tocando 8 s com o efeito “${EFEITOS_VOZ.find((x) => x[0] === (c.efeito_voz || ""))[1]}” (como vai sair no arquivo).`);
+    };
+    d.querySelectorAll("[data-ef]").forEach((b) => b.addEventListener("click", () => {
+      guardar();
+      if (b.dataset.ef) c.efeito_voz = b.dataset.ef; else delete c.efeito_voz;
+      depoisDeMudar();
+      if (b.dataset.ef) ouvir();                      // já toca para você ouvir como ficou
+    }));
+    if (atual) {
+      const ac = document.createElement("div");
+      ac.className = "av-insp-acoes";
+      ac.append(botao("▶ Ouvir com o efeito", ouvir, "8 segundos a partir da agulha, já com o efeito"), botao("■", () => somTeste?.pause(), "Parar"));
+      d.append(ac);
+    }
     return d;
   }
   /* ---- Som de tudo: a mesma limpeza aplicada de uma vez em todos os clipes com fala (Vídeo 1,
@@ -3915,7 +4153,7 @@
       somTeste?.pause();
       const c = p.c, u = limitar(ev.T - p.a, 0, Math.max(0, dur(c) - 1));
       status(limpo ? "Preparando o trecho limpo…" : "Preparando o trecho original…");
-      const r2 = await api?.edicao_ouvir_limpo?.(c.fonte, c.ini + u * vel(c), Math.min(8, dur(c) - u), limpo ? c.ruido || 0 : 0, limpo && !!c.voz, limpo && !!c.zumbido);
+      const r2 = await api?.edicao_ouvir_limpo?.(c.fonte, tempoFonte(c, 0, u), Math.min(8, dur(c) - u), limpo ? c.ruido || 0 : 0, limpo && !!c.voz, limpo && !!c.zumbido);
       if (!r2) return;
       if (r2.problema) return status(r2.problema.titulo, true);
       somTeste = new Audio(r2.url); somTeste.play().catch(() => {});
@@ -3958,7 +4196,9 @@
     // é música ou é voz? A voz não abaixa com o "abaixar a música" — e faz a música abaixar
     const tipo = grupoBotoes([[false, "♪ música"], [true, "🎙 voz / narração"]], !!c.narracao, (v) => (c.narracao = v));
     tipo.title = "Marque como voz um áudio de fala (narração, locução, entrevista): a música abaixa debaixo dele.";
-    box.append(titulo, sub, tipo, campos, aj, blocoLimpeza(c), ac, botoesClipe());
+    box.append(titulo, sub, tipo, campos, aj);
+    if (!c.narracao) box.append(blocoRitmo(c));
+    box.append(blocoLimpeza(c), blocoEfeitoVoz(c), ac, botoesClipe());
   }
   function adicionarMusica(fid) {
     if (!ev.v1.length) return status("Abra um vídeo primeiro.");
@@ -3972,6 +4212,92 @@
     depoisDeMudar();
     abrirAba("clipe");
     status(`“${f.nome}” entrou na faixa Música. Volume e fades na aba Clipe; volumes gerais na aba Som.`);
+    procurarBatidas(fid, true);                      // em segundo plano: o ritmo fica pronto para os cortes
+  }
+
+  /* ---- batidas da música (v2.4.1): o pulso vira pontos na faixa Música e um ímã para os cortes */
+  async function procurarBatidas(fid, calado = false) {
+    const f = ev.fontes[fid];
+    if (!f || f.batidas || f.batidasBuscando) return;
+    f.batidasBuscando = true;
+    if (!calado) status("Ouvindo o ritmo da música…");
+    desenharInspetor();
+    const r = await api?.edicao_batidas?.(fid);
+    if (!r) { f.batidasBuscando = false; return; }
+    if (r.problema) { f.batidasBuscando = false; desenharInspetor(); if (!calado) status(r.problema.titulo, true); return; }
+    if (r.pronto) receberBatidas({ fonte: fid, ok: true, ...r }, calado);
+  }
+  function receberBatidas(e, calado = false) {
+    const f = ev.fontes[e.fonte];
+    if (!f) return;
+    f.batidasBuscando = false;
+    if (!e.ok) { desenharInspetor(); return status(e.problema?.titulo || "Não consegui ouvir o ritmo desta música.", true); }
+    f.batidas = { bpm: e.bpm || 0, tempos: e.batidas || [], fortes: new Set((e.fortes || []).map((t) => Math.round(t * 1000))) };
+    desenharLinha(); desenharInspetor();
+    if (!calado) status(f.batidas.tempos.length ? `${Math.round(f.batidas.bpm)} BPM · ${f.batidas.tempos.length} batidas marcadas na música.` : "Não achei um ritmo claro nesta música.");
+  }
+  // as batidas no tempo do vídeo (de todas as músicas da faixa Música)
+  function batidasNaSequencia() {
+    const lista = [];
+    ev.a2.forEach((m) => {
+      const b = !m.narracao && ev.fontes[m.fonte]?.batidas;
+      if (!b) return;
+      b.tempos.forEach((s) => { if (s >= m.ini - 1e-3 && s <= m.fim + 1e-3) lista.push({ t: m.inicio + (s - m.ini), forte: b.fortes.has(Math.round(s * 1000)) }); });
+    });
+    return lista.sort((a, b) => a.t - b.t);
+  }
+  function blocoRitmo(c) {
+    const d = document.createElement("div");
+    d.className = "av-bloco av-ritmo";
+    const f = fonte(c), b = f.batidas;
+    const nesta = b ? b.tempos.filter((s) => s >= c.ini && s <= c.fim).length : 0;
+    d.innerHTML = `<p class="rotulo">Ritmo <span class="av-nota">${b ? (b.tempos.length ? `${Math.round(b.bpm)} BPM · ${plural(nesta, "batida", "batidas")} neste trecho`
+      : "não achei um ritmo claro") : f.batidasBuscando ? "ouvindo a música…" : "as batidas viram pontos e ímã para os cortes"}</span></p>`;
+    if (!b) {
+      const ac = document.createElement("div");
+      ac.className = "av-insp-acoes";
+      const bt = botao(f.batidasBuscando ? "Ouvindo…" : "♫ Encontrar as batidas", () => procurarBatidas(c.fonte));
+      bt.disabled = !!f.batidasBuscando;
+      ac.append(bt);
+      d.append(ac);
+      return d;
+    }
+    if (!b.tempos.length) return d;
+    const mostrar = document.createElement("label");
+    mostrar.className = "av-chave";
+    mostrar.innerHTML = `<input type="checkbox" ${ev.som.batidas !== false ? "checked" : ""}><span></span>Mostrar as batidas e grudar os cortes nelas`;
+    mostrar.querySelector("input").addEventListener("change", (e) => { ev.som.batidas = e.target.checked; desenharLinha(); marcarMudanca(); });
+    const r2 = document.createElement("p"); r2.className = "rotulo"; r2.textContent = "Dividir o Vídeo 1 no ritmo";
+    let cada = 4;
+    const grupo = grupoBotoes([[1, "cada batida"], [2, "a cada 2"], [4, "a cada compasso"]], cada, (v) => (cada = v));
+    const ac = document.createElement("div");
+    ac.className = "av-insp-acoes";
+    ac.append(botao("✂ Dividir nas batidas", () => dividirNasBatidas(c, cada), "Corta os clipes do Vídeo 1 em cada batida escolhida, onde esta música toca"),
+      botao("Próxima batida ▸", () => { const t = batidasNaSequencia().find((q) => q.t > ev.T + 0.01); if (t) irPara(t.t); }, "Leva a agulha até a próxima batida"));
+    d.append(mostrar, r2, grupo, ac);
+    return d;
+  }
+  function dividirNasBatidas(m, cada) {
+    const b = fonte(m).batidas;
+    if (!b?.tempos.length) return;
+    // batidas desta música, no tempo do vídeo; "compasso" usa os tempos fortes, "a cada 2" parte de um forte
+    const todas = b.tempos.filter((s) => s >= m.ini && s <= m.fim).map((s) => ({ t: m.inicio + (s - m.ini), forte: b.fortes.has(Math.round(s * 1000)) }));
+    const primeiroForte = Math.max(0, todas.findIndex((q) => q.forte));
+    const escolhidas = todas.filter((q, i) => cada === 1 ? true : cada === 4 ? q.forte : (i - primeiroForte) % 2 === 0);
+    guardar();
+    let feitos = 0;
+    escolhidas.forEach(({ t }) => {
+      const p = clipeEm(t);
+      if (!p || t - p.a < MINIMO || p.b - t < MINIMO) return;
+      const prox = ev.v1[p.i + 1];
+      if (prox?.transicao && p.b - t < prox.transicao.dur + MINIMO) return;      // não corta dentro de uma transição
+      const dir = partir(p.c, p.a, t);
+      ev.v1.splice(p.i + 1, 0, dir);
+      feitos++;
+    });
+    if (!feitos) { ev.historico.pop(); return status("Nenhuma batida caiu dentro de um clipe do Vídeo 1 (longe das bordas)."); }
+    depoisDeMudar();
+    status(`Vídeo 1 dividido em ${plural(feitos, "batida", "batidas")}. Agora é só apagar ou trocar os pedaços.`);
   }
 
   // aba Som: os volumes gerais
@@ -4207,25 +4533,276 @@
     status("Marca d'água no canto, do começo ao fim. Ajuste na aba Clipe.");
   }
   // velocidade: o trecho da fonte é o mesmo; muda quanto tempo ele ocupa
-  function seletorVelocidade(c) {
+  function seletorVelocidade(c, comCurva = false) {
     const d = document.createElement("div");
-    d.className = "av-bloco";
-    d.innerHTML = `<p class="rotulo">Velocidade <span class="av-nota">o som acompanha, sem mudar o tom</span></p>
-      <div class="av-velocidades">${VELOCIDADES.map((v) =>
-        `<button type="button" data-v="${v}" class="${vel(c) === v ? "ativo" : ""}">${String(v).replace(".", ",")}×</button>`).join("")}</div>`;
+    d.className = "av-bloco av-vel";
+    const curvaPossivel = comCurva && !c.congelado && !ehFoto(c);
+    const modo = curvaPossivel && (c.curva || modoVelocidade.get(c.id) === "curva") ? "curva" : "normal";
+    d.innerHTML = `<p class="rotulo">Velocidade <span class="av-nota">${modo === "curva" ? "muda dentro do clipe; o som acompanha" : "o som acompanha, sem mudar o tom"}</span></p>
+      ${curvaPossivel ? `<div class="av-vel-modo" role="tablist">
+        <button type="button" data-modo="normal" class="${modo === "normal" ? "ativo" : ""}">Normal</button>
+        <button type="button" data-modo="curva" class="${modo === "curva" ? "ativo" : ""}">∿ Curva</button></div>` : ""}
+      ${modo === "normal" ? `<div class="av-velocidades">${VELOCIDADES.map((v) =>
+        `<button type="button" data-v="${v}" class="${!c.curva && vel(c) === v ? "ativo" : ""}">${String(v).replace(".", ",")}×</button>`).join("")}</div>` : ""}`;
+    d.querySelectorAll("[data-modo]").forEach((b) => b.addEventListener("click", () => {
+      modoVelocidade.set(c.id, b.dataset.modo);
+      desenharInspetor();
+    }));
     d.querySelectorAll("[data-v]").forEach((b) => b.addEventListener("click", () => {
       const nova = Number(b.dataset.v);
-      if (nova === vel(c)) return;
+      if (nova === vel(c) && !c.curva) return;
       guardar();
       const p = posicoes().find((q) => q.c.id === c.id);
       const antes = dur(c);
+      delete c.curva;                                        // velocidade fixa tira a curva
       c.vel = nova;
       esticarKf(c, dur(c) / antes);                          // os pontos ficam no mesmo momento da imagem
       if (p) empurrarSobreposicoes(p.b - 0.001, dur(c) - antes);
       depoisDeMudar();
     }));
+    if (modo === "curva") d.append(editorCurva(c));
     return d;
   }
+  const modoVelocidade = new Map();
+
+  /* ---- tocar ao contrário (v2.4.1): o Python grava o trecho invertido; o clipe passa a usar essa cópia.
+     c.reverso guarda de onde veio, para "Voltar ao normal" achar o mesmo trecho no original. */
+  let reversoEmCurso = null;                       // { id do clipe, valor }
+  function blocoReverso(c) {
+    const d = document.createElement("div");
+    d.className = "av-bloco av-reverso";
+    if (c.congelado) return d;
+    const fazendo = reversoEmCurso?.id === c.id;
+    d.innerHTML = `<p class="rotulo">Sentido <span class="av-nota">${c.reverso ? "tocando ao contrário" : "imagem e som de trás para frente"}</span></p>`;
+    const ac = document.createElement("div");
+    ac.className = "av-insp-acoes";
+    if (fazendo) {
+      const pc = Math.round((reversoEmCurso.valor || 0) * 100);
+      ac.innerHTML = `<div class="av-reverso-barra"><i style="width:${pc}%"></i></div><span class="av-nota">invertendo… ${pc}%</span>`;
+      ac.append(botao("cancelar", () => api?.edicao_reverso_cancelar?.()));
+    } else if (c.reverso) {
+      ac.append(botao("↻ Voltar ao normal", () => desfazerReverso(c), "O clipe volta a tocar para a frente, no mesmo trecho"));
+    } else {
+      const b = botao("⇆ Tocar ao contrário", () => inverter(c), "Grava uma cópia invertida só deste trecho (leva alguns segundos)");
+      b.disabled = !!reversoEmCurso;
+      ac.append(b);
+    }
+    d.append(ac);
+    return d;
+  }
+  async function inverter(c) {
+    if (reversoEmCurso) return;
+    reversoEmCurso = { id: c.id, valor: 0, fonte: c.fonte, ini: c.ini, fim: c.fim };
+    desenharInspetor();
+    status("Invertendo o clipe… dá para continuar editando enquanto isso.");
+    const r = await api?.edicao_reverso?.(c.fonte, c.ini, c.fim);
+    if (!r || r.problema) { reversoEmCurso = null; desenharInspetor(); if (r?.problema) status(r.problema.titulo, true); }
+  }
+  function receberReverso(e) {
+    if (!reversoEmCurso) return;
+    if (e.etapa === "progresso") {
+      reversoEmCurso.valor = e.valor;
+      const barra = document.querySelector(".av-reverso-barra i"), txt = barra?.parentElement.nextElementSibling;
+      if (barra) { barra.style.width = `${Math.round(e.valor * 100)}%`; txt.textContent = `invertendo… ${Math.round(e.valor * 100)}%`; }
+      return;
+    }
+    const pedido = reversoEmCurso;
+    reversoEmCurso = null;
+    if (!e.ok) { desenharInspetor(); return status(e.cancelado ? "Inversão cancelada." : e.problema?.titulo || "Não consegui inverter o clipe.", !e.cancelado); }
+    const c = achar(pedido.id);
+    registrarFonte(e.fonte);
+    ev.fontes[e.fonte.id].reverso = true;
+    desenharMidias();
+    // o clipe pode ter mudado enquanto invertia: só troca se ainda é o mesmo trecho
+    if (!c || c.fonte !== pedido.fonte || Math.abs(c.ini - pedido.ini) > 1e-3 || Math.abs(c.fim - pedido.fim) > 1e-3) {
+      desenharInspetor();
+      return status("O clipe mudou enquanto eu invertia; toque em “Tocar ao contrário” de novo.");
+    }
+    guardar();
+    const L = Math.min(c.fim - c.ini, e.fonte.info.duracao || c.fim - c.ini);
+    // curva de velocidade: o segundo s do original vira (fim − s) na cópia invertida
+    if (c.curva) c.curva = c.curva.map((q) => ({ s: +(c.fim - q.s).toFixed(4), v: q.v })).sort((a, b) => a.s - b.s);
+    c.reverso = { fonte: c.fonte, ini: c.ini, fim: c.fim };
+    c.fonte = e.fonte.id; c.ini = 0; c.fim = L;
+    depoisDeMudar();
+    status("Pronto: o clipe toca ao contrário (imagem e som).");
+  }
+  function desfazerReverso(c) {
+    const r = c.reverso;
+    if (!r || !ev.fontes[r.fonte]) return status("Não achei o vídeo original deste clipe na Mídia.", true);
+    guardar();
+    // o trecho usado da cópia invertida [ini, fim] corresponde, no original, a [r.fim − fim, r.fim − ini]
+    const ini = r.fim - c.fim, fim = r.fim - c.ini;
+    if (c.curva) c.curva = c.curva.map((q) => ({ s: +(r.fim - q.s).toFixed(4), v: q.v })).sort((a, b) => a.s - b.s);
+    c.fonte = r.fonte; c.ini = Math.max(0, ini); c.fim = fim;
+    delete c.reverso;
+    depoisDeMudar();
+    status("O clipe voltou a tocar para a frente.");
+  }
+
+  // modelos prontos, como no CapCut: [posição no clipe (0–1), velocidade]
+  const MODELOS_CURVA = [
+    ["montagem", "Montagem", [[0, 1], [0.25, 3], [0.45, 0.5], [0.6, 0.5], [0.8, 3], [1, 1]]],
+    ["heroi", "Herói", [[0, 2.5], [0.38, 2.5], [0.48, 0.3], [0.62, 0.3], [0.72, 2.5], [1, 2.5]]],
+    ["bala", "Bala", [[0, 3], [0.42, 3], [0.5, 0.15], [0.58, 3], [1, 3]]],
+    ["salto", "Salto", [[0, 1], [0.4, 1], [0.5, 6], [0.6, 1], [1, 1]]],
+    ["entrada", "Entrada rápida", [[0, 5], [0.3, 1], [1, 1]]],
+    ["saida", "Saída rápida", [[0, 1], [0.7, 1], [1, 5]]],
+  ];
+  const yDaVel = (v) => 1 - (Math.log10(limitar(v, CURVA_MIN, CURVA_MAX)) + 1) / 2;   // 0 = 10×, 1 = 0,1×
+  const velDoY = (y) => Math.pow(10, (1 - limitar(y, 0, 1)) * 2 - 1);
+  const fmtVel = (v) => `${(v >= 10 ? v.toFixed(0) : v >= 1 ? v.toFixed(1) : v.toFixed(2)).replace(".", ",").replace(/,0$/, "")}×`;
+  function caminhoCurva(pts, L, W, H, passos = 60) {           // pts em posição 0–1
+    const abs = pts.map(([p, v]) => ({ s: p * L, v }));
+    let dd = "";
+    for (let k = 0; k <= passos; k++) {
+      const p = k / passos, v = velCurvaEm(abs, p * L);
+      dd += `${k ? "L" : "M"}${(p * W).toFixed(1)},${(yDaVel(v) * H).toFixed(1)}`;
+    }
+    return dd;
+  }
+  // aplica uma curva nova (pontos em posição 0–1) guardando no tempo da fonte; null tira a curva
+  function aplicarCurvaVel(c, rel, juntar = false) {
+    if (!juntar) guardar();
+    const p = posicoes().find((q) => q.c.id === c.id);
+    const antes = dur(c), L = c.fim - c.ini;
+    if (rel) { c.curva = rel.map(([q, v]) => ({ s: +(c.ini + q * L).toFixed(4), v: +limitar(v, CURVA_MIN, CURVA_MAX).toFixed(3) })); c.vel = 1; }
+    else delete c.curva;
+    esticarKf(c, dur(c) / antes);
+    if (p) empurrarSobreposicoes(p.b - 0.001, dur(c) - antes);
+    depoisDeMudar();
+  }
+  function curvaRelativa(c) {                    // os pontos dentro do clipe, em posição 0–1 (as pontas sempre existem)
+    const L = c.fim - c.ini;
+    const dentro = c.curva.filter((q) => q.s > c.ini + 1e-3 && q.s < c.fim - 1e-3).map((q) => [(q.s - c.ini) / L, q.v]);
+    return [[0, velCurvaEm(c.curva, c.ini)], ...dentro, [1, velCurvaEm(c.curva, c.fim)]];
+  }
+  function editorCurva(c) {
+    const caixa = document.createElement("div");
+    caixa.className = "av-curvavel";
+    const L = c.fim - c.ini, natural = L;                 // a 1×, o clipe duraria L
+    const modelos = document.createElement("div");
+    modelos.className = "av-curva-modelos";
+    modelos.innerHTML = MODELOS_CURVA.map(([id, nome, pts]) => `<button type="button" data-m="${id}" title="${nome}">
+        <svg viewBox="0 0 60 26" preserveAspectRatio="none"><line x1="0" x2="60" y1="13" y2="13" class="meio"/>
+        <path d="${caminhoCurva(pts, 1, 60, 26, 40)}"/></svg><span>${nome}</span></button>`).join("");
+    modelos.querySelectorAll("[data-m]").forEach((b) => b.addEventListener("click", () => {
+      const m = MODELOS_CURVA.find((x) => x[0] === b.dataset.m);
+      rolarParaCurva = true;
+      aplicarCurvaVel(c, m[2].map((q) => [...q]));
+      status(`Curva “${m[1]}” aplicada. Arraste os pontos para ajustar.`);
+    }));
+    caixa.append(modelos);
+    if (!c.curva) {
+      const dica = document.createElement("p");
+      dica.className = "av-nota av-curva-dica";
+      dica.textContent = "Escolha um modelo para começar, ou crie a sua: toque em “Personalizada”.";
+      const pers = botao("∿ Personalizada", () => { rolarParaCurva = true; aplicarCurvaVel(c, [[0, 1], [0.5, 1], [1, 1]]); }, "Começa reta em 1× com três pontos para você arrastar");
+      caixa.append(dica, pers);
+      return caixa;
+    }
+    // ---- o gráfico: x = o clipe do começo ao fim (na imagem), y = velocidade (0,1× a 10×, em escala de "vezes")
+    const W = 300, H = 132;
+    let pts = curvaRelativa(c), escolhido = curvaEscolhida.get(c.id) ?? -1;
+    if (escolhido >= pts.length) escolhido = -1;
+    const escolher = (k) => { escolhido = k; curvaEscolhida.set(c.id, k); };
+    const NS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    svg.classList.add("av-curva-grafico");
+    svg.innerHTML = [10, 5, 2, 1, 0.5, 0.2, 0.1].map((v) => `<line class="${v === 1 ? "meio" : "grade"}" x1="0" x2="${W}" y1="${yDaVel(v) * H}" y2="${yDaVel(v) * H}"/>
+      <text x="3" y="${Math.min(H - 2, Math.max(9, yDaVel(v) * H - 2))}">${fmtVel(v)}</text>`).join("")
+      + `<path class="area"/><path class="linha"/><line class="agulha" y1="0" y2="${H}"/><g class="pontos"></g>`;
+    const info = document.createElement("p");
+    info.className = "av-curva-info";
+    const desenhar = () => {
+      const abs = pts.map(([q, v]) => ({ s: q * L, v }));
+      let dd = "";
+      for (let k = 0; k <= 120; k++) { const q = k / 120; dd += `${k ? "L" : "M"}${(q * W).toFixed(1)},${(yDaVel(velCurvaEm(abs, q * L)) * H).toFixed(1)}`; }
+      svg.querySelector(".linha").setAttribute("d", dd);
+      svg.querySelector(".area").setAttribute("d", `${dd}L${W},${yDaVel(1) * H}L0,${yDaVel(1) * H}Z`);
+      svg.querySelector(".pontos").innerHTML = pts.map(([q, v], k) =>
+        `<circle data-k="${k}" cx="${q * W}" cy="${yDaVel(v) * H}" r="${k === escolhido ? 6 : 4.5}" class="${k === escolhido ? "escolhido" : ""}"/>`).join("");
+      // duração resultante (mesma conta do arquivo)
+      let o = 0; const n = 400, ds = L / n;
+      for (let j = 0; j < n; j++) o += ds / velCurvaEm(abs, (j + 0.5) * ds);
+      const v = escolhido >= 0 ? pts[escolhido][1] : null;
+      info.innerHTML = `<span>${natural.toFixed(1).replace(".", ",")} s → <b>${o.toFixed(1).replace(".", ",")} s</b></span>`
+        + (v != null ? `<span class="av-curva-ponto">ponto: <b>${fmtVel(v)}</b></span>` : `<span class="av-nota">arraste os pontos · duplo clique cria</span>`);
+      // a agulha, se estiver dentro deste clipe
+      const pc = posicoes().find((q) => q.c.id === c.id), ag = svg.querySelector(".agulha");
+      if (pc && ev.T >= pc.a && ev.T <= pc.b) {
+        const xq = (fonteNoClipe(c, ev.T - pc.a) - c.ini) / L;
+        ag.setAttribute("x1", xq * W); ag.setAttribute("x2", xq * W); ag.removeAttribute("hidden");
+      } else ag.setAttribute("hidden", "");
+    };
+    const posicaoDe = (e) => {
+      const r = svg.getBoundingClientRect();
+      return [limitar((e.clientX - r.left) / r.width, 0, 1), limitar((e.clientY - r.top) / r.height, 0, 1)];
+    };
+    svg.addEventListener("pointerdown", (e) => {
+      const alvo = e.target.closest("circle");
+      if (!alvo) { escolher(-1); desenhar(); return; }
+      e.preventDefault();
+      const k = Number(alvo.dataset.k);
+      escolher(k);
+      svg.setPointerCapture(e.pointerId);
+      const mover = (m) => {
+        const [x, y] = posicaoDe(m);
+        let v = velDoY(y);
+        if (Math.abs(Math.log10(v)) < 0.03) v = 1;                     // "gruda" no 1×
+        const q = k === 0 ? 0 : k === pts.length - 1 ? 1 : limitar(x, pts[k - 1][0] + 0.02, pts[k + 1][0] - 0.02);
+        pts[k] = [q, v];
+        desenhar();
+      };
+      const soltar = () => {
+        svg.removeEventListener("pointermove", mover); svg.removeEventListener("pointerup", soltar);
+        aplicarCurvaVel(c, pts.map((q) => [...q]));
+      };
+      svg.addEventListener("pointermove", mover); svg.addEventListener("pointerup", soltar);
+      desenhar();
+    });
+    svg.addEventListener("dblclick", (e) => {
+      if (e.target.closest("circle")) {                              // duplo clique no ponto: volta a 1×
+        const k = Number(e.target.closest("circle").dataset.k);
+        pts[k] = [pts[k][0], 1];
+      } else {
+        const [x] = posicaoDe(e);
+        if (pts.some(([q]) => Math.abs(q - x) < 0.03)) return;
+        const abs = pts.map(([q, v]) => ({ s: q * L, v }));
+        pts.push([x, velCurvaEm(abs, x * L)]);
+        pts.sort((a, b) => a[0] - b[0]);
+        escolher(pts.findIndex(([q]) => q === x));
+      }
+      aplicarCurvaVel(c, pts.map((q) => [...q]));
+    });
+    const acoes = document.createElement("div");
+    acoes.className = "av-insp-acoes";
+    const tirarPonto = botao("✕ Tirar o ponto", () => {
+      if (escolhido <= 0 || escolhido >= pts.length - 1) return status("Escolha um ponto do meio (as pontas ficam).");
+      pts.splice(escolhido, 1); escolher(-1);
+      aplicarCurvaVel(c, pts.map((q) => [...q]));
+    }, "Tira o ponto escolhido (as pontas ficam)");
+    acoes.append(tirarPonto, botao("↺ Reta em 1×", () => aplicarCurvaVel(c, [[0, 1], [1, 1]]), "Volta tudo para a velocidade normal, mantendo a curva para editar"),
+      botao("Tirar a curva", () => { modoVelocidade.set(c.id, "normal"); aplicarCurvaVel(c, null); }, "Volta à velocidade fixa (1×)"));
+    caixa.append(svg, info, acoes);
+    desenhar();
+    if (rolarParaCurva) { rolarParaCurva = false; requestAnimationFrame(() => caixa.scrollIntoView({ block: "nearest", behavior: "smooth" })); }
+    // a agulha acompanha enquanto toca (só a linha; o resto só muda quando você mexe)
+    const acompanhar = () => {
+      if (!caixa.isConnected) return;
+      const pc = posicoes().find((q) => q.c.id === c.id), ag = svg.querySelector(".agulha");
+      if (pc && ev.T >= pc.a && ev.T <= pc.b && c.curva) {
+        const xq = (fonteNoClipe(c, ev.T - pc.a) - c.ini) / L;
+        ag.setAttribute("x1", xq * W); ag.setAttribute("x2", xq * W); ag.removeAttribute("hidden");
+      } else ag.setAttribute("hidden", "");
+      requestAnimationFrame(acompanhar);
+    };
+    requestAnimationFrame(acompanhar);
+    return caixa;
+  }
+  const curvaEscolhida = new Map();
+  let rolarParaCurva = false;                       // depois de escolher um modelo, mostra o gráfico inteiro
   function seletorTransicao(c, i) {
     const d = document.createElement("div");
     d.className = "av-bloco";
@@ -4480,6 +5057,79 @@
   /* ---- v2.4: Animação do clipe do Vídeo 1 (keyframes, como no CapCut)
      Uma régua do clipe com os pontos (◆), os botões de ponto e navegação, as curvas e os valores do
      instante da agulha. Mexer num valor com pontos = cria/atualiza o ponto deste instante. */
+  /* ---- Animação de entrada e saída: miniaturas que se mexem com a mesma conta da prévia */
+  let ladoAnim = "entrada";
+  function blocoEntradaSaida(c, p) {
+    const d = document.createElement("div");
+    d.className = "av-bloco av-es";
+    const lado = ladoAnim, atual = c.anim?.[lado];
+    const nome = (t) => ANIMACOES_CLIPE.find((a) => a[0] === t)?.[1] || "";
+    d.innerHTML = `<p class="rotulo">Animação <span class="av-nota">o clipe chega e vai embora com movimento</span></p>
+      <div class="av-vel-modo av-es-lado" role="tablist">
+        <button type="button" data-lado="entrada" class="${lado === "entrada" ? "ativo" : ""}">Entrada${c.anim?.entrada ? " ·" : ""}</button>
+        <button type="button" data-lado="saida" class="${lado === "saida" ? "ativo" : ""}">Saída${c.anim?.saida ? " ·" : ""}</button></div>
+      <div class="av-es-grade">
+        <button type="button" data-tipo="" class="${!atual ? "ativo" : ""}"><i class="av-es-palco"><b class="nenhuma">∅</b></i><span>Nenhuma</span></button>
+        ${ANIMACOES_CLIPE.map(([id, n]) => `<button type="button" data-tipo="${id}" class="${atual?.tipo === id ? "ativo" : ""}">
+          <i class="av-es-palco"><b></b></i><span>${n}</span></button>`).join("")}</div>`;
+    d.querySelectorAll("[data-lado]").forEach((b) => b.addEventListener("click", () => { ladoAnim = b.dataset.lado; desenharInspetor(); }));
+    // miniatura: a mesma conta, num quadradinho; parada no meio do movimento, anima passando o mouse
+    const pose = (b, e) => {
+      const t = b.dataset.tipo; if (!t) return;
+      const k = deltaAnimacao(t, lado === "entrada" ? e : 1 - e);
+      const q = b.querySelector("b");
+      q.style.transform = `translate(${k.dx * 100}%, ${k.dy * 100}%) rotate(${k.r}deg) scale(${k.s})`;
+      q.style.opacity = k.o;
+    };
+    let anim = 0;
+    const parado = lado === "entrada" ? 0.3 : 0.7;     // parada no meio do movimento, para dar para reconhecer
+    d.querySelectorAll(".av-es-grade button").forEach((b) => {
+      pose(b, parado);
+      b.addEventListener("pointerenter", () => {
+        cancelAnimationFrame(anim);
+        const t0 = performance.now();
+        const passo = (agora) => { const u = ((agora - t0) % 1400) / 1400; pose(b, limitar(u / 0.75, 0, 1)); anim = requestAnimationFrame(passo); };
+        anim = requestAnimationFrame(passo);
+      });
+      b.addEventListener("pointerleave", () => { cancelAnimationFrame(anim); pose(b, parado); });
+      b.addEventListener("click", () => {
+        guardar();
+        const tipo = b.dataset.tipo;
+        c.anim = { ...(c.anim || {}) };
+        if (tipo) c.anim[lado] = { tipo, dur: c.anim[lado]?.dur || 0.5 };
+        else delete c.anim[lado];
+        if (!c.anim.entrada && !c.anim.saida) delete c.anim;
+        depoisDeMudar();
+        if (tipo) verAnimacao(c, lado);
+        status(tipo ? `${lado === "entrada" ? "Entrada" : "Saída"}: ${nome(tipo)}.` : `Sem animação de ${lado === "entrada" ? "entrada" : "saída"}.`);
+      });
+    });
+    if (atual) {
+      const seg = (v) => `${v.toFixed(1).replace(".", ",")} s`;
+      const lim = Math.max(0.1, Math.min(3, dur(c) / 2));
+      const desl = deslizante("Duração", Math.min(atual.dur, lim), 0.1, lim, 0.1, seg, (v) => { atual.dur = v; });
+      desl.querySelector("input").addEventListener("change", () => verAnimacao(c, lado));
+      const ac = document.createElement("div");
+      ac.className = "av-insp-acoes";
+      ac.append(botao("▶ Ver", () => verAnimacao(c, lado), "Toca o pedaço do clipe com a animação"));
+      d.append(desl, ac);
+    }
+    return d;
+  }
+  // toca só o trecho da animação (e um pouquinho em volta) para você ver como ficou
+  let relogioVer = 0;
+  function verAnimacao(c, lado) {
+    const p = posicoes().find((q) => q.c.id === c.id);
+    if (!p || !c.anim?.[lado]) return;
+    const da = durAnim(c, lado);
+    const ini = lado === "entrada" ? p.a : Math.max(p.a, p.b - da - 0.35);
+    const fim = lado === "entrada" ? Math.min(p.b, p.a + da + 0.35) : p.b - 0.02;
+    clearTimeout(relogioVer);
+    if (ev.tocando) pausar();
+    ev.T = ini; mostrarQuadro();
+    tocar();
+    relogioVer = setTimeout(() => { if (ev.tocando) pausar(); }, (fim - ini) * 1000);
+  }
   function blocoAnimacaoV1(c, p) {
     const d = document.createElement("div");
     d.className = "av-bloco av-anim";
@@ -4487,7 +5137,7 @@
     const temPontos = kf.length > 1 || (kf.length === 1 && !kf[0].fixo);
     const aqui = temPontos ? kf.findIndex((q) => Math.abs(q.t - u) < 0.04) : -1;
     const r = document.createElement("p"); r.className = "rotulo";
-    r.innerHTML = `Animação <span class="av-nota">${temPontos
+    r.innerHTML = `Keyframes <span class="av-nota">${temPontos
       ? `${plural(kf.length, "ponto", "pontos")} · mexa num valor em outro instante e ele vira um ponto novo`
       : "posição, tamanho, giro, opacidade e volume que mudam com o tempo"}</span>`;
     d.append(r);
@@ -4946,17 +5596,19 @@
   /* ============================================= projeto e resumo */
   const r3 = (n) => +n.toFixed(3);
   const projeto = () => ({
-    v1: ev.v1.map((c, i) => ({ fonte: c.fonte, ini: r3(c.ini), fim: r3(c.fim), vel: vel(c),
+    v1: ev.v1.map((c, i) => ({ fonte: c.fonte, ini: r3(c.ini), fim: r3(c.fim), vel: c.curva ? 1 : vel(c),
+                               curva: c.curva ? c.curva.map((q) => ({ s: r3(q.s), v: r3(q.v) })) : null,
+                               anim: c.anim ? JSON.parse(JSON.stringify(c.anim)) : null,
                                vol: r3(c.vol ?? 1), mudo: !!c.mudo, estab: c.estab || 0, afade_in: r3(c.afade_in || 0), afade_out: r3(c.afade_out || 0),
                                congelado: c.congelado ? r3(c.congelado) : null,
-                               zoom: c.zoom ? { ...c.zoom } : null, rot: r3(c.rot || 0), ruido: c.ruido || 0, voz: !!c.voz, zumbido: !!c.zumbido,
+                               zoom: c.zoom ? { ...c.zoom } : null, rot: r3(c.rot || 0), ruido: c.ruido || 0, voz: !!c.voz, zumbido: !!c.zumbido, efeito_voz: c.efeito_voz || null,
                                // imagem: aparecer/sumir no preto e transparência (faltavam: o arquivo saía sem eles)
                                fade_in: r3(c.fade_in || 0), fade_out: r3(c.fade_out || 0), opacidade: r3(c.opacidade ?? 1),
                                kf: (c.kf || []).map((q) => ({ ...q })),                // keyframes do clipe (v2.4)
                                transicao: i > 0 && c.transicao ? { tipo: c.transicao.tipo, dur: r3(c.transicao.dur) } : null })),
     a2: ev.a2.map((m) => ({ fonte: m.fonte, ini: r3(m.ini), fim: r3(m.fim), inicio: r3(m.inicio), vol: r3(m.vol),
                             fade_in: r3(m.fade_in || 0), fade_out: r3(m.fade_out || 0), ruido: m.ruido || 0, voz: !!m.voz,
-                            zumbido: !!m.zumbido, narracao: !!m.narracao })),
+                            zumbido: !!m.zumbido, narracao: !!m.narracao, efeito_voz: m.efeito_voz || null })),
     som: { ...ev.som },
     fx: ev.fx.map((f) => ({ inicio: r3(f.inicio), dur: r3(dur(f)), x: r3(f.x), y: r3(f.y), w: r3(f.w), h: r3(f.h),
                             forma: f.forma, tipo: f.tipo, forca: r3(f.forca), kf: (f.kf || []).map((p) => ({ ...p })) })),
@@ -4967,7 +5619,7 @@
                             fade_in: o.fade_in || 0, fade_out: o.fade_out || 0, borda: o.borda || null, som: r3(o.som || 0),
                             chroma: o.chroma?.ligado ? { ...o.chroma } : null, mascara: o.mascara?.forma ? { ...o.mascara } : null,
                             x: r3(o.x), y: r3(o.y), escala: r3(o.escala), opacidade: r3(o.opacidade), rot: r3(o.rot || 0),
-                            ruido: o.ruido || 0, voz: !!o.voz, zumbido: !!o.zumbido, sem_fundo: !!o.sem_fundo,
+                            ruido: o.ruido || 0, voz: !!o.voz, zumbido: !!o.zumbido, efeito_voz: o.efeito_voz || null, sem_fundo: !!o.sem_fundo,
                             kf: (o.kf || []).map((p) => ({ ...p })) })),
     formato: ev.formato, preenchimento: ev.preenchimento,
     enquadramento: { ...ev.enq }, cor: clonar(ev.cor), resolucao: ev.resolucao, exportar: { ...ev.exportar },
@@ -5606,6 +6258,8 @@
   function receber(e) {
     switch (e.tipo) {
       case "edicao_falas": receberFalas(e); break;
+      case "edicao_batidas": receberBatidas(e); break;
+      case "edicao_reverso": receberReverso(e); break;
       case "edicao_midia": {
         const f = ev.fontes[e.fonte];
         if (!f) {                      // chegou antes do registro: guarda p/ registrarFonte
@@ -6091,5 +6745,5 @@
     } catch { /* ok */ }
   }
 
-  window.atelieVideo = { receber, abrirRecente, aoConectar, importarCaminhos, estadoKit, aplicarKit, status, temVideo: () => !$("av-editor").hidden, temMudancas: () => ev.mudou, ocupado: () => ev.exportando, _ev: ev, projeto, _redesenhar: () => { desenharLinha(); mostrarQuadro(); desenharInspetor(); }, _shorts: () => shorts.map((s) => projetoDoShort(s, true, true, true)) };
+  window.atelieVideo = { receber, abrirRecente, aoConectar, importarCaminhos, estadoKit, aplicarKit, status, temVideo: () => !$("av-editor").hidden, temMudancas: () => ev.mudou, ocupado: () => ev.exportando, _ev: ev, projeto, _redesenhar: () => { desenharLinha(); mostrarQuadro(); desenharInspetor(); }, _shorts: () => shorts.map((s) => projetoDoShort(s, true, true, true)), _short: (a, b) => projetoDoShort({ a, b }, false, false, false) };
 })();

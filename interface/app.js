@@ -2677,7 +2677,7 @@ function receberAtualizacao(e) {
 $("atu-pular").addEventListener("click", () => { api?.atualizacao_pular?.(atualizacao?.versao); $("menu-atualizacao").hidden = true; });
 
 /* ======================================================= sobre e apoio ao projeto */
-const SOBRE_ENSAIO = { versao: "2.4.0", autor: "Daniel Alves Fernandes · GGPD", licenca: "GPL-3.0",
+const SOBRE_ENSAIO = { versao: "2.5.0", autor: "Daniel Alves Fernandes · GGPD", licenca: "GPL-3.0",
   site: "https://ggpd.com.br/gg-tic", codigo: "https://github.com/srfernandes777-pixel/gg-tic",
   doacao: "https://link.mercadopago.com.br/apoieggpdeducacao", atualizacao_auto: true };
 let sobre = SOBRE_ENSAIO;
@@ -3351,6 +3351,26 @@ function criarApiDeEnsaio() {
       legenda: { estilo_id: "filosofico", karaoke: "atual", animacao: "desfoque", cor_destaque: "#7FD1B9", posicao: 12, ritmo: "ensaio" },
       video: { cor: { contraste: 22, saturacao: -18, temperatura: 12, vinheta: 45 }, formato: "original", ritmo: "ensaio" } }),
     // ensaio: as falas do vídeo de exemplo (30 s), com hesitações e as mesmas pausas dos marcadores
+    edicao_reverso: async (fid, ini, fim) => {        // ensaio: finge inverter (a "cópia" é o mesmo vídeo)
+      let v = 0;
+      const id = setInterval(() => {
+        v = Math.min(1, v + 0.25);
+        app.receber({ tipo: "edicao_reverso", etapa: "progresso", origem: fid, valor: v });
+        if (v >= 1) {
+          clearInterval(id);
+          const f = window.atelieVideo?._ev?.fontes?.[fid] || {};
+          app.receber({ tipo: "edicao_reverso", etapa: "fim", ok: true, origem: fid, ini, fim,
+            fonte: { ...f, id: fid + "r", nome: (f.nome || "video") + " (ao contrário)", info: { ...(f.info || {}), duracao: fim - ini } } });
+        }
+      }, 150);
+      return { ok: true };
+    },
+    edicao_reverso_cancelar: async () => {},
+    edicao_batidas: async (fid) => {           // ensaio: 120 BPM, o "1" a cada 4
+      await new Promise((r) => setTimeout(r, 400));
+      const tempos = []; for (let t = 0.25; t < 600; t += 0.5) tempos.push(+t.toFixed(3));
+      return { pronto: true, fonte: fid, bpm: 120, batidas: tempos, fortes: tempos.filter((_, i) => i % 4 === 0) };
+    },
     edicao_falas: async (fid, modelo, soCache) => {
       const frases = [[0.4, "Toda história começa no silêncio, antes da primeira palavra."],
         [4.8, "É, hã, a gente às vezes tem pressa de preencher esse espaço."], [8.6, "Mas o silêncio também conta coisas."],
@@ -3410,11 +3430,11 @@ function criarApiDeEnsaio() {
     },
     edicao_procurar_fonte: async () => null,
     // ----- Fase M (ensaio)
-    versao: async () => "2.4.0",
+    versao: async () => "2.5.0",
     atualizacao_verificar: async (forcar) => location.search.includes("atualizacao")
-      ? { atual: "2.4.0", configurado: true, nova: true, versao: "2.5.0", data: "2027-02-15", url: "https://exemplo.com/GG-TIC.exe",
+      ? { atual: "2.5.0", configurado: true, nova: true, versao: "2.6.0", data: "2027-03-15", url: "https://exemplo.com/GG-TIC.exe",
           notas: "Exemplo de aviso de versão nova (modo de ensaio).", instalavel: true }
-      : { atual: "2.4.0", configurado: false, nova: false },
+      : { atual: "2.5.0", configurado: false, nova: false },
     atualizacao_pular: async () => {},
     atualizacao_baixar: async () => {
       let feito = 0; const total = 187 * 1048576;
@@ -3422,7 +3442,7 @@ function criarApiDeEnsaio() {
       window._ensaioAtu = setInterval(() => {
         feito = Math.min(total, feito + total / 25);
         app.receber({ tipo: "atualizacao_progresso", feito, total });
-        if (feito >= total) { clearInterval(window._ensaioAtu); app.receber({ tipo: "atualizacao_pronta", ok: true, versao: "2.5.0" }); }
+        if (feito >= total) { clearInterval(window._ensaioAtu); app.receber({ tipo: "atualizacao_pronta", ok: true, versao: "2.6.0" }); }
       }, 120);
       return { ok: true };
     },

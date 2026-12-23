@@ -256,7 +256,7 @@ def filtros_sobre(o: dict, largura: int, altura: int, maior: float) -> tuple[lis
         d = _par(math.hypot(w, h) + 2)
         a = expressao(kf, "rot", "t", 0, math.pi / 180) if varia(kf, "rot") else \
             f"{math.radians(kf[0]['rot'] if kf else o.get('rot', 0)):.6f}"
-        filtros.append(f"rotate=a='{a}':ow={d}:oh={d}:c=none")
+        filtros.append(f"rotate=a='{a}':ow={d}:oh={d}:c=black@0")
     if varia(kf, "opacidade"):
         op = expressao(kf, "opacidade", "T")
         filtros.append(f"geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='alpha(X,Y)*({op})'")
@@ -264,3 +264,128 @@ def filtros_sobre(o: dict, largura: int, altura: int, maior: float) -> tuple[lis
         op = kf[0]["opacidade"] if kf else o.get("opacidade", 1)
         filtros.append(f"colorchannelmixer=aa={op:.3f}")
     return filtros, ""
+
+
+# ---------------------------------------------------------------- animação de entrada e saída (v2.4.1)
+# Como no CapCut: um modelo pronto que mexe no clipe só no começo (entrada) ou no fim (saída), POR CIMA
+# dos keyframes: soma na posição e no giro, multiplica o tamanho e a opacidade. A saída é a entrada ao
+# contrário. As mesmas contas existem em interface/video.js (ANIMACOES_CLIPE) — precisam dar o mesmo.
+def _suave(e: float) -> float:
+    return 1 - (1 - e) ** 3
+
+
+def _volta(e: float) -> float:                      # passa um pouco do ponto e volta (quicar)
+    k = 1.70158
+    return 1 + (k + 1) * (e - 1) ** 3 + k * (e - 1) ** 2
+
+
+def _pulo(e: float) -> float:                       # cai e quica no chão
+    n, d = 7.5625, 2.75
+    if e < 1 / d:
+        return n * e * e
+    if e < 2 / d:
+        e -= 1.5 / d
+        return n * e * e + 0.75
+    if e < 2.5 / d:
+        e -= 2.25 / d
+        return n * e * e + 0.9375
+    e -= 2.625 / d
+    return n * e * e + 0.984375
+
+
+def delta_animacao(tipo: str, e: float) -> dict:
+    """e = 0 no começo da entrada, 1 quando o clipe chega ao normal. Devolve dx, dy, s, r, o."""
+    e = min(1.0, max(0.0, e))
+    q = _suave(e)
+    d = {"dx": 0.0, "dy": 0.0, "s": 1.0, "r": 0.0, "o": 1.0}
+    if tipo == "surgir":
+        d["o"] = e
+    elif tipo == "aproximar":
+        d["s"], d["o"] = 0.6 + 0.4 * q, min(1.0, e * 2)
+    elif tipo == "afastar":
+        d["s"], d["o"] = 1.35 - 0.35 * q, min(1.0, e * 2)
+    elif tipo == "esquerda":
+        d["dx"] = -(1 - q)
+    elif tipo == "direita":
+        d["dx"] = 1 - q
+    elif tipo == "cima":
+        d["dy"] = -(1 - q)
+    elif tipo == "baixo":
+        d["dy"] = 1 - q
+    elif tipo == "girar":
+        d["r"], d["s"], d["o"] = -200 * (1 - q), 0.3 + 0.7 * q, min(1.0, e * 2)
+    elif tipo == "quicar":
+        d["s"], d["o"] = max(0.02, _volta(e)), min(1.0, e * 3)
+    elif tipo == "cair":
+        d["dy"] = -(1 - _pulo(e)) * 0.8
+    elif tipo == "balancar":
+        d["r"], d["s"], d["o"] = 18 * math.sin(e * math.pi * 3) * (1 - e), 0.85 + 0.15 * q, min(1.0, e * 3)
+    return d
+
+
+TIPOS_ANIMACAO = ("surgir", "aproximar", "afastar", "esquerda", "direita", "cima", "baixo",
+                  "girar", "quicar", "cair", "balancar")
+
+
+def normalizar_animacao(a, duracao: float) -> dict | None:
+    if not isinstance(a, dict):
+        return None
+    saida = {}
+    for lado in ("entrada", "saida"):
+        x = a.get(lado)
+        if isinstance(x, dict) and x.get("tipo") in TIPOS_ANIMACAO:
+            saida[lado] = {"tipo": x["tipo"], "dur": round(_num(x.get("dur"), 0.5, 0.1, max(0.1, min(3.0, duracao / 2))), 3)}
+    return saida or None
+
+
+def animacao_em(anim: dict, u: float, duracao: float) -> dict:
+    """O efeito somado da entrada e da saída no instante u do clipe."""
+    d = {"dx": 0.0, "dy": 0.0, "s": 1.0, "r": 0.0, "o": 1.0}
+    for lado in ("entrada", "saida"):
+        x = (anim or {}).get(lado)
+        if not x:
+            continue
+        if lado == "entrada" and u < x["dur"]:
+            k = delta_animacao(x["tipo"], u / x["dur"])
+        elif lado == "saida" and u > duracao - x["dur"]:
+            k = delta_animacao(x["tipo"], (duracao - u) / x["dur"])
+        else:
+            continue
+        d["dx"] += k["dx"]; d["dy"] += k["dy"]; d["r"] += k["r"]; d["s"] *= k["s"]; d["o"] *= k["o"]
+    return d
+
+
+def kf_com_animacao(kf: list[dict], anim: dict | None, duracao: float, passo: float = 1 / 24) -> list[dict]:
+    """Junta a animação de entrada/saída aos keyframes do clipe: nas janelas da animação, pontos a cada
+    1/24 s (o caminho fica igual ao da prévia); fora delas, os pontos originais."""
+    if not anim:
+        return kf
+    base = kf if kf else [dict(PADRAO_V1, t=0.0, curva="linear")]
+    janelas = []
+    if anim.get("entrada"):
+        janelas.append((0.0, anim["entrada"]["dur"]))
+    if anim.get("saida"):
+        janelas.append((duracao - anim["saida"]["dur"], duracao))
+    dentro = lambda t: any(a - 1e-6 <= t <= b + 1e-6 for a, b in janelas)
+    tempos = {round(p["t"], 4) for p in base if not dentro(p["t"])} | {0.0, round(duracao, 4)}
+    for a, b in janelas:
+        n = max(8, int(math.ceil((b - a) / passo)))
+        tempos |= {round(a + (b - a) * i / n, 4) for i in range(n + 1)}
+    pontos = []
+    por_t = {round(p["t"], 4): p for p in base}
+    for t in sorted(tempos):
+        v = {k: valor_em(base, k, t) for k in CAMPOS_V1}
+        d = animacao_em(anim, t, duracao)
+        lim = LIMITES_V1
+        ponto = {"t": t,
+                 "x": min(lim["x"][1], max(lim["x"][0], v["x"] + d["dx"])),
+                 "y": min(lim["y"][1], max(lim["y"][0], v["y"] + d["dy"])),
+                 "escala": min(lim["escala"][1], max(lim["escala"][0], v["escala"] * d["s"])),
+                 "rot": v["rot"] + d["r"],
+                 "opacidade": min(1.0, max(0.0, v["opacidade"] * d["o"])),
+                 "vol": v["vol"]}
+        orig = por_t.get(t)
+        ponto["curva"] = orig.get("curva", "linear") if (orig and not dentro(t)) else "linear"
+        ponto["suave"] = ponto["curva"] != "linear"
+        pontos.append(ponto)
+    return pontos

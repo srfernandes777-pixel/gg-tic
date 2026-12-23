@@ -69,9 +69,9 @@
        O "?v=" é só uma segunda proteção contra CSS/JS velho no cache: o main.py já apaga
        o cache da janela sozinho sempre que algum arquivo da interface muda. Pode deixar
        igual à VERSAO de legendas/config.py. -->
-  <link rel="stylesheet" href="fontes/fontes.css?v=2.4.0">
-  <link rel="stylesheet" href="estilo.css?v=2.4.0">
-  <link rel="stylesheet" href="video.css?v=2.4.0">
+  <link rel="stylesheet" href="fontes/fontes.css?v=2.5.0">
+  <link rel="stylesheet" href="estilo.css?v=2.5.0">
+  <link rel="stylesheet" href="video.css?v=2.5.0">
 </head>
 <!-- A classe do <body> diz em que fase estamos: preparar, transcrevendo, revisar, finalizando -->
 <body class="fase-preparar">
@@ -453,6 +453,7 @@
               <canvas id="av-fundo" class="av-fundo"></canvas>
               <div id="av-base"></div>
               <div id="av-veu" class="av-veu"></div>
+              <canvas id="av-trans-palco" class="av-trans-palco" hidden></canvas>   <!-- a transição desenhada igual ao FFmpeg -->
             </div>
             <div id="av-sobre"></div>
           </div>
@@ -1325,9 +1326,9 @@
   <div id="selo-ensaio" class="selo-ensaio" hidden>modo de ensaio</div>
 
   <!-- ?v= = versão do programa (cache-busting; ver o comentário no <head>) -->
-  <script src="app.js?v=2.4.0"></script>
-  <script src="transicoes.js?v=2.4.0"></script>
-  <script src="video.js?v=2.4.0"></script>
-  <script src="tutorial.js?v=2.4.0"></script>
+  <script src="app.js?v=2.5.0"></script>
+  <script src="transicoes.js?v=2.5.0"></script>
+  <script src="video.js?v=2.5.0"></script>
+  <script src="tutorial.js?v=2.5.0"></script>
 </body>
 </html>
