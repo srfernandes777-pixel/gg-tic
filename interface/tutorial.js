@@ -17,7 +17,7 @@
     menu: [
       { alvo: ".cartoes-modo", titulo: "Dois ateliês", texto: "Legendas transcreve com o Whisper, revisa e queima a legenda. Vídeo corta, monta, dá cor, som e efeitos. Clique num cartão (ou aperte 1 ou 2)." },
       { alvo: "#menu-recentes", titulo: "Recentes", texto: "Os últimos projetos e vídeos que você abriu. Um clique e você volta de onde parou." },
-      { alvo: "#recursos", titulo: "Seu computador agora", texto: "Uso de CPU, placa de vídeo e memória. O ⚙ liga o modo leve para PCs mais fracos, e o ? abre este tutorial na tela em que você estiver." },
+      { alvo: "#recursos", titulo: "Seu computador agora", texto: "Uso de CPU, placa de vídeo e memória. A engrenagem liga o modo leve para PCs mais fracos, e o ? abre este tutorial na tela em que você estiver." },
       { alvo: ".menu-links", titulo: "Plugins e versão", texto: "Plugins trazem estilos, cores e presets prontos. Clicando na versão, o GG-TIC procura uma atualização no site." },
     ],
     legendas: [
@@ -26,21 +26,21 @@
       { alvo: "#grupo-modelo", titulo: "2. A escuta", texto: "O modelo do Whisper: maior entende melhor, mas demora mais. Em \"gerenciar\" você baixa outros e vê quanto cada um leva neste PC." },
       { alvo: "#vocabulario", titulo: "Vocabulário", texto: "Nomes e termos que o Whisper costuma errar (Kratos, Nietzsche…). Ele passa a acertar." },
       { alvo: "#grupo-plataforma", titulo: "3. Modelos prontos", texto: "Um clique ajusta tudo para YouTube, Shorts, TikTok ou Reels: estilo, altura, karaokê, animação e saída." },
-      { alvo: "#grupo-estilo", titulo: "Estilo da legenda", texto: "Escolha o visual. \"✎ personalizar\" abre o editor (cores, caixa, MAIÚSCULAS) e \"biblioteca\" traz estilos prontos." },
+      { alvo: "#grupo-estilo", titulo: "Estilo da legenda", texto: "Escolha o visual. \"personalizar\" abre o editor (cores, caixa, MAIÚSCULAS) e \"biblioteca\" traz estilos prontos." },
       { alvo: "#btn-principal", titulo: "Começar", texto: "Transcrever! Depois você revisa fala por fala, com prévia ao vivo, corretor ortográfico e Ctrl+Z para tudo." },
-      { alvo: "#painel-revisao", titulo: "Revisão", texto: "Clique numa fala para editar. Ctrl+Enter divide, Alt+↑ junta, Ctrl+B destaca uma palavra. 🌐 Traduzir faz outra versão da legenda." },
+      { alvo: "#painel-revisao", titulo: "Revisão", texto: "Clique numa fala para editar. Ctrl+Enter divide, Alt+↑ junta, Ctrl+B destaca uma palavra. Traduzir faz outra versão da legenda." },
     ],
     videoVazio: [
       { alvo: "#av-abrir", titulo: "Abra um vídeo", texto: "O primeiro vídeo vira a base do projeto. Depois você soma outros vídeos, fotos, logos e músicas." },
       { alvo: "#av-abrir-projeto-2", titulo: "…ou um projeto", texto: "Projetos (.ggtic) guardam tudo o que você fez. Se o programa fechar, o rascunho automático oferece continuar." },
     ],
     video: [
-      { alvo: "#av-palco-area", titulo: "O palco", texto: "A prévia. Arraste sobreposições e textos aqui; a bolinha muda o tamanho. ⛶ abre em tela cheia." },
+      { alvo: "#av-palco-area", titulo: "O palco", texto: "A prévia. Arraste sobreposições e textos aqui; a bolinha muda o tamanho. O botão do canto abre em tela cheia." },
       { alvo: ".av-abas", titulo: "As abas", texto: "Mídia (seus arquivos), Clipe (tudo do item escolhido: tempo, câmera, animação, IA), Som, Formato, Cor e Capa." },
       { alvo: "#av-linha", titulo: "A linha do tempo", texto: "Vídeo 1 é a sequência; por cima ficam logos e vídeos; embaixo, o som e a música. Arraste para mudar a ordem, puxe as bordas para cortar." },
       { alvo: ".av-ferramentas", titulo: "Ferramentas", texto: "Dividir (S), transição (T), texto, desfoque, congelar (F), marcador (M), 🎙 narração e 📊 medidores. Segure A ou D para andar com a agulha." },
-      { alvo: "#av-versoes", titulo: "Salvar e versões", texto: "Ctrl+S salva o projeto. Cada salvamento guarda uma versão, e ⟲ Versões volta a qualquer uma." },
-      { alvo: "#av-abrir-exportar", titulo: "Exportar", texto: "Este botão abre o cartão de exportar. Sai o vídeo final, em segundo plano: você continua editando. ⚙ escolhe YouTube, Shorts, WhatsApp ou os seus presets." },
+      { alvo: "#av-versoes", titulo: "Salvar e versões", texto: "Ctrl+S salva o projeto. Cada salvamento guarda uma versão, e o relógio (Versões) volta a qualquer uma." },
+      { alvo: "#av-abrir-exportar", titulo: "Exportar", texto: "Este botão abre o cartão de exportar. Sai o vídeo final, em segundo plano: você continua editando. A engrenagem escolhe YouTube, Shorts, WhatsApp ou os seus presets." },
     ],
   };
 
@@ -73,7 +73,7 @@
       $("tut-titulo").textContent = p.titulo;
       $("tut-texto").textContent = p.texto;
       $("tut-voltar").disabled = atual === 0;
-      $("tut-proximo").textContent = atual === passos.length - 1 ? "Entendi ✓" : "Próximo →";
+      $("tut-proximo").textContent = atual === passos.length - 1 ? "Entendi" : "Próximo →";
       // o cartão vai para baixo do alvo; se não couber, para cima; se não, ao lado
       const c = $("tut-cartao"), cw = c.offsetWidth, ch = c.offsetHeight, W = innerWidth, H = innerHeight;
       let x = Math.min(Math.max(12, r.left), W - cw - 12), y = r.bottom + 16;

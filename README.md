@@ -21,8 +21,9 @@ O GG-TIC tem dois ateliês:
   ao lado, dar estilo, karaokê e animação, traduzir, e salvar em `.srt`, `.ass` e `.txt` ou queimar
   no vídeo (inclusive 2K e 4K, pela placa de vídeo). Faz vários vídeos em lote.
 - **Vídeo:** editor com linha do tempo de várias faixas: cortes, formato para Shorts e Reels, cor,
-  texto, transições, keyframes, zoom, redução de ruído, narração, capa, remover fundo e borrar rostos
-  com IA local.
+  texto, 58 transições, keyframes, curva de velocidade, camadas, som separado da imagem, trocar o som pelo
+  de outro vídeo, redução de ruído, narração, capa, remover fundo e borrar rostos com IA local. Exporta em
+  MP4, MOV, MKV, AVI, WebM, GIF, MP3 e WAV.
 
 **Os seus vídeos nunca saem do seu computador.** Sem conta, sem anúncios, sem estatísticas de uso.
 

@@ -1,6 +1,8 @@
-customtkinter
-faster-whisper>=1.1   # 1.1+ tem "hotwords" (a caixa de vocabulário)
-srt
-numpy
-pywebview
-psutil         # indicador de CPU e RAM (opcional: sem ele o Windows responde)
+# Versões fixas: são as testadas com esta versão do GG-TIC (Python 3.12, Windows).
+# Para atualizar uma biblioteca, mude o número aqui, rode "python -m testes" e só então publique.
+faster-whisper==1.2.1   # 1.1+ tem "hotwords" (a caixa de vocabulário)
+ctranslate2==4.9.2      # o motor do Whisper (vem com o faster-whisper; fixado para não mudar sozinho)
+srt==3.5.3
+numpy==2.5.3
+pywebview==6.2.1
+psutil==7.2.2           # indicador de CPU e RAM (opcional: sem ele o Windows responde)

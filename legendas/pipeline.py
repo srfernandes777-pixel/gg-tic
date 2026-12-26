@@ -20,7 +20,7 @@ from typing import Callable
 
 import srt
 
-from . import config, erros, estilos, ffmpeg_utils, hardware, modelos, texto, trabalhador, vocabulario
+from . import blindagem, config, erros, estilos, ffmpeg_utils, hardware, modelos, texto, trabalhador, vocabulario
 from .erros import ProblemaConhecido
 
 
@@ -186,7 +186,7 @@ def transcrever(
 
         # Cópia de segurança: se o programa fechar durante a revisão, nada se perde
         srt_bruto = video.with_suffix(".srt")
-        srt_bruto.write_text(srt.compose(legendas), encoding="utf-8")
+        _gravar_texto(srt_bruto, srt.compose(legendas))
         log(f"Transcrição salva (ainda sem suas correções) em: {srt_bruto}")
         registro.info("Transcrição concluída: %d legendas", len(legendas))
 
@@ -195,6 +195,17 @@ def transcrever(
 
     finally:
         audio_temp.unlink(missing_ok=True)
+
+
+def _gravar_texto(alvo: Path, conteudo: str, encoding: str = "utf-8") -> None:
+    """v2.5.1: grava de uma vez (nunca fica pela metade) e, se já havia um arquivo DIFERENTE com esse nome
+    (por exemplo, a legenda que você revisou antes de transcrever de novo), guarda ele como "<nome>.bak"."""
+    try:
+        igual = alvo.is_file() and alvo.read_bytes() == conteudo.encode(encoding)
+    except OSError:
+        igual = False
+    if not igual:
+        blindagem.gravar_atomico(alvo, conteudo, encoding=encoding, copia=True)
 
 
 # =================================================================== etapa 2
@@ -237,19 +248,19 @@ def finalizar(
             for i, f in enumerate(falas_ok)
         ]
         alvo = base.with_name(base.name + ".srt")
-        alvo.write_text(srt.compose(legendas), encoding="utf-8")
+        _gravar_texto(alvo, srt.compose(legendas))
         salvos.append(alvo)
         log(f"Legenda .srt (para o YouTube) salva em: {alvo}")
 
     if "ass" in arquivos:
         alvo = base.with_name(base.name + ".ass")
-        alvo.write_text(gerar_ass_final(), encoding="utf-8-sig")
+        _gravar_texto(alvo, gerar_ass_final(), "utf-8-sig")
         salvos.append(alvo)
         log(f"Legenda .ass (com estilo{' e karaokê' if karaoke else ''}) salva em: {alvo}")
 
     if "txt" in arquivos:
         alvo = base.with_name(f"{base.name}_transcricao.txt")
-        alvo.write_text(estilos.limpar_marcas(transcricao_limpa(falas_ok)), encoding="utf-8")
+        _gravar_texto(alvo, estilos.limpar_marcas(transcricao_limpa(falas_ok)))
         salvos.append(alvo)
         log(f"Transcrição limpa (.txt) salva em: {alvo}")
 
@@ -261,7 +272,15 @@ def finalizar(
         return salvos
 
     # --------------------------------------------------- vídeo com legenda
-    video_saida = base.with_name(f"{base.name}_legendado{video.suffix}")
+    # v2.5.1: o vídeo legendado é H.264/H.265, que não cabe em .webm (nem em .avi, .flv, .wmv…): esses
+    # saem em .mp4, com o som convertido para AAC quando o original não serve no MP4
+    sufixo = video.suffix.lower()
+    if sufixo in (".mp4", ".mov", ".m4v", ".mkv"):
+        video_saida, audio_args = base.with_name(f"{base.name}_legendado{video.suffix}"), ["-c:a", "copy"]
+    else:
+        video_saida = base.with_name(f"{base.name}_legendado.mp4")
+        audio_args = ["-c:a", "copy"] if (info.get("codec_audio") or "") in ("aac", "mp3") else ["-c:a", "aac", "-b:a", "192k"]
+        log(f"O formato {sufixo} não aceita este tipo de vídeo: o legendado sai em .mp4.")
     duracao = info["duracao"]
     conteudo_ass = gerar_ass_final()
     verificar_espaco(video, video_saida)
@@ -290,6 +309,7 @@ def finalizar(
             ao_progresso=lambda f: progresso(f, f"Queimando a legenda {onde}… {int(f * 100)}%{relogio.restante(f)}"),
             foi_cancelado=foi_cancelado,
             filtro_antes=filtro_antes,
+            audio=audio_args,
         )
 
     try:

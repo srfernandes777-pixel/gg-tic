@@ -40,15 +40,18 @@ class _Entregador(BaseHTTPRequestHandler):
         inicio, fim = 0, tamanho - 1
         faixa = self.headers.get("Range")
         if faixa and faixa.startswith("bytes="):
-            a, _, b = faixa[6:].split(",")[0].partition("-")
+            a, _, b = faixa[6:].split(",")[0].strip().partition("-")
             try:
                 if a:
                     inicio = int(a)
                     fim = int(b) if b else tamanho - 1
                 else:                                # "bytes=-500": os últimos 500
                     inicio = max(0, tamanho - int(b))
+                if inicio < 0 or fim < 0:
+                    raise ValueError
             except ValueError:
-                pass
+                faixa, inicio, fim = None, 0, tamanho - 1   # pedido malformado: ignora e manda o arquivo todo (200)
+        if faixa and faixa.startswith("bytes="):
             fim = min(fim, tamanho - 1)
             if inicio > fim:
                 self.send_response(416)

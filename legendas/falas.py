@@ -34,15 +34,27 @@ def _pasta() -> Path:
     return pasta
 
 
-def arquivo_cache(caminho: Path, modelo: str) -> Path:
+def arquivo_cache(caminho: Path, modelo: str, idioma: str | None = None, termos: list[str] | None = None,
+                  antigo: bool = False) -> Path:
+    """v2.5.1: o idioma e o vocabulário entram na chave (antes, pedir em inglês, ou com termos novos,
+    devolvia a transcrição guardada em português). antigo=True: a chave das versões anteriores."""
     st = caminho.stat()
-    marca = hashlib.sha1(f"{caminho}|{st.st_size}|{st.st_mtime}|{modelo}".encode()).hexdigest()[:16]
+    base = f"{caminho}|{st.st_size}|{st.st_mtime}|{modelo}"
+    if not antigo:
+        lista = sorted({" ".join(str(t).split()).lower() for t in (termos or []) if str(t).strip()})
+        base += f"|{idioma or 'auto'}|{hashlib.sha1(chr(10).join(lista).encode()).hexdigest()[:12]}"
+    marca = hashlib.sha1(base.encode()).hexdigest()[:16]
     return _pasta() / f"falas_{marca}.json"
 
 
-def em_cache(caminho: Path, modelo: str) -> dict | None:
+def em_cache(caminho: Path, modelo: str, idioma: str | None = None, termos: list[str] | None = None,
+             aceitar_antigo: bool = False) -> dict | None:
+    """aceitar_antigo: só para MOSTRAR o que já existe (abrir um projeto); um pedido novo nunca usa."""
     try:
-        return blindagem.ler_json_seguro(arquivo_cache(caminho, modelo), None)
+        r = blindagem.ler_json_seguro(arquivo_cache(caminho, modelo, idioma, termos), None)
+        if r is None and aceitar_antigo:
+            r = blindagem.ler_json_seguro(arquivo_cache(caminho, modelo, antigo=True), None)
+        return r
     except Exception:                                     # noqa: BLE001
         return None
 
@@ -51,7 +63,7 @@ def transcrever(caminho: Path, duracao: float, modelo: str, idioma: str | None,
                 ao_progresso: Callable[[float, str], None], foi_cancelado: Callable[[], bool],
                 termos: list[str] | None = None) -> dict:
     """{"modelo", "idioma", "palavras": [[ini, fim, texto], ...]} (tempos do arquivo, em segundos)."""
-    pronto = em_cache(caminho, modelo)
+    pronto = em_cache(caminho, modelo, idioma, termos)
     if pronto and isinstance(pronto.get("palavras"), list):
         return pronto
     audio = _pasta() / f".audio_{hashlib.sha1(str(caminho).encode()).hexdigest()[:10]}_16k.wav"
@@ -89,7 +101,7 @@ def transcrever(caminho: Path, duracao: float, modelo: str, idioma: str | None,
         except trabalhador.Interrompido:
             raise Cancelado()
         resultado = {"modelo": modelo, "idioma": idioma_achado[0], "palavras": palavras}
-        blindagem.gravar_json(arquivo_cache(caminho, modelo), resultado)
+        blindagem.gravar_json(arquivo_cache(caminho, modelo, idioma, termos), resultado)
         registro.info("Falas de %s: %d palavras (%s)", caminho.name, len(palavras), modelo)
         return resultado
     finally:

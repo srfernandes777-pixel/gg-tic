@@ -1,3 +1,175 @@
+# Versão 2.5.1 — Vídeo e áudio separados, camadas, trocar o som por outro vídeo, 8 formatos para exportar e exportação muito mais rápida
+
+## Novidades
+
+- **Vídeo e áudio separados**: "Separar o som" (tecla U, botão na barra ou botão direito) põe o som num clipe próprio na
+  faixa Áudio, que se move, corta e apaga sozinho; "Juntar" devolve. Dá para excluir só o vídeo ou só o áudio, de um clipe,
+  dos escolhidos ou de todos. Clicar no som e apertar Delete tira só o som.
+- **Camadas**: arraste um vídeo para cima (vira sobreposição) ou para baixo (volta ao Vídeo 1), e mude a ordem entre as camadas.
+- **Segundo vídeo com as alças do primeiro**: cantos, lados (esticar) e giro, com ímã no centro e nas bordas do quadro.
+- **Altura de cada faixa**: arraste o risquinho embaixo do nome; duplo clique volta ao normal.
+- **Olhinho** em cada camada (e o alto-falante no Áudio e na Música): o escondido não aparece na prévia nem no arquivo final.
+- **Espaços** (tecla G): cortes podem ficar longe um do outro; o vazio sai preto. Excluir um corte não muda mais o zoom da linha.
+- **Importar** com botões para vídeo, imagem e áudio, e mais formatos aceitos (WMV, MPG, TS, MTS, 3GP, GIF, AIFF…).
+- **Exportar em MP4, MOV, MKV, AVI, WebM, GIF, MP3 e WAV**: o tipo fica ao lado do nome do arquivo.
+- **Trocar o som do vídeo** (ateliê de Vídeo, aba Som): a imagem de um vídeo com o som de outro, para quando o
+  vídeo restaurado ficou com o áudio ruim e o antigo tem o bom. O GG-TIC compara os dois sons e encaixa sozinho,
+  corrige a diferença de velocidade (24 e 25 quadros, por exemplo) e avisa onde os vídeos não batem. Antes de
+  gravar dá para ouvir, comparar com o som de antes e acertar na mão. A cópia fica ao lado do original com a mesma
+  imagem, sem recomprimir, e o som novo acompanha todos os cortes.
+- **Você escolhe o nome do vídeo exportado.** O cartão "Exportar" ganhou o campo **Nome** (já vem
+  preenchido com o nome do projeto, ou "<vídeo>_editado"). Enter exporta. Caracteres que o Windows não
+  aceita são tirados na hora, e se já existir um arquivo com esse nome o GG-TIC acrescenta " 2" (nunca
+  apaga o que você tem). O nome fica guardado no projeto.
+- **Mudar a duração direto na linha do tempo:** puxe uma das bordas da marca dourada para alongar ou
+  encurtar (pelos dois lados, no meio do corte), sem abrir a janela das transições. Ctrl+Z desfaz.
+- **Exportar: escolha "Codificar com"** (em Personalizado): automático (a placa de vídeo, se houver, e o
+  processador se ela recusar), a placa (com o nome dela) ou o processador. No fim, o aviso diz qual foi usado
+  ("Pronto em 2:10 · pela placa de vídeo (Radeon RX 580)").
+- **Abrir legendas .ass/.ssa** (do Aegisub, de fansub, de outros editores). Karaokê com `{\k}` já vem
+  com o tempo de cada palavra. E o **.srt ficou tolerante**: um bloco quebrado no meio (tempo errado,
+  número ou linha em branco faltando) é pulado sem levar junto as falas seguintes.
+- **Corte dentro da mesma cena**: se o vídeo só foi dividido (ou perdeu um pedacinho), a janela das transições
+  avisa que os dois lados são quase a mesma imagem e apaga as que não aparecem ali ou fazem a cena se repetir.
+- **Cursores novos do Daniel** (os 15), uns 25% menores que os anteriores; as setas de redimensionar
+  (↕ ↔ ⤡ ⤢) e o cursor de texto ficaram mais finos, e as mãos menores.
+- **Ícones desenhados no programa todo**: engrenagem, ajuda, versões, atalhos, tela cheia, voltar, adicionar,
+  texto, ritmos (Corte curto, Tutorial, Ensaio), filtros de "Seus trabalhos", personalizar/novo estilo,
+  traduzir, narração/música/sem som, seguir objeto… Saíram os símbolos de fonte e os emojis coloridos;
+  tudo agora tem o mesmo traço fino e dourado.
+- **Os ícones que faltavam**: todos os botões que ainda usavam símbolos de fonte ganharam ícone desenhado —
+  Cortar, Restaurar, Shorts, Capítulos, presets, tocar/pausar da tela cheia, efeitos de voz (cada um com o seu),
+  pontos de animação, curva, reverso, fila de vídeos, fechar e avisos.
+- **Abas do painel do Vídeo com ícone** (Mídia, Clipe, Som, Falas, Formato, Cor, Capa), nome embaixo e a aba
+  ativa iluminada.
+- **Medidor de uso (CPU/GPU/RAM) menor**.
+- **Faixas Texto e Sobreposição ficam finas quando vazias**: ao abrir um projeto, Vídeo 1 e Áudio já aparecem
+  sem rolar. Elas crescem sozinhas quando ganham um clipe.
+- **Perguntas no estilo do GG-TIC:** as caixas do sistema ("127.0.0.1 diz…") viraram janelas do programa,
+  com a pergunta como título, botões claros ("Baixar", "Abrir", "Excluir" em vermelho) e Enter/Esc.
+  Também o nome do marcador.
+- **Duplo clique volta ao normal:** na linha de transparência/volume do clipe (um clique simples
+  redesenhava a linha e o duplo clique se perdia) e nos controles do painel (Visível, Volume, Girar,
+  fades, Horizontal/Vertical…).
+- **Clipes mais evidentes na linha do tempo:** moldura clara com sombra de separação, um vão entre os
+  clipes e o nome numa etiqueta no canto.
+- **Avisos bons ("Transcrição finalizada", "Queima finalizada"…) vão para o canto de baixo**, menores, e somem
+  em 4,5 s; não cobrem mais a barra de cima nem a aba Revisão. Avisos de problema continuam no alto.
+- **Janela das transições**: as miniaturas se mexem assim que o mouse passa (antes a animação só era
+  ligada depois que os quadros dos seus clipes chegavam — em vídeos pesados parecia que só mexia
+  clicando). E a janela **se arrasta pelo título**; ela reabre onde você a deixou, e um duplo clique no
+  título a traz de volta para perto do corte. Íris e Quadro, parados, não aparecem mais pretos.
+
+## Mais rápido e mais estável
+
+- **Exportar com transições não enche mais a memória.** O FFmpeg guardava na memória, sem compactar, os quadros
+  de todos os próximos clipes (mais de 6 GB num vídeo de 3 minutos); o Windows passava a usar o disco e a
+  exportação ficava parada em 0% ou levava quase uma hora. Agora o som é lido à parte: cerca de 0,6 GB.
+- **Projetos com muitos cortes** (uns 50 a 70 ou mais) não esbarram mais no tamanho máximo de comando do Windows.
+- **Opacidade animada exporta ~7x mais rápido** (Vídeo 1 e Sobreposição), com a mesma imagem.
+- **A cópia leve da prévia** só usa o processador que sobrar: não disputa mais com a exportação.
+- **Fim de um redesenho em laço** da linha do tempo (a barra de rolagem aparecendo e sumindo), que gastava
+  processador e enchia o gg-tic.log de avisos repetidos.
+- **Transições no play**: o próximo clipe é preparado bem antes e no ponto certo (onde a transição começa, e não
+  no corte). Se um dos vídeos ainda não chegou, a prévia espera por ele (até 2,5 s) em vez de mostrar um quadro
+  errado, e o efeito não congela mais se um dos vídeos engasgar.
+- **Transições ainda mais leves na prévia**: a transição só é desenhada quando o vídeo traz um quadro novo
+  (tocando, a tela pede 60 desenhos por segundo, mas o vídeo só tem 24–30 quadros: num teste, caiu de
+  122 para 48 desenhos em 2 s); parado, não redesenha o que não mudou. E se o computador demorar para
+  desenhar enquanto toca, a resolução da prévia baixa um pouco e volta ao máximo quando você pausa.
+- **Transições muito mais leves, na prévia e na janela de escolha.** Agora elas são calculadas pela placa
+  de vídeo (WebGL), com as mesmas contas de antes (as mesmas do vídeo exportado). Antes, cada quadro da
+  prévia copiava a imagem dos dois clipes para a memória e calculava pixel por pixel — em vídeos longos e
+  pesados isso travava. Bônus: a prévia ficou mais nítida (até 1280 px de largura, antes 640). As 58
+  miniaturas da janela também usam a placa de vídeo. Em computadores sem WebGL, o jeito antigo continua
+  funcionando de reserva.
+- **Exportação parada em 0%**: o progresso agora também é contado pelos quadros prontos (antes dependia só do
+  tempo de saída do FFmpeg, que pode ficar em 0 por bastante tempo); a etapa de análise da estabilização
+  aparece no lugar do 0%; e, se o FFmpeg ficar 30 s sem avançar, as últimas mensagens dele vão para o
+  diagnóstico (gg-tic.log), para achar a causa.
+- **Vídeo pronto não é mais jogado fora**: se a placa derruba o FFmpeg só ao fechar, com o arquivo já inteiro, o
+  GG-TIC confere e aproveita. Antes ele apagava e refazia tudo pelo processador.
+
+## Correções
+
+- **Trabalho apagado não volta mais** (ateliê de Vídeo): quando você apaga o projeto da pasta ou tira da lista o
+  trabalho que estava aberto, o ateliê volta para a tela de abrir um vídeo. O salvamento automático não cria de novo
+  um projeto apagado, e o "Continuar de onde parou" dele também some. Pendrive ou HD desligado não conta como apagado.
+  O cartão do salvamento ganhou "Fechar este trabalho".
+- **Falas do projeto certo**: abrindo dois projetos seguidos, a aba Falas podia mostrar a transcrição do anterior.
+- **A armação de redimensionar acompanha a imagem** quando o palco muda (medidores, janela, divisa), e não aparece
+  mais na tela cheia. Um clipe reduzido ou deslocado também se ajusta na hora ao tamanho novo.
+- O aviso "Entrou na fila" só aparece quando há mesmo outra exportação na frente.
+- No editor de Legendas, a coluna de ajustes esmaece em cima quando você rola (dá para ver que há mais).
+- **Abrir pelos "Seus trabalhos" não pisca mais a tela "Abrir um vídeo"**: no lugar dela aparece só um
+  "Abrindo o seu trabalho…" discreto (que nem chega a aparecer quando a abertura é rápida).
+- **Segurança dos plugins** (correção do Daniel): o nome de um tom de cor vindo de plugin é mostrado
+  como texto; um nome com código HTML não roda mais nada ao clicar. Conferi os outros lugares onde
+  aparecem coisas de plugins (estilos, presets, vocabulários): todos já mostravam como texto.
+- **Salvar enquanto você edita**: se você mexe no projeto durante um salvamento, a mudança continua
+  marcada como não salva (e o rascunho dela é mantido). Antes ela ficava marcada como salva sem estar.
+- **Arquivo que sumiu não apaga mais os clipes.** Eles saem da linha do tempo e ficam guardados no
+  projeto, com o aviso "⚠ N clipes sem arquivo" no alto; achou o arquivo, eles voltam para o mesmo lugar.
+  Salvar de novo também não perde mais o caminho do arquivo que falta.
+- **Versões do projeto** feitas no mesmo segundo não se sobrescrevem mais.
+- **Preferências**: uma parte do programa gravando (ex.: atalhos) não apaga mais o que outra mudou no
+  meio do caminho (ex.: o modelo padrão).
+- **Legenda queimada em vídeo .webm** (ou .avi, .flv…): sai em .mp4, com o som convertido quando
+  precisa. Antes o FFmpeg recusava. O vídeo é gravado num arquivo ".parcial" e só troca no fim.
+- **Legendas que você já tinha não somem**: ao transcrever de novo ou finalizar, se já existia um
+  .srt/.ass/.txt diferente com o mesmo nome, ele é guardado como ".bak" (e a gravação é de uma vez).
+- **Cancelar funciona sempre**: antes, um passo do FFmpeg que não escrevia nada ignorava o cancelamento.
+- **Falas guardadas** (Vídeo → Falas): o idioma e o vocabulário agora contam; termos novos não devolvem
+  mais a transcrição antiga.
+- **Transição: a tela e o vídeo exportado usam o mesmo limite** (antes a tela parava em ~0,55 s num
+  clipe de 0,6 s, e a exportação aceitava 1 s).
+- **Rostos**: dois rostos próximos viram duas trilhas (antes um deles era descartado).
+- Projeto com uma fonte estragada (ex.: `"f1": null`) abre normalmente; pedido de vídeo malformado
+  ao servidor interno recebe o arquivo inteiro (200) em vez de um pedaço errado.
+- **"Voz mais clara" não abaixa mais uma narração forte.** O compressor antigo chegava a derrubar
+  5 dB de uma voz já alta. Agora a opção só levanta as partes baixas da fala (até +6 dB) e segura os
+  picos para não estourar; voz forte passa praticamente igual.
+- **Todo vídeo exportado sai com trilha de áudio**, mesmo que seja silêncio (vídeo mudo, só fotos). O
+  YouTube e alguns players tratam mal um MP4 sem áudio. Só sai sem se você escolher "sem áudio".
+- Botões × um pouco maiores e rodapé do menu com mais contraste.
+- **Apagar um clipe longo não dá mais um "super zoom" na linha do tempo.** O zoom agora segue o tamanho
+  dos segundos na tela: apagar o fim de um vídeo de uma hora deixa a linha mostrando o que sobrou (cabendo
+  na tela, se for curto), e a vista vai até a agulha. Antes parecia que o projeto tinha sumido.
+- **A transição fica entre os dois clipes, e eles não se mexem** (como nos editores profissionais).
+  Antes, pôr uma transição puxava o clipe de trás para cima do da frente e o vídeo encurtava. Agora a
+  marca da transição fica centrada no corte: metade usa a imagem que sobra depois do fim do primeiro
+  clipe e metade a que sobra antes do começo do segundo. Se não sobrar imagem (o clipe já usa o começo
+  ou o fim do arquivo), repete o quadro da ponta. A duração total do vídeo não muda.
+- Projetos salvos antes (e o "Continuar de onde parou") são convertidos ao abrir, sem mudar o vídeo final:
+  o corte vai para o meio da antiga sobreposição e a transição fica centrada nele. A duração total, os
+  textos e as músicas ficam no mesmo lugar.
+- **"Continuar de onde parou" só quando faz sentido:** aparecia sempre, mesmo com tudo salvo. Agora o
+  rascunho some quando o trabalho é salvo (por você ou pelo salvamento automático), não é oferecido se o
+  vídeo dele foi apagado ou movido, e o cartão ganhou "dispensar".
+- **Cursores "Joias"** (pack desenhado para o GG-TIC): ouro com pedra verde-esmeralda — pena ou seta,
+  com versão "clique", mira, mover, esticar nas 4 direções, texto, mão aberta e fechada. São o padrão; em
+  Desempenho → Cursor do mouse ficam só "Joias · pena", "Joias · seta" e "Do sistema" (quem usava os
+  antigos passa para o par Joias). Os desenhos são carregados na abertura: no primeiro uso (ex.: pegar a
+  agulha) não aparece mais a mão do Windows antes. A mão fechada ficou do tamanho da aberta.
+- **Transição exata em vídeos longos/pesados:** a prévia desistia da conta exata enquanto o vídeo buscava
+  o quadro e caía na aproximação (o "Grão", por exemplo, virava outra). Agora usa o último quadro pronto.
+- **Sem "piscar" a tela das Legendas** ao entrar no ateliê de Vídeo: a seção surgia transparente por
+  0,6 s e mostrava o que estava por baixo. Agora o fundo entra opaco e só o conteúdo aparece suave.
+- **Pedacinhos de corte**: os cortes "antes/depois da agulha" não deixam mais sobras de menos de 0,05 s, que apareciam
+  na linha do tempo mas não no arquivo final.
+
+## Para quem mexe no código
+
+- **Testes automáticos**: `python -m testes` confere exportação (cortes, transição, nome, trilha de
+  silêncio, voz), legenda queimada (até nos pixels), importação de legendas e salvar/abrir projeto. O
+  GitHub roda os mesmos testes antes de gerar o instalador e para tudo se algum falhar.
+- **Versão num comando só**: `python ferramentas/versao.py 2.5.1` troca o número no programa, no
+  instalador, no `?v=` da interface (o cache não segura tela velha) e no modo de ensaio. O GitHub confere.
+- **Zip do código sem o ambiente do Python**: `python ferramentas/empacotar_codigo.py` (poucos MB em vez
+  de quase 200).
+- **Bibliotecas com versão fixa** no `requirements.txt` (as testadas), e o `customtkinter` (da janela
+  antiga) saiu da lista.
+
 # Versão 2.5.0 — Curva de velocidade, animação de entrada e saída, cortar no ritmo, tocar ao contrário e efeitos de voz
 
 - **Transições na prévia, iguais ao arquivo final:** o palco desenhava as transições com uma aproximação

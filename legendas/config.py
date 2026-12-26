@@ -53,7 +53,7 @@ BEAM_SIZE = 5
 
 # ---- versão e atualizações (Fase M)
 # Ao lançar uma versão nova: mude VERSAO aqui E "Versao" em instalador/GG-TIC.iss.
-VERSAO = "2.5.0"
+VERSAO = "2.5.1"
 # Endereço do arquivo de versão no site (um JSON pequeno; veja o LEIA-ME, "Atualizações").
 # Vazio = o programa não procura atualizações. Quem usa pode desligar a busca automática em "Sobre".
 ATUALIZACAO_URL = "https://ggpd.com.br/downloads/gg-tic/versao.json"
@@ -67,6 +67,6 @@ DOACAO_URL = "https://link.mercadopago.com.br/apoieggpdeducacao"
 LICENCA = "GPL-3.0"
 
 # Tipos de arquivo aceitos na janela "Escolher vídeo"
-EXTENSOES_VIDEO = "*.mp4 *.mkv *.mov *.avi *.webm *.flv *.m4v"
+EXTENSOES_VIDEO = "*.mp4 *.mkv *.mov *.avi *.webm *.flv *.m4v *.wmv *.mpg *.mpeg *.ts *.mts *.m2ts *.3gp *.ogv *.gif"
 # Só o som também serve para legendar (podcast, entrevista, música): sai .srt / .ass / .txt
-EXTENSOES_AUDIO = "*.mp3 *.wav *.m4a *.aac *.ogg *.opus *.flac *.wma"
+EXTENSOES_AUDIO = "*.mp3 *.wav *.m4a *.aac *.ogg *.opus *.flac *.wma *.aiff *.aif *.amr"

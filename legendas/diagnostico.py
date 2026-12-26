@@ -81,7 +81,7 @@ def registrar_ambiente() -> None:
     log.info("GG-TIC iniciado")
     log.info("Sistema: %s %s | Python %s | %s núcleos", platform.system(), platform.release(),
              platform.python_version(), os.cpu_count())
-    for pacote in ("pywebview", "faster-whisper", "ctranslate2", "srt", "numpy", "customtkinter"):
+    for pacote in ("pywebview", "faster-whisper", "ctranslate2", "srt", "numpy", "psutil"):
         log.info("  %s: %s", pacote, _versao(pacote))
     try:
         r = subprocess.run(["ffmpeg", "-version"], capture_output=True, text=True, timeout=10,

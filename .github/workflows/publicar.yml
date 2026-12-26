@@ -167,6 +167,14 @@ jobs:
           }
           "bin=$bin" >> $env:GITHUB_OUTPUT
 
+      - name: Testes automáticos (versão, legendas, exportação, legenda queimada, projeto)
+        run: |
+          $env:PATH = "${{ steps.ffmpeg.outputs.bin }};$env:PATH"
+          python ferramentas/versao.py
+          if ($LASTEXITCODE -ne 0) { throw "A versão não bate entre os arquivos (rode: python ferramentas/versao.py X.Y.Z)." }
+          python -m testes
+          if ($LASTEXITCODE -ne 0) { throw "Os testes automáticos falharam: a versão não foi publicada." }
+
       - name: Inno Setup
         run: |
           if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup --no-progress -y }

@@ -1131,7 +1131,7 @@ body.modo-lote .fila { display: block; }
 .menu-recentes .rec-item { padding-right: 14px; }
 /* o × aparece por cima, só no hover (não ocupa espaço: cabem mais recentes na linha) */
 .menu-recentes .rec-tirar { position: absolute; top: 2px; right: 2px; background: var(--tinta); border: 0; border-radius: 6px;
-  color: var(--papel-suave); opacity: 0; min-width: 24px; min-height: 24px; padding: 0; font-size: 14px; line-height: 1;
+  color: var(--papel-suave); opacity: 0; min-width: 28px; min-height: 28px; padding: 0; font-size: 17px; line-height: 1;
   cursor: var(--cursor-clique, pointer); transition: opacity .2s; }
 .menu-recentes .rec-tirar:focus-visible { opacity: 1; }
 .menu-recentes li:hover .rec-tirar { opacity: .8; }
@@ -1151,7 +1151,7 @@ body.modo-lote .fila { display: block; }
   /* no fluxo (não mais preso por cima): os Recentes nunca passam por baixo das dicas */
   position: relative; z-index: 2; flex: none; align-self: stretch; margin-top: -12px; padding: 8px 20px 10px;
   display: flex; justify-content: center; flex-wrap: wrap; gap: 6px 24px;
-  font-size: 12.5px; color: var(--papel-apagado);
+  font-size: 12.5px; color: var(--papel-suave);     /* v2.5.1: mais contraste (antes, --papel-apagado) */
 }
 
 /* ----- seções de ateliê (vídeo, e as que vierem) ----- */
@@ -1161,8 +1161,10 @@ body.modo-lote .fila { display: block; }
   background:
     radial-gradient(ellipse 60% 45% at 50% 0%, rgba(201,166,107,.10), transparent 70%),
     var(--tinta);
-  animation: surgir 600ms ease both;
 }
+/* o FUNDO da seção entra opaco na hora; só o conteúdo aparece suave. Antes a seção inteira surgia
+   transparente e, por 0,6 s, a tela das Legendas (que fica por baixo) aparecia através dela. */
+.secao-atelie > * { animation: surgir 600ms ease backwards; }   /* "backwards": no fim não sobra camada nova (menus por cima continuam por cima) */
 .secao-atelie[hidden] { display: none; }
 .construcao { text-align: center; max-width: 620px; padding: 20px; }
 .construcao .ornamento { margin-top: 14px; }
@@ -1231,7 +1233,7 @@ body.modo-editor #btn-menu { top: 19px; left: 22px; right: auto; }
 @keyframes aparecer { from { opacity: 0; transform: translateY(-4px); } }
 .rec-legendas { margin: 0 0 12px; }
 .rec-legendas small { display: block; color: var(--papel-suave); font-size: 12.5px; margin-top: 2px; }
-.rec-fechar { background: none; border: 0; color: var(--papel-suave); font-size: 20px; line-height: 1;
+.rec-fechar { background: none; border: 0; color: var(--papel-suave); font-size: 24px; line-height: 1;
   min-width: 36px; min-height: 36px; padding: 6px;
   border-radius: 6px; cursor: var(--cursor-clique, pointer); }
 .rec-fechar:hover { color: var(--papel); background: rgba(255,255,255,.06); }
@@ -1417,7 +1419,9 @@ body.modo-editor .plataformas .pilula { min-width: 0; padding-top: 4px; padding-
 .atu-selo { font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--tinta); background: var(--ouro); padding: 3px 8px; border-radius: 999px; }
 .atu-texto { flex: 1; display: flex; flex-direction: column; color: var(--papel); font-size: 14px; }
 .atu-texto small { color: var(--papel-suave); font-size: 12.5px; }
-.menu-rodape .menu-links { display: inline-flex; gap: 6px; align-items: center; color: var(--papel-apagado); }
+.menu-rodape .menu-links { display: inline-flex; gap: 6px; align-items: center; color: var(--papel-suave); }
+.menu-rodape .link { color: #C8B89E; }
+.menu-rodape .link:hover { color: var(--papel); }
 .menu-rodape .menu-links .link { font-size: 12.5px; }
 .recursos #btn-ajuda { font-weight: 700; font-size: 13px; }
 .fila-opcoes { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: 12px; font-size: 13px; color: var(--papel-suave); }
@@ -1809,25 +1813,25 @@ body.modo-editor .campo-estilo .estilos-acoes { white-space: nowrap; }
 .sh-item input, .sh-opcoes input { accent-color: var(--ouro); }
 @media (max-height: 700px) { .menu-recentes { height: 70px; min-height: 70px; margin-top: -18px; } .rec-capas { transform: scale(.85); } }
 
-/* ===== cursores "Ateliê": a pena da logo (bico de caneta-tinteiro com tinta verde) e a família dourada =====
-   Tema escolhido em Desempenho → Cursor: html.cursor-pena (padrão), html.cursor-seta, html.cursor-sistema */
+/* ===== cursores "Joias" (pack desenhado para o GG-TIC): ouro com pedra verde-esmeralda =====
+   Desempenho → Cursor: pena (padrão), html.cursor-joias-seta ou html.cursor-sistema */
 :root {
-  --cursor:        -webkit-image-set(url("cursores/atelie/pena-logo.png") 1x, url("cursores/atelie/pena-logo@2x.png") 2x) 2 30, auto;
-  --cursor-clique: -webkit-image-set(url("cursores/atelie/pena-logo-clique.png") 1x, url("cursores/atelie/pena-logo-clique@2x.png") 2x) 2 30, pointer;
-  --c-texto:   -webkit-image-set(url("cursores/atelie/texto.png") 1x, url("cursores/atelie/texto@2x.png") 2x) 16 16, text;
-  --c-mira:    -webkit-image-set(url("cursores/atelie/mira.png") 1x, url("cursores/atelie/mira@2x.png") 2x) 16 16, crosshair;
-  --c-mover:   -webkit-image-set(url("cursores/atelie/mover.png") 1x, url("cursores/atelie/mover@2x.png") 2x) 16 16, move;
-  --c-ew:      -webkit-image-set(url("cursores/atelie/leste-oeste.png") 1x, url("cursores/atelie/leste-oeste@2x.png") 2x) 16 16, ew-resize;
-  --c-ns:      -webkit-image-set(url("cursores/atelie/norte-sul.png") 1x, url("cursores/atelie/norte-sul@2x.png") 2x) 16 16, ns-resize;
-  --c-nwse:    -webkit-image-set(url("cursores/atelie/diagonal-1.png") 1x, url("cursores/atelie/diagonal-1@2x.png") 2x) 16 16, nwse-resize;
-  --c-nesw:    -webkit-image-set(url("cursores/atelie/diagonal-2.png") 1x, url("cursores/atelie/diagonal-2@2x.png") 2x) 16 16, nesw-resize;
-  --c-linha:   -webkit-image-set(url("cursores/atelie/linha.png") 1x, url("cursores/atelie/linha@2x.png") 2x) 16 16, row-resize;
-  --c-mao:     -webkit-image-set(url("cursores/atelie/mao.png") 1x, url("cursores/atelie/mao@2x.png") 2x) 16 16, grab;
-  --c-pega:    -webkit-image-set(url("cursores/atelie/mao-fechada.png") 1x, url("cursores/atelie/mao-fechada@2x.png") 2x) 16 16, grabbing;
+  --cursor:        -webkit-image-set(url("cursores/joias/pena-logo.png") 1x, url("cursores/joias/pena-logo@2x.png") 2x) 2 30, auto;
+  --cursor-clique: -webkit-image-set(url("cursores/joias/pena-logo-clique.png") 1x, url("cursores/joias/pena-logo-clique@2x.png") 2x) 2 30, pointer;
+  --c-texto:   -webkit-image-set(url("cursores/joias/texto.png") 1x, url("cursores/joias/texto@2x.png") 2x) 16 16, text;
+  --c-mira:    -webkit-image-set(url("cursores/joias/mira.png") 1x, url("cursores/joias/mira@2x.png") 2x) 16 16, crosshair;
+  --c-mover:   -webkit-image-set(url("cursores/joias/mover.png") 1x, url("cursores/joias/mover@2x.png") 2x) 16 16, move;
+  --c-ew:      -webkit-image-set(url("cursores/joias/leste-oeste.png") 1x, url("cursores/joias/leste-oeste@2x.png") 2x) 16 16, ew-resize;
+  --c-ns:      -webkit-image-set(url("cursores/joias/norte-sul.png") 1x, url("cursores/joias/norte-sul@2x.png") 2x) 16 16, ns-resize;
+  --c-nwse:    -webkit-image-set(url("cursores/joias/diagonal-1.png") 1x, url("cursores/joias/diagonal-1@2x.png") 2x) 16 16, nwse-resize;
+  --c-nesw:    -webkit-image-set(url("cursores/joias/diagonal-2.png") 1x, url("cursores/joias/diagonal-2@2x.png") 2x) 16 16, nesw-resize;
+  --c-linha:   -webkit-image-set(url("cursores/joias/linha.png") 1x, url("cursores/joias/linha@2x.png") 2x) 16 16, row-resize;
+  --c-mao:     -webkit-image-set(url("cursores/joias/mao.png") 1x, url("cursores/joias/mao@2x.png") 2x) 16 16, grab;
+  --c-pega:    -webkit-image-set(url("cursores/joias/mao-fechada.png") 1x, url("cursores/joias/mao-fechada@2x.png") 2x) 16 16, grabbing;
 }
-html.cursor-seta {
-  --cursor:        -webkit-image-set(url("cursores/atelie/seta.png") 1x, url("cursores/atelie/seta@2x.png") 2x) 2 2, auto;
-  --cursor-clique: -webkit-image-set(url("cursores/atelie/seta-clique.png") 1x, url("cursores/atelie/seta-clique@2x.png") 2x) 2 2, pointer;
+html.cursor-joias-seta {
+  --cursor:        -webkit-image-set(url("cursores/joias/seta.png") 1x, url("cursores/joias/seta@2x.png") 2x) 2 2, auto;
+  --cursor-clique: -webkit-image-set(url("cursores/joias/seta-clique.png") 1x, url("cursores/joias/seta-clique@2x.png") 2x) 2 2, pointer;
 }
 html.cursor-sistema {
   --cursor: auto; --cursor-clique: pointer; --c-texto: text; --c-mira: crosshair; --c-mover: move; --c-ew: ew-resize;
@@ -1845,3 +1849,47 @@ html.cursor-sistema {
 #atu-quanto { flex: 1; font-variant-numeric: tabular-nums; }
 .atu-pronta span { flex-basis: 100%; color: var(--papel); }
 .atu-pronta span::before { content: "✓ "; color: var(--ouro); }
+
+#precarga-cursores { position: fixed; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; z-index: -1; }
+#precarga-cursores i { display: block; width: 1px; height: 1px; }
+
+/* ---- perguntas no estilo do GG-TIC (perguntar()) */
+.modal-pergunta { z-index: 200; }
+.modal-pergunta .modal-caixa { width: min(460px, 92vw); padding: 22px 24px 18px; animation: surgir 180ms ease both; }
+.modal-pergunta .pergunta-selo { margin: 0 0 6px; font-size: 10.5px; letter-spacing: .22em; color: var(--ouro); }
+.modal-pergunta h2 { margin: 0 0 10px; font-family: var(--serifada); font-size: 22px; font-weight: 500; color: var(--papel); }
+.modal-pergunta .pergunta-texto p { margin: 0 0 8px; font-size: 13.5px; line-height: 1.55; color: var(--papel-suave); }
+.modal-pergunta .acoes-modal { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+.modal-pergunta .botao-pequeno.perigo { border-color: #b4574c; color: #ffd9d2; background: rgba(180,87,76,.18); }
+.modal-pergunta .botao-pequeno.perigo:hover { background: rgba(180,87,76,.32); }
+.modal-pergunta .pergunta-campo { width: 100%; margin-top: 4px; padding: 9px 11px; border-radius: 9px; border: 1px solid var(--borda); background: var(--tinta); color: var(--papel); font: inherit; }
+
+/* ================================================ v2.5.1: ícones desenhados */
+.ic { width: 1.15em; height: 1.15em; flex: none; vertical-align: -0.2em; fill: none; stroke: currentColor;
+  stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
+.ic .cheio, symbol .cheio { fill: currentColor; stroke: none; }
+#ic-projeto .cheio { fill: currentColor; }
+button:not([hidden]):has(> .ic) { display: inline-flex; align-items: center; justify-content: center; gap: .4em; }
+.av-btn-exportar i .ic { width: 1em; height: 1em; opacity: .85; }
+.av-btn-exportar i { display: inline-flex; font-style: normal; }
+
+/* medidor de uso: mais discreto (v2.5.1) */
+.recursos { gap: 6px; padding: 2px 3px 2px 10px; font-size: 10.5px; letter-spacing: .03em; }
+.recursos span { color: var(--papel-apagado); }
+.recursos b { min-width: 3.6ch; font-weight: 600; font-size: 11px; }
+.recursos button { min-width: 26px; min-height: 26px; padding: 5px; font-size: 13px; color: var(--ouro); }
+.recursos button .ic { width: 15px; height: 15px; }
+
+/* v2.5.1: aviso bom, discreto, no canto de baixo (não cobre a barra de cima nem as abas) */
+.aviso.discreto { top: auto; bottom: 22px; left: auto; right: 22px; min-width: 0; max-width: 380px;
+  padding: 10px 16px 10px 10px; gap: 10px; transform: translate(0, 12px); }
+.aviso.discreto.visivel { transform: translate(0, 0); }
+.aviso.discreto img { width: 32px; height: 32px; }
+.aviso.discreto strong { font-size: 17px; }
+.aviso.discreto span { font-size: 12.5px; }
+
+/* v2.5.1: no editor de legendas, a coluna de ajustes esmaece em cima quando você já rolou (embaixo, o
+   rodapé com o botão Finalizar já tem o seu degradê) */
+body.modo-editor .capitulo-obra.rola-cima { -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 22px); mask-image: linear-gradient(180deg, transparent 0, #000 22px); }
+.link:has(> .ic) { gap: .22em; }
+.link > .ic { width: .95em; height: .95em; }

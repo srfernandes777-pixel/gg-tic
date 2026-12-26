@@ -78,6 +78,7 @@ function lerTempo(txt) {                         // aceita 1:05.32  ·  65,3  ·
   if (partes.some((p) => p === "" || isNaN(Number(p)))) return NaN;
   return partes.reduce((total, p) => total * 60 + Number(p), 0);
 }
+const ICONE = (nome) => `<svg class="ic" aria-hidden="true"><use href="#ic-${nome}"/></svg>`;   // v2.5.1: ícones desenhados
 const escapar = (t) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const fichas = (t) => t.split(/\s+/).filter(Boolean);
 
@@ -318,7 +319,7 @@ function selecionar(containerId, botao, chave, valor) {
     aplicarEstiloTexto($("legenda-texto"), estado.estilos[valor]);
     atualizarCorDestaque();
     const be = $("btn-estilo-editar");
-    if (be) be.textContent = estado.estilos[valor]?.proprio ? "✎ editar" : "✎ personalizar";
+    if (be) be.innerHTML = `${ICONE("lapis")} ${estado.estilos[valor]?.proprio ? "editar" : "personalizar"}`;
   }
   if (chave === "animacao") { $("legenda-texto").dataset.fala = ""; $("legenda-texto").dataset.chave = ""; atualizarLegendaViva?.(); }
   if (chave === "karaoke") {
@@ -351,7 +352,7 @@ function montarArquivos() {
     const desenhar = () => {
       const ligado = estado.arquivos.has(id);
       b.setAttribute("aria-pressed", String(ligado));
-      b.innerHTML = `<span class="marca-check">${ligado ? "✓" : ""}</span>${nome}`;
+      b.innerHTML = `<span class="marca-check">${ligado ? ICONE("certo") : ""}</span>${nome}`;
     };
     b.addEventListener("click", () => {
       estado.arquivos.has(id) ? estado.arquivos.delete(id) : estado.arquivos.add(id);
@@ -637,7 +638,7 @@ function contarOrtografia() {
   const n = estado.falas.reduce((t, f) => t + suspeitas(f).length, 0);
   const b = $("btn-ortografia");
   b.hidden = !n || estado.fase === "finalizando";
-  b.textContent = `✎ ${plural(n, "palavra para conferir", "palavras para conferir")}`;
+  b.innerHTML = `${ICONE("lapis")} ${plural(n, "palavra para conferir", "palavras para conferir")}`;
 }
 $("btn-ortografia").addEventListener("click", () => {
   const atual = estado.falas.findIndex((f) => f.el?.contains(document.activeElement));
@@ -1099,6 +1100,21 @@ function ajustarQuadro() {
 }
 // no próximo quadro: ajustar dentro do aviso de tamanho causava o "ResizeObserver loop" (o "Algo deu errado")
 let quadroPedido = 0;
+// v2.5.1: redesenha no quadro seguinte e só se o tamanho mudou DE VERDADE. Uma barra de rolagem que aparece e
+// some (redesenho → barra → largura menor → redesenho → sem barra…) prendia a tela num redesenho sem fim.
+function aoMudarTamanho(el, medida, fazer) {
+  let feitos = [], pedido = 0;                       // últimos tamanhos já desenhados: [tamanho, quando]
+  new ResizeObserver(() => {
+    cancelAnimationFrame(pedido);
+    pedido = requestAnimationFrame((agora) => {
+      const m = medida(el);
+      if (feitos.length && feitos[feitos.length - 1][0] === m) return;
+      if (feitos.length > 2 && feitos[0][0] === feitos[2][0] && feitos[1][0] === m && agora - feitos[0][1] < 400) return;   // indo e voltando: para aqui
+      feitos.push([m, agora]); feitos = feitos.slice(-3);
+      fazer();
+    });
+  }).observe(el);
+}
 new ResizeObserver(() => { cancelAnimationFrame(quadroPedido); quadroPedido = requestAnimationFrame(ajustarQuadro); }).observe(document.body);
 
 function tocarTrecho(fala) {
@@ -1277,7 +1293,7 @@ function montarEstilos(lista, selecionado) {
     b.querySelector(".descricao").textContent = e.descricao;
     Object.assign(b.querySelector("strong").style, { fontFamily: `"${e.fonte}"`, fontStyle: e.italico ? "italic" : "normal" });
   });
-  $("btn-estilo-editar").textContent = estado.estilos[estado.estilo]?.proprio ? "✎ editar" : "✎ personalizar";
+  $("btn-estilo-editar").innerHTML = `${ICONE("lapis")} ${estado.estilos[estado.estilo]?.proprio ? "editar" : "personalizar"}`;
 }
 
 // converte os valores "crus" do editor para o formato da tela (o mesmo de Estilo.para_tela no Python)
@@ -1442,7 +1458,7 @@ $("btn-estilo-excluir").addEventListener("click", () => excluirEstilo(editor.cru
 $("btn-estilo-exportar").addEventListener("click", () => exportarEstilo(editor.cru.id));
 async function excluirEstilo(id) {
   const e = estado.estilos[id];
-  if (!e || !confirm(`Excluir o estilo “${e.nome}”? Os vídeos já feitos não mudam.`)) return;
+  if (!e || !await perguntar(`Excluir o estilo “${e.nome}”? Os vídeos já feitos não mudam.`, { perigo: true, sim: "Excluir" })) return;
   const lista = await api.estilos_remover(id);
   montarEstilos(lista, estado.estilo === id ? "classico" : estado.estilo);
   $("janela-estilo").hidden = true;
@@ -1824,10 +1840,13 @@ function avisar(titulo, texto, erro = false, dica = "") {
   $("aviso-dica").hidden = !dica;
   $("aviso-acao").hidden = !erro;
   aviso.classList.toggle("erro", erro);
+  // v2.5.1: aviso bom ("Transcrição finalizada", "Projeto salvo"…) vai para o canto de baixo, menor, e
+  // não cobre a barra de cima; problema continua no alto e no centro, onde não passa despercebido
+  aviso.classList.toggle("discreto", !erro && !dica);
   aviso.hidden = false;
   requestAnimationFrame(() => aviso.classList.add("visivel"));
   clearTimeout(timerAviso);
-  timerAviso = setTimeout(fecharAviso, erro ? 14000 : 6000);
+  timerAviso = setTimeout(fecharAviso, erro ? 14000 : dica ? 6000 : 4500);
 }
 function fecharAviso() {
   const aviso = $("aviso");
@@ -1839,6 +1858,7 @@ $("aviso-acao").addEventListener("click", (e) => { e.stopPropagation(); api?.abr
 $("btn-diagnostico").addEventListener("click", () => api?.abrir_diagnostico?.());
 
 function aplicarHardware(hw) {
+  window.ggPlaca = hw || null;                      // o ateliê de Vídeo também usa (exportar pela placa)
   const pilula = [...$("grupo-saida").children].find((b) => b.dataset.valor === "gpu");
   if (!pilula) return;
   if (!hw) {
@@ -1923,14 +1943,14 @@ function entrarNoAtelie(modo) {
 }
 
 // Sair do Ateliê de Legendas para o menu, sem perder trabalho sem querer
-function voltarAoMenu() {
+async function voltarAoMenu() {
   if (["transcrevendo", "finalizando", "lote"].includes(estado.fase)) {
     avisar("Há um trabalho em andamento", "Espere terminar ou clique em Cancelar antes de voltar ao menu.");
     return;
   }
   const editadas = estado.falas.some((f) => f.el?.classList.contains("editada"));
   if (estado.fase === "revisar" && editadas &&
-      !confirm("Voltar ao menu? A revisão continua aberta aqui; nada é perdido enquanto o programa estiver aberto.")) return;
+      !await perguntar("Voltar ao menu? A revisão continua aberta aqui; nada é perdido enquanto o programa estiver aberto.")) return;
   $("video").pause();
   mostrarMenu();
 }
@@ -2022,7 +2042,7 @@ async function listarModelos() {
     const acoes = li.querySelector(".acoes-modelo");
     if (m.baixado) {
       acoes.innerHTML = m.padrao
-        ? `<span class="nota-sempre">padrão ✓</span>`
+        ? `<span class="nota-sempre">padrão ${ICONE("certo")}</span>`
         : `<button class="botao-pequeno" data-acao="padrao">Usar como padrão</button>`;
       acoes.innerHTML += `<button class="botao-pequeno perigo" data-acao="remover">Remover</button>`;
     } else if (r.baixando === m.id) {
@@ -2060,7 +2080,7 @@ async function acaoModelo(m, acao) {
   } else if (acao === "cancelar") {
     api.modelos_cancelar();
   } else if (acao === "remover") {
-    if (!confirm(`Remover o modelo ${m.nome}? Ele será baixado de novo se você voltar a usá-lo.`)) return;
+    if (!await perguntar(`Remover o modelo ${m.nome}? Ele será baixado de novo se você voltar a usá-lo.`, { perigo: true, sim: "Remover" })) return;
     const r = await api.modelos_remover(m.id);
     if (!r.ok) avisar("Não foi possível remover", r.mensagem, true);
     await listarModelos();
@@ -2109,9 +2129,9 @@ function desenharFila() {
     if (estado.fase === "preparar") {                 // mudar a ordem e tirar da fila
       const mover = document.createElement("span");
       mover.className = "mover";
-      [["↑", -1, "Subir"], ["↓", 1, "Descer"], ["×", 0, "Tirar da fila"]].forEach(([rot, dir, tit]) => {
+      [["cima", -1, "Subir"], ["baixo", 1, "Descer"], ["fechar", 0, "Tirar da fila"]].forEach(([rot, dir, tit]) => {
         const b = document.createElement("button");
-        b.type = "button"; b.textContent = rot; b.title = tit;
+        b.type = "button"; b.innerHTML = ICONE(rot); b.title = tit; b.setAttribute("aria-label", tit);
         b.addEventListener("click", () => {
           if (dir === 0) estado.lote.splice(i, 1);
           else if (estado.lote[i + dir]) [estado.lote[i], estado.lote[i + dir]] = [estado.lote[i + dir], estado.lote[i]];
@@ -2183,7 +2203,7 @@ $("lote-traduzir").addEventListener("change", async (e) => {
   if (!e.target.value) return;
   const m = ((await api?.ia_situacao?.()) || []).find((x) => x.id === "traducao");
   if (m && !m.baixado) {
-    if (!confirm(`Traduzir precisa do tradutor (~${m.mb} MB, uma vez só). Baixar agora?`)) { e.target.value = ""; return; }
+    if (!await perguntar(`Traduzir precisa do tradutor (~${m.mb} MB, uma vez só). Baixar agora?`, { sim: "Baixar" })) { e.target.value = ""; return; }
     mostrarStatus("Baixando o tradutor…");
     if (!(await api.ia_baixar("traducao", "traducao"))) { e.target.value = ""; return mostrarStatus("Já tem um trabalho de IA rodando.", true); }
     const r = await esperarTraducao("baixar:traducao");
@@ -2426,9 +2446,9 @@ $("btn-principal").addEventListener("click", async () => {
 $("btn-cancelar").addEventListener("click", () => api && api.cancelar());
 $("btn-pasta").addEventListener("click", () => api?.abrir_pasta && api.abrir_pasta());
 
-$("btn-novo").addEventListener("click", () => {
+$("btn-novo").addEventListener("click", async () => {
   const editadas = estado.falas.some((f) => f.el?.classList.contains("editada"));
-  if (editadas && !confirm("Começar outro vídeo? As edições que ainda não foram finalizadas serão perdidas.")) return;
+  if (editadas && !await perguntar("Começar outro vídeo? As edições que ainda não foram finalizadas serão perdidas.")) return;
   const v = $("video");
   v.pause();
   v.removeAttribute("src");
@@ -2655,7 +2675,7 @@ $("atu-depois2").addEventListener("click", () => { $("menu-atualizacao").hidden 
 $("atu-instalar").addEventListener("click", async () => {
   const video = window.atelieVideo?._ev;
   const aviso = video?.naoSalvo ? "\n\nO projeto de vídeo tem mudanças não salvas: salve antes, ou elas se perdem." : "";
-  if (!confirm(`O GG-TIC vai fechar, instalar a versão ${atualizacao?.versao || "nova"} e abrir de novo sozinho.${aviso}\n\nContinuar?`)) return;
+  if (!await perguntar(`O GG-TIC vai fechar, instalar a versão ${atualizacao?.versao || "nova"} e abrir de novo sozinho.${aviso}\n\nContinuar?`)) return;
   $("atu-pronta-texto").textContent = "Instalando… o GG-TIC fecha e abre de novo em instantes.";
   $("atu-instalar").disabled = true;
   const r = await api?.atualizacao_instalar?.();
@@ -2677,7 +2697,7 @@ function receberAtualizacao(e) {
 $("atu-pular").addEventListener("click", () => { api?.atualizacao_pular?.(atualizacao?.versao); $("menu-atualizacao").hidden = true; });
 
 /* ======================================================= sobre e apoio ao projeto */
-const SOBRE_ENSAIO = { versao: "2.5.0", autor: "Daniel Alves Fernandes · GGPD", licenca: "GPL-3.0",
+const SOBRE_ENSAIO = { versao: "2.5.1", autor: "Daniel Alves Fernandes · GGPD", licenca: "GPL-3.0",
   site: "https://ggpd.com.br/gg-tic", codigo: "https://github.com/srfernandes777-pixel/gg-tic",
   doacao: "https://link.mercadopago.com.br/apoieggpdeducacao", atualizacao_auto: true };
 let sobre = SOBRE_ENSAIO;
@@ -2738,16 +2758,16 @@ function desenharPlugins(lista) {
     chave.querySelector("input").addEventListener("change", async (e) => { desenharPlugins(await api.plugins_ligar(p.id, e.target.checked)); avisarRecarregar(); });
     const tirar = document.createElement("button");
     tirar.type = "button"; tirar.className = "link"; tirar.textContent = "remover";
-    tirar.addEventListener("click", async () => { if (confirm(`Remover o plugin "${p.nome}"?`)) { desenharPlugins(await api.plugins_remover(p.id)); avisarRecarregar(); } });
+    tirar.addEventListener("click", async () => { if (await perguntar(`Remover o plugin "${p.nome}"?`, { perigo: true, sim: "Remover" })) { desenharPlugins(await api.plugins_remover(p.id)); avisarRecarregar(); } });
     ac.append(chave, tirar);
     if (p.tem_codigo) {
       const cod = document.createElement("div");
       cod.className = "pl-codigo";
       cod.innerHTML = p.codigo_permitido
-        ? `⚠ O código deste plugin está <b>permitido</b>. <button class="link" type="button">bloquear</button>`
+        ? `${ICONE("aviso")} O código deste plugin está <b>permitido</b>. <button class="link" type="button">bloquear</button>`
         : `Este plugin tem código (plugin.py), que está bloqueado. <button class="link" type="button">permitir…</button>`;
       cod.querySelector("button").addEventListener("click", async () => {
-        if (!p.codigo_permitido && !confirm(`O código de "${p.nome}" vai rodar no seu computador com as mesmas permissões do GG-TIC ` +
+        if (!p.codigo_permitido && !await perguntar(`O código de "${p.nome}" vai rodar no seu computador com as mesmas permissões do GG-TIC ` +
             `(pode ler e gravar arquivos). Só permita se você confia em quem fez.\n\nPermitir?`)) return;
         desenharPlugins(await api.plugins_permitir_codigo(p.id, !p.codigo_permitido));
       });
@@ -2776,7 +2796,7 @@ $("plugins-instalar").addEventListener("click", async () => {
 $("janela-plugins").addEventListener("pointerdown", (e) => { if (e.target === $("janela-plugins")) $("janela-plugins").hidden = true; });
 
 /* ================================================ recentes (no menu) */
-const ROTULO_RECENTE = { projeto: ["◆", "Projeto de vídeo"], legendas: ["❡", "Legendas"], video: ["▶", "Vídeo editado"] };
+const ROTULO_RECENTE = { projeto: [ICONE("projeto"), "Projeto de vídeo"], legendas: [ICONE("legendas"), "Legendas"], video: [ICONE("video"), "Vídeo editado"] };
 async function carregarRecentes() {
   const lista = (await api?.recentes_listar?.()) || [];
   desenharRecentes(lista);
@@ -2796,7 +2816,7 @@ function desenharRecentes(lista) {
     const el = document.createElement("span");
     el.className = `rec-capa c${n}`;
     if (r.miniatura) el.style.backgroundImage = `url("${r.miniatura}")`;
-    else el.textContent = (ROTULO_RECENTE[r.tipo] || ["•"])[0];
+    else el.innerHTML = (ROTULO_RECENTE[r.tipo] || ["•"])[0];
     capas.appendChild(el);
   });
 }
@@ -2846,7 +2866,7 @@ function desenharTrabalhos() {
       + `<span class="bib-quando"></span><span class="bib-acoes">`
       + `<button type="button" class="botao-pequeno dourado" data-a="abrir">Abrir</button>`
       + `<button type="button" class="link" data-a="pasta">mostrar na pasta</button>`
-      + (it.da_pasta ? "" : `<button type="button" class="rec-tirar" data-a="tirar" title="Tirar da lista (o arquivo continua no computador)" aria-label="Tirar da lista">×</button>`)
+      + (it.da_pasta ? "" : `<button type="button" class="rec-tirar" data-a="tirar" title="Tirar da lista (o arquivo continua no computador)" aria-label="Tirar da lista">${ICONE("fechar")}</button>`)
       + `</span>`;
     if (it.miniatura) li.querySelector(".bib-capa").style.backgroundImage = `url("${it.miniatura}")`;
     li.querySelector("b").textContent = it.nome;
@@ -2873,6 +2893,7 @@ async function tirarDaBiblioteca(it) {
   desenharRecentes((await api?.recentes_remover?.(it.caminho)) || []);
   bib.itens = bib.itens.filter((x) => x !== it);
   desenharTrabalhos();
+  if (it.tipo !== "legendas") window.atelieVideo?.tirouDaLista(it.caminho);     // se estava aberto no ateliê, fecha
 }
 $("rec-todos").addEventListener("click", abrirBiblioteca);
 $("bib-fechar").addEventListener("click", fecharBiblioteca);
@@ -2900,7 +2921,7 @@ async function abrirRecente(r) {
       return avisar("Há um trabalho em andamento", "Espere terminar ou clique em Cancelar.");
     }
     const editadas = estado.falas.some((f) => f.el?.classList.contains("editada"));
-    if (estado.fase === "revisar" && editadas && !confirm("Abrir outro vídeo? A revisão aberta será fechada (o rascunho automático continua guardado).")) return;
+    if (estado.fase === "revisar" && editadas && !await perguntar("Abrir outro vídeo? A revisão aberta será fechada (o rascunho automático continua guardado).", { sim: "Abrir" })) return;
     entrarNoAtelie("legendas");
     const x = await api.recentes_abrir(r.tipo, r.caminho);
     if (!x) return;
@@ -3085,7 +3106,7 @@ async function oferecerRascunhoLegendas() {
   }
 }
 $("rec-legendas-descartar").addEventListener("click", async () => {
-  if (!confirm("Descartar este rascunho? As falas guardadas serão apagadas.")) return;
+  if (!await perguntar("Descartar este rascunho? As falas guardadas serão apagadas.", { perigo: true, sim: "Descartar" })) return;
   await api?.legendas_rascunho_descartar?.();
   $("rec-legendas").hidden = true;
 });
@@ -3180,7 +3201,7 @@ $("vocab-form").addEventListener("submit", async (e) => {
   const nome = $("vocab-nome").value.trim();
   if (!nome) return $("vocab-nome").focus();
   if (nome in vocabListas && vocabListas[nome] !== $("vocab-texto").value &&
-      !confirm(`Já existe uma lista “${nome}”. Substituir?`)) return;
+      !await perguntar(`Já existe uma lista “${nome}”. Substituir?`)) return;
   const dados = await api.vocabulario_salvar_lista(nome, $("vocab-texto").value);
   $("vocab-form").hidden = true;
   desenharListas(dados, nome);
@@ -3188,7 +3209,7 @@ $("vocab-form").addEventListener("submit", async (e) => {
 });
 $("btn-vocab-excluir").addEventListener("click", async () => {
   const nome = $("vocab-listas").value;
-  if (!nome || !confirm(`Excluir a lista “${nome}”? (Os termos continuam na caixa.)`)) return;
+  if (!nome || !await perguntar(`Excluir a lista “${nome}”? (Os termos continuam na caixa.)`, { perigo: true, sim: "Excluir" })) return;
   desenharListas(await api.vocabulario_remover_lista(nome));
   mostrarStatus(`Lista “${nome}” excluída.`);
 });
@@ -3366,6 +3387,23 @@ function criarApiDeEnsaio() {
       return { ok: true };
     },
     edicao_reverso_cancelar: async () => {},
+    edicao_situacao: async () => window.__situacao || null,
+    edicao_fechar: async () => {},
+    edicao_trocar_som: async (fid, som, a, b) => {      // ensaio: finge ouvir e gravar (a "cópia" é o mesmo vídeo)
+      let v = 0;
+      const id = setInterval(() => {
+        v = Math.min(1, v + 0.2);
+        const etapa = a == null ? "ouvindo" : "gravando";
+        app.receber({ tipo: "edicao_troca_som", etapa, valor: v });
+        if (v < 1) return;
+        clearInterval(id);
+        const f = window.atelieVideo?._ev?.fontes?.[fid] || {};
+        app.receber(a == null ? { tipo: "edicao_troca_som", etapa: "encaixe", ...(window.__encaixe || { achou: true, a: 1, b: 1.25, cortes: false, fora: null }) }
+          : { tipo: "edicao_troca_som", etapa: "fim", fonte: { ...f, id: `${fid}s${Date.now()}`, nome: (f.nome || "video").replace(/(\.\w+)$/, " (som trocado)$1") } });
+      }, 120);
+      return { ok: true };
+    },
+    edicao_trocar_som_cancelar: async () => {},
     edicao_batidas: async (fid) => {           // ensaio: 120 BPM, o "1" a cada 4
       await new Promise((r) => setTimeout(r, 400));
       const tempos = []; for (let t = 0.25; t < 600; t += 0.5) tempos.push(+t.toFixed(3));
@@ -3401,7 +3439,7 @@ function criarApiDeEnsaio() {
     edicao_autosalvar: async () => ({ nome: "Entre o silêncio e a palavra.ggtic", caminho: "C:\\Users\\Você\\Documents\\GG-TIC\\Projetos\\Entre o silêncio e a palavra.ggtic",
                                       pasta: "C:\\Users\\Você\\Documents\\GG-TIC\\Projetos", novo: true, hora: new Date().toTimeString().slice(0, 5) }),
     lote_de_caminhos: async () => apiEnsaio.escolher_videos(),
-    edicao_importar: async () => {
+    edicao_importar: async (tipo) => {
       setTimeout(() => app.receber({ tipo: "edicao_midia", fonte: "f3", tira: "ensaio/em_pe_tira.jpg" }), 400);
       setTimeout(() => app.receber({ tipo: "edicao_midia", fonte: "f4", onda: "ensaio/musica_onda.png" }), 500);
       return [
@@ -3413,7 +3451,7 @@ function criarApiDeEnsaio() {
           url: "ensaio/verde_ensaio.webm", info: { largura: 480, altura: 270, duracao: 10, tem_audio: false, fps: 24 } },
         { id: "f4", nome: "Trilha suave.ogg", caminho: "E:\\Musicas\\Trilha suave.ogg", pasta: "E:\\Musicas",
           url: "ensaio/musica_ensaio.ogg", info: { largura: 0, altura: 0, duracao: 20, tem_audio: true, so_audio: true } },
-      ];
+      ].filter((f) => !tipo || tipo === (f.info.so_audio ? "audio" : f.info.imagem ? "imagem" : "video"));
     },
     edicao_previa: async () => false,
     edicao_quadro: async () => ({ url: "ensaio/edicao_tira.jpg" }),
@@ -3430,11 +3468,11 @@ function criarApiDeEnsaio() {
     },
     edicao_procurar_fonte: async () => null,
     // ----- Fase M (ensaio)
-    versao: async () => "2.5.0",
+    versao: async () => "2.5.1",
     atualizacao_verificar: async (forcar) => location.search.includes("atualizacao")
-      ? { atual: "2.5.0", configurado: true, nova: true, versao: "2.6.0", data: "2027-03-15", url: "https://exemplo.com/GG-TIC.exe",
+      ? { atual: "2.5.1", configurado: true, nova: true, versao: "2.6.0", data: "2027-03-15", url: "https://exemplo.com/GG-TIC.exe",
           notas: "Exemplo de aviso de versão nova (modo de ensaio).", instalavel: true }
-      : { atual: "2.5.0", configurado: false, nova: false },
+      : { atual: "2.5.1", configurado: false, nova: false },
     atualizacao_pular: async () => {},
     atualizacao_baixar: async () => {
       let feito = 0; const total = 187 * 1048576;
@@ -3729,8 +3767,12 @@ function mostrarErro(msg) {
 }
 // avisos do navegador que não são erros de verdade (nada parou de funcionar): só vão para o arquivo de registro
 const ERRO_INOFENSIVO = /ResizeObserver loop|Script error\.?$|AbortError|The play\(\) request was interrupted/i;
+const avisosVistos = new Set();
 window.addEventListener("error", (e) => {
-  if (ERRO_INOFENSIVO.test(e.message || "")) { api?.registrar_pagina?.("info", `Aviso do navegador: ${e.message}`); return; }
+  if (ERRO_INOFENSIVO.test(e.message || "")) {      // uma vez por sessão: repetido, enchia o registro e apagava o que importa
+    if (!avisosVistos.has(e.message)) { avisosVistos.add(e.message); api?.registrar_pagina?.("info", `Aviso do navegador: ${e.message}`); }
+    return;
+  }
   mostrarErro(e.message);
   api?.registrar_pagina?.("aviso", `Erro de JS: ${e.message} (${e.filename || "?"}:${e.lineno || "?"})`);
 });
@@ -3781,18 +3823,108 @@ const espera = setInterval(() => {
   }
 }, 100);
 
+/* ============================ perguntas no estilo do GG-TIC (no lugar da caixa "127.0.0.1 diz")
+   perguntar(texto, { titulo, sim, nao, perigo }) → Promise<boolean>. Enter = sim, Esc = não. */
+function perguntar(texto, op = {}) {
+  if (window.__perguntaAuto != null) return Promise.resolve(!!window.__perguntaAuto);   // só nos testes automáticos
+  return new Promise((resolve) => {
+    const fundo = document.createElement("div");
+    fundo.className = "modal modal-pergunta";
+    // o título é a pergunta: "Abrir outro vídeo? As mudanças…" → título "Abrir outro vídeo?" e o resto embaixo
+    let linhas = String(texto).split("\n\n"), titulo = op.titulo;
+    if (!titulo) {
+      const m = linhas[0].match(/^([^?\n]{3,70}\?)\s+([\s\S]+)$/);
+      if (m) { titulo = m[1]; linhas[0] = m[2]; }
+      else if (linhas.length > 1 && linhas[linhas.length - 1].length < 90) titulo = linhas.pop();
+      else if (/^[^?\n]{3,90}\?$/.test(linhas[0])) { titulo = linhas.shift(); }
+      else titulo = "Confirmar";
+    }
+    if (!linhas.length) linhas = [""];
+    fundo.innerHTML = `<div class="modal-caixa" role="alertdialog" aria-modal="true">
+      <p class="pergunta-selo">GG-TIC</p>
+      <h2></h2><div class="pergunta-texto"></div>
+      <div class="acoes-modal">
+        <button type="button" class="botao-pequeno" data-r="0"></button>
+        <button type="button" class="botao-pequeno ${op.perigo ? "perigo" : "dourado"}" data-r="1"></button>
+      </div></div>`;
+    fundo.querySelector("h2").textContent = titulo;
+    fundo.querySelector(".pergunta-texto").innerHTML = linhas.map((t) => `<p>${t.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c])).replace(/\n/g, "<br>")}</p>`).join("");
+    fundo.querySelector('[data-r="1"]').textContent = op.sim || "Sim";
+    fundo.querySelector('[data-r="0"]').textContent = op.nao || "Cancelar";
+    const fechar = (r) => { document.removeEventListener("keydown", tecla, true); fundo.remove(); resolve(r); };
+    const tecla = (e) => {
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); fechar(false); }
+      else if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); fechar(true); }
+    };
+    fundo.addEventListener("click", (e) => { const b = e.target.closest("[data-r]"); if (b) fechar(b.dataset.r === "1"); else if (e.target === fundo) fechar(false); });
+    document.addEventListener("keydown", tecla, true);
+    document.body.appendChild(fundo);
+    fundo.hidden = false;
+    setTimeout(() => fundo.querySelector('[data-r="1"]').focus(), 30);
+  });
+}
+window.perguntar = perguntar;
+// pedirTexto(texto, valorInicial, { titulo, sim }) → Promise<string | null> (null = cancelou)
+function pedirTexto(texto, valor = "", op = {}) {
+  return new Promise((resolve) => {
+    const fundo = document.createElement("div");
+    fundo.className = "modal modal-pergunta";
+    fundo.innerHTML = `<div class="modal-caixa" role="dialog" aria-modal="true">
+      <p class="pergunta-selo">GG-TIC</p><h2></h2><div class="pergunta-texto"><p></p></div>
+      <input type="text" class="pergunta-campo" spellcheck="false">
+      <div class="acoes-modal"><button type="button" class="botao-pequeno" data-r="0">Cancelar</button>
+        <button type="button" class="botao-pequeno dourado" data-r="1"></button></div></div>`;
+    fundo.querySelector("h2").textContent = op.titulo || "Nome";
+    fundo.querySelector(".pergunta-texto p").textContent = texto;
+    fundo.querySelector('[data-r="1"]').textContent = op.sim || "OK";
+    const campo = fundo.querySelector("input");
+    campo.value = valor || "";
+    const fechar = (r) => { fundo.remove(); resolve(r ? campo.value : null); };
+    fundo.addEventListener("click", (e) => { const b = e.target.closest("[data-r]"); if (b) fechar(b.dataset.r === "1"); else if (e.target === fundo) fechar(false); });
+    campo.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); fechar(true); } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); fechar(false); } });
+    document.body.appendChild(fundo);
+    fundo.hidden = false;
+    setTimeout(() => { campo.focus(); campo.select(); }, 30);
+  });
+}
+window.pedirTexto = pedirTexto;
+
 /* ============================ cursor do mouse (Desempenho → Cursor) */
 (function cursorDoMouse() {
+  // "joias-pena" (padrão), "joias-seta" ou "sistema". Quem tinha escolhido os antigos vai para o par Joias.
+  const MIGRAR = { pena: "joias-pena", seta: "joias-seta" };
   const aplicar = (v) => {
-    document.documentElement.classList.toggle("cursor-seta", v === "seta");
+    document.documentElement.classList.toggle("cursor-joias-seta", v === "joias-seta");
     document.documentElement.classList.toggle("cursor-sistema", v === "sistema");
     document.querySelectorAll("#escolha-cursor .pilula").forEach((b) => b.classList.toggle("ativa", b.dataset.valor === v));
   };
-  let atual = "pena";
-  try { atual = localStorage.getItem("gg-tic.cursor") || "pena"; } catch { /* sem armazenamento */ }
+  let atual = "joias-pena";
+  try { atual = localStorage.getItem("gg-tic.cursor") || "joias-pena"; } catch { /* sem armazenamento */ }
+  atual = MIGRAR[atual] || atual;
+  if (!["joias-pena", "joias-seta", "sistema"].includes(atual)) atual = "joias-pena";
   aplicar(atual);
   document.querySelectorAll("#escolha-cursor .pilula").forEach((b) => b.addEventListener("click", () => {
     atual = b.dataset.valor; aplicar(atual);
     try { localStorage.setItem("gg-tic.cursor", atual); } catch { /* sem armazenamento */ }
   }));
+  // carrega todas as imagens já na abertura: sem isso, no PRIMEIRO uso (ex.: pegar a agulha) o navegador
+  // mostra a mão do Windows enquanto busca o desenho
+  ["seta", "seta-clique", "pena-logo", "pena-logo-clique", "mira", "mover", "norte-sul", "leste-oeste",
+   "diagonal-1", "diagonal-2", "texto", "mao", "mao-fechada", "linha"].forEach((n) => {
+    for (const s of ["", "@2x"]) { const im = new Image(); im.decoding = "sync"; im.src = `cursores/joias/${n}${s}.png`; }
+  });
+})();
+
+/* v2.5.1: esmaecer as bordas das colunas que rolam (o usuário vê que há mais embaixo/em cima) */
+(() => {
+  const marcar = (el) => {
+    el.classList.toggle("rola-cima", el.scrollTop > 2);
+    el.classList.toggle("rola-baixo", el.scrollTop + el.clientHeight < el.scrollHeight - 2);
+  };
+  document.querySelectorAll(".capitulo-obra").forEach((el) => {
+    el.addEventListener("scroll", () => marcar(el), { passive: true });
+    new ResizeObserver(() => marcar(el)).observe(el);
+    new MutationObserver(() => marcar(el)).observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "class"] });
+    marcar(el);
+  });
 })();

@@ -15,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import math
+import shutil
 import subprocess
 import threading
 import urllib.request
@@ -193,6 +194,17 @@ def recorte_existente(video: Path, info: dict) -> tuple[Path, Path] | None:
     return (alfa, previa) if alfa.is_file() and previa.is_file() else None
 
 
+def copiar_recorte(video: Path, info: dict, copia: Path) -> None:
+    """A cópia tem a mesma imagem (só o som mudou): aproveita o fundo que já foi tirado."""
+    try:
+        origem = recorte_existente(video, info)
+        if origem:
+            for de, para in zip(origem, _nomes_recorte(copia, info, PASTA_RECORTES)[:2]):
+                shutil.copyfile(de, para)
+    except OSError as exc:
+        registro.warning("Não copiei o recorte de %s: %s", video.name, exc)
+
+
 def remover_fundo(video: Path, info: dict, pasta: Path, ao_progresso, cancelar, lado_max: int = 720) -> tuple[Path, Path]:
     """Gera, para o vídeo inteiro:
        - <pasta>/recorte_xxx_alfa.mp4: a "máscara" (branco = pessoa), usada na exportação;
@@ -285,24 +297,32 @@ def rastrear_rostos(video: Path, ini: float, fim: float, ao_progresso, cancelar,
     for n, (t, q) in enumerate(quadros(video, ini, fim, 320, 240, fps)):
         if cancelar():
             raise Cancelado()
-        for (x1, y1, x2, y2) in achar_rostos(q):
-            cx, cy, w, h = float((x1 + x2) / 2), float((y1 + y2) / 2), float(x2 - x1), float(y2 - y1)
-            # junta com a trilha mais perto que foi vista há pouco
-            melhor, dist = None, 1e9
-            for tr in trilhas:
+        caixas = [(float((x1 + x2) / 2), float((y1 + y2) / 2), float(x2 - x1), float(y2 - y1))
+                  for (x1, y1, x2, y2) in achar_rostos(q)]
+        # v2.5.1: cada rosto do quadro vai para UMA trilha e cada trilha recebe UM rosto por quadro (os pares
+        # mais perto primeiro). Antes, dois rostos próximos caíam na mesma trilha e o segundo era jogado fora.
+        pares = []
+        for k, (cx, cy, w, h) in enumerate(caixas):
+            for j, tr in enumerate(trilhas):
                 ult = tr["pontos"][-1]
                 if t - ult["t"] > 1.5:
                     continue
                 d = math.hypot(cx - ult["x"], cy - ult["y"])
-                if d < max(0.12, tr["w"]) and d < dist:
-                    melhor, dist = tr, d
-            if melhor is None:
-                melhor = {"pontos": [], "w": w, "h": h}
-                trilhas.append(melhor)
-            if melhor["pontos"] and abs(melhor["pontos"][-1]["t"] - t) < 1e-6:
-                continue
-            melhor["pontos"].append({"t": round(t, 3), "x": cx, "y": cy, "suave": False})
-            melhor["w"], melhor["h"] = max(melhor["w"], w), max(melhor["h"], h)
+                if d < max(0.12, tr["w"]):
+                    pares.append((d, k, j))
+        dono: dict[int, dict] = {}
+        usadas: set[int] = set()
+        for d, k, j in sorted(pares):
+            if k not in dono and j not in usadas:
+                dono[k] = trilhas[j]
+                usadas.add(j)
+        for k, (cx, cy, w, h) in enumerate(caixas):
+            tr = dono.get(k)
+            if tr is None:
+                tr = {"pontos": [], "w": w, "h": h}
+                trilhas.append(tr)
+            tr["pontos"].append({"t": round(t, 3), "x": cx, "y": cy, "suave": False})
+            tr["w"], tr["h"] = max(tr["w"], w), max(tr["h"], h)
         if n % 4 == 0:
             ao_progresso(min(0.99, n / total))
     # trilhas muito curtas (um "rosto" que apareceu num quadro só) costumam ser engano

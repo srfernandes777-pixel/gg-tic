@@ -91,8 +91,22 @@ e-mail) e continua com o programa e o instalador assinados.
 
 ## 5. Cada versão nova
 
-1. Mude `VERSAO` em `legendas/config.py` (por exemplo, `"2.0.1"`).
-2. Commit e tag com o mesmo número:
+1. Troque o número em todos os lugares de uma vez (config.py, instalador, `?v=` da interface e modo
+   de ensaio). Sem isso, o WebView pode mostrar a tela velha guardada no cache:
+
+   ```bash
+   python ferramentas/versao.py 2.0.1
+   ```
+
+2. Rode os testes automáticos (exportação, legendas, legenda queimada, salvar/abrir projeto). Tem que
+   terminar com **TUDO CERTO**. O GitHub roda os mesmos testes antes de gerar o instalador e para tudo
+   se algum falhar:
+
+   ```bash
+   python -m testes
+   ```
+
+3. Commit e tag com o mesmo número:
 
    ```bash
    git commit -am "GG-TIC 2.0.1"
@@ -101,8 +115,8 @@ e-mail) e continua com o programa e o instalador assinados.
    git push origin v2.0.1
    ```
 
-3. Aprove o pedido de assinatura no SignPath, quando o e-mail chegar.
-4. Quando a Release aparecer, copie o `versao.json` dela para `downloads/gg-tic/versao.json` no site
+4. Aprove o pedido de assinatura no SignPath, quando o e-mail chegar.
+5. Quando a Release aparecer, copie o `versao.json` dela para `downloads/gg-tic/versao.json` no site
    e publique. A partir daí, quem abrir o GG-TIC antigo recebe o aviso de versão nova.
 
 Para escrever as **notas da versão** (o texto do aviso), edite o campo `"notas"` do `versao.json`
@@ -142,3 +156,13 @@ o programa baixa na primeira vez que abrir, com uma janelinha de progresso.
 | `linux/construir_deb.sh` | gera o `.deb` (Ubuntu, Mint, Debian) |
 | `linux/gg-tic`, `linux/preparar.sh` | o comando do menu e a preparação das bibliotecas |
 | `linux/gg-tic.desktop`, `linux/icones/` | o atalho no menu de aplicativos e o ícone |
+
+## Mandar o código para alguém (ou guardar uma cópia)
+
+Não zipe a pasta inteira: o ambiente do Python (`.venv`) sozinho passa de 100 MB. Use:
+
+```bash
+python ferramentas/empacotar_codigo.py
+```
+
+Sai um `GG-TIC-<versão>-codigo.zip` de poucos MB na pasta de cima, só com o código.

@@ -67,15 +67,37 @@ def destino_livre(pasta: Path, nome_base: str) -> Path:
     return alvo
 
 
-def salvar(caminho: Path, tela: dict, fontes: dict, principal: str | None) -> None:
+def salvar(caminho: Path, tela: dict, fontes: dict, principal: str | None, faltando: dict | None = None,
+           origem: Path | None = None) -> None:
+    """faltando: {fid: {"caminho", "nome"}} dos arquivos que sumiram — continuam no projeto (com os clipes),
+    para você poder procurar depois; antes, salvar de novo apagava o caminho e os clipes de vez."""
+    todas = {fid: {"caminho": str(f.get("caminho", "")), "nome": str(f.get("nome", "")), "faltando": True}
+             for fid, f in (faltando or {}).items() if isinstance(f, dict) and fid not in fontes}
+    todas.update({fid: {"caminho": str(c), "nome": Path(c).name} for fid, (c, _info) in fontes.items()})
     dados = {
         "app": "GG-TIC", "tipo": "projeto de vídeo", "versao": VERSAO,
         "salvo_em": time.strftime("%Y-%m-%d %H:%M:%S"),
         "principal": principal,
-        "fontes": {fid: {"caminho": str(c), "nome": Path(c).name} for fid, (c, _info) in fontes.items()},
+        "fontes": todas,
+        **({"projeto": str(origem)} if origem else {}),     # só no rascunho: de que projeto ele é
         "tela": tela,
     }
     blindagem.gravar_json(caminho, dados, indent=1)   # troca de uma vez: nunca fica um arquivo pela metade
+
+
+def apagado(caminho: Path) -> bool:
+    """O arquivo foi apagado mesmo? (disco ou pendrive desligado não conta: o arquivo pode voltar)"""
+    caminho = Path(caminho)
+    try:
+        if caminho.exists():
+            return False
+        if caminho.parent.is_dir():
+            return True
+        if sys.platform != "win32" and caminho.parts[1:2] and caminho.parts[1] in ("media", "mnt", "run", "Volumes"):
+            return False
+        return Path(caminho.anchor).is_dir()          # a pasta inteira foi apagada, mas o disco está aí
+    except OSError:
+        return False
 
 
 def ler(caminho: Path) -> dict:
@@ -86,6 +108,11 @@ def ler(caminho: Path) -> dict:
         raise ValueError("Este arquivo não é um projeto do GG-TIC.")
     if not isinstance(dados.get("fontes"), dict):
         dados["fontes"] = {}
+    # cada fonte precisa ser {"caminho": texto}; o que vier diferente (null, número, lista…) é ignorado
+    dados["fontes"] = {fid: f for fid, f in dados["fontes"].items()
+                       if isinstance(fid, str) and isinstance(f, dict) and isinstance(f.get("caminho", ""), str)}
+    if not isinstance(dados.get("principal"), (str, type(None))):
+        dados["principal"] = None
     return dados
 
 
@@ -95,7 +122,14 @@ def info_rascunho() -> dict | None:
         dados = ler(RASCUNHO)
     except (OSError, ValueError, json.JSONDecodeError):
         return None
-    principal = (dados["fontes"].get(dados.get("principal") or "") or {}).get("nome")
+    f = dados["fontes"].get(dados.get("principal") or "") or {}
+    principal = f.get("nome")
+    # o vídeo do rascunho foi apagado ou movido: não há o que continuar
+    if f.get("caminho") and not Path(str(f["caminho"])).is_file():
+        return None
+    # o projeto dele foi apagado: o trabalho terminou
+    if isinstance(dados.get("projeto"), str) and apagado(Path(dados["projeto"])):
+        return None
     return {"salvo_em": dados.get("salvo_em"), "video": principal,
             "clipes": len(dados["tela"].get("v1") or [])}
 
@@ -128,7 +162,13 @@ def guardar_versao(chave: Path, origem: Path, tipo: str = "salvo") -> Path | Non
                 return None
             if ultima.read_bytes().split(b'"tela"', 1)[-1] == origem.read_bytes().split(b'"tela"', 1)[-1]:
                 return None                          # nada mudou desde a última
-        destino = pasta / f"{time.strftime('%Y%m%d-%H%M%S')}_{tipo}.ggtic"
+        # v2.5.1: com milésimos (e um número a mais se ainda bater), duas versões no mesmo segundo não
+        # se sobrescrevem mais
+        agora = time.time()
+        carimbo = f"{time.strftime('%Y%m%d-%H%M%S', time.localtime(agora))}-{int(agora * 1000) % 1000:03d}"
+        destino, n = pasta / f"{carimbo}_{tipo}.ggtic", 1
+        while destino.exists():
+            destino, n = pasta / f"{carimbo}{n:02d}_{tipo}.ggtic", n + 1
         shutil.copy2(origem, destino)
         for velha in sorted(pasta.glob("*.ggtic"))[:-MAXIMO_VERSOES]:
             velha.unlink(missing_ok=True)
@@ -148,7 +188,7 @@ def listar_versoes(chave: Path) -> list[dict]:
         tela = dados["tela"]
         data, _, tipo = arq.stem.partition("_")
         try:
-            quando = time.strftime("%d/%m/%Y %H:%M:%S", time.strptime(data, "%Y%m%d-%H%M%S"))
+            quando = time.strftime("%d/%m/%Y %H:%M:%S", time.strptime("-".join(data.split("-")[:2]), "%Y%m%d-%H%M%S"))
         except ValueError:
             quando = data
         saida.append({"arquivo": str(arq), "quando": quando, "tipo": tipo or "salvo",

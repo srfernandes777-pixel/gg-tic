@@ -69,12 +69,85 @@
        O "?v=" é só uma segunda proteção contra CSS/JS velho no cache: o main.py já apaga
        o cache da janela sozinho sempre que algum arquivo da interface muda. Pode deixar
        igual à VERSAO de legendas/config.py. -->
-  <link rel="stylesheet" href="fontes/fontes.css?v=2.5.0">
-  <link rel="stylesheet" href="estilo.css?v=2.5.0">
-  <link rel="stylesheet" href="video.css?v=2.5.0">
+  <link rel="stylesheet" href="fontes/fontes.css?v=2.5.1">
+  <link rel="stylesheet" href="estilo.css?v=2.5.1">
+  <link rel="stylesheet" href="video.css?v=2.5.1">
 </head>
 <!-- A classe do <body> diz em que fase estamos: preparar, transcrevendo, revisar, finalizando -->
 <body class="fase-preparar">
+<!-- v2.5.1: ícones desenhados (traço fino, mesmo estilo em todo o programa). Uso: <svg class="ic"><use href="#ic-nome"/></svg> -->
+<svg xmlns="http://www.w3.org/2000/svg" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true">
+  <symbol id="ic-voltar" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
+  <symbol id="ic-versoes" viewBox="0 0 24 24"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1"/><path d="M3.2 4.2v4.4h4.4"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="ic-engrenagem" viewBox="0 0 24 24"><path d="M21.12 10.78 L21.12 13.22 L18.81 13.63 L17.97 15.66 L19.31 17.58 L17.58 19.31 L15.66 17.97 L13.63 18.81 L13.22 21.12 L10.78 21.12 L10.37 18.81 L8.34 17.97 L6.42 19.31 L4.69 17.58 L6.03 15.66 L5.19 13.63 L2.88 13.22 L2.88 10.78 L5.19 10.37 L6.03 8.34 L4.69 6.42 L6.42 4.69 L8.34 6.03 L10.37 5.19 L10.78 2.88 L13.22 2.88 L13.63 5.19 L15.66 6.03 L17.58 4.69 L19.31 6.42 L17.97 8.34 L18.81 10.37Z"/><circle cx="12" cy="12" r="2.9"/></symbol>
+  <symbol id="ic-teclado" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2.2"/><path d="M6 9.6h.01M9.3 9.6h.01M12.6 9.6h.01M15.9 9.6h.01M18 9.6h.01M6 12.6h.01M9.3 12.6h.01M12.6 12.6h.01M15.9 12.6h.01M18 12.6h.01M8 15.3h8"/></symbol>
+  <symbol id="ic-ajuda" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.3a2.6 2.6 0 0 1 5 .9c0 1.8-2.5 2.2-2.5 3.8"/><path d="M12 17.2h.01"/></symbol>
+  <symbol id="ic-parar" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2" class="cheio"/></symbol>
+  <symbol id="ic-lupa" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></symbol>
+  <symbol id="ic-tela-cheia" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+  <symbol id="ic-tocar" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" class="cheio"/></symbol>
+  <symbol id="ic-voltar5" viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.3 4.5v3.9h3.9"/></symbol>
+  <symbol id="ic-fechar" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="ic-mais" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="ic-texto" viewBox="0 0 24 24"><path d="M5 6.5V5h14v1.5M12 5v14M9.5 19h5"/></symbol>
+  <symbol id="ic-coracao" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.4 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z" class="cheio"/></symbol>
+  <symbol id="ic-projeto" viewBox="0 0 24 24"><path d="M12 3 21 12l-9 9-9-9z"/><path d="M12 8l4 4-4 4-4-4z" class="cheio"/></symbol>
+  <symbol id="ic-legendas" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M7 13h4M13 13h4M7 16h7M16 16h1"/></symbol>
+  <symbol id="ic-video" viewBox="0 0 24 24"><rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M10.2 9.3v5.4l4.6-2.7z" class="cheio"/></symbol>
+  <symbol id="ic-raio" viewBox="0 0 24 24"><path d="M13 2.8 5.5 13.2h5.6L10 21.2l7.5-10.4h-5.6z"/></symbol>
+  <symbol id="ic-quadro" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="12.5" rx="2"/><path d="M8 21h8M12 17v4M7 9h6M7 12.2h9"/></symbol>
+  <symbol id="ic-pena" viewBox="0 0 24 24"><path d="M20 4C11 4 6 9.5 6 17.5V20"/><path d="M20 4c0 8-4.5 12.8-12.6 13.4M11 13l-5 5"/></symbol>
+  <symbol id="ic-lapis" viewBox="0 0 24 24"><path d="M4 20h4L19.2 8.8a2.8 2.8 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></symbol>
+  <symbol id="ic-seta-baixo" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></symbol>
+  <symbol id="ic-midia" viewBox="0 0 24 24"><rect x="3" y="6.5" width="14" height="11" rx="2"/><path d="M7 3.5h11.5A2.5 2.5 0 0 1 21 6v9"/><path d="m3.5 15.5 4-3.8 3.3 3 2.5-2 3.4 3"/><circle cx="12.5" cy="9.6" r="1.1"/></symbol>
+  <symbol id="ic-clipe" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 5v14M17 5v14M3 9h4M3 15h4M17 9h4M17 15h4"/></symbol>
+  <symbol id="ic-som" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18.3 6.5a7.5 7.5 0 0 1 0 11"/></symbol>
+  <symbol id="ic-falas" viewBox="0 0 24 24"><path d="M4.5 5.5h15a1.5 1.5 0 0 1 1.5 1.5v8.5a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 3.5V17h-1A1.5 1.5 0 0 1 3 15.5V7a1.5 1.5 0 0 1 1.5-1.5z"/><path d="M7.5 9.8h9M7.5 12.8h6"/></symbol>
+  <symbol id="ic-formato" viewBox="0 0 24 24"><rect x="3" y="6.5" width="12.5" height="11" rx="1.8"/><rect x="15.5" y="3.5" width="5.5" height="17" rx="1.6"/></symbol>
+  <symbol id="ic-cor" viewBox="0 0 24 24"><path d="M12 3.5s6 6.4 6 10.6a6 6 0 0 1-12 0C6 9.9 12 3.5 12 3.5z"/><path d="M9.2 14.6a2.9 2.9 0 0 0 2.6 2.7"/></symbol>
+  <symbol id="ic-capa" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="m4.5 16 4.5-4.5 3.5 3.5 2.5-2.5 4.5 4.5"/><circle cx="14.8" cy="7.8" r="1.4"/></symbol>
+  <symbol id="ic-marcador" viewBox="0 0 24 24"><path d="M7 3.5h10v17l-5-4-5 4z"/></symbol>
+  <symbol id="ic-microfone" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></symbol>
+  <symbol id="ic-nota" viewBox="0 0 24 24"><path d="M9 18V5.5l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="15.5" r="2.5"/></symbol>
+  <symbol id="ic-mudo" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="m16 9.5 5 5M21 9.5l-5 5"/></symbol>
+  <symbol id="ic-alvo" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" class="cheio"/></symbol>
+  <symbol id="ic-conta-gotas" viewBox="0 0 24 24"><path d="m14 6 4 4M4 20l1.2-3.6L14.5 7a2.1 2.1 0 0 1 3 0l-.5-.5a2.1 2.1 0 0 1 3 3l-9.5 9.3z"/></symbol>
+  <symbol id="ic-globo" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.6-3.8-9S9.4 5.6 12 3z"/></symbol>
+  <symbol id="ic-olho" viewBox="0 0 24 24"><path d="M2.8 12S6.2 5.8 12 5.8 21.2 12 21.2 12 17.8 18.2 12 18.2 2.8 12 2.8 12z"/><circle cx="12" cy="12" r="2.9"/></symbol>
+  <symbol id="ic-olho-fora" viewBox="0 0 24 24"><path d="M4.5 9.3C3.4 10.7 2.8 12 2.8 12S6.2 18.2 12 18.2c1.4 0 2.700-.36 3.800-.9M8.700 6.500A8.500 8.500 0 0 1 12 5.800c5.800 0 9.200 6.200 9.200 6.200s-.9 1.700-2.600 3.300"/><path d="M4 4l16 16"/></symbol>
+  <symbol id="ic-separar" viewBox="0 0 24 24"><rect x="3" y="3.500" width="18" height="7" rx="1.800"/><path d="M7.500 3.500v7M16.500 3.500v7"/><path d="M3.500 17.500h2l1.500-3 2.500 6 2.500-6 2.500 6 1.500-3h4.500"/></symbol>
+  <symbol id="ic-juntar" viewBox="0 0 24 24"><rect x="3" y="4.500" width="18" height="15" rx="2"/><path d="M3 12h18"/><path d="M6 15.800h2l1.300-1.800 2 3.600 2-3.600 1.300 1.800H18"/></symbol>
+  <symbol id="ic-tesoura" viewBox="0 0 24 24"><circle cx="6" cy="6.5" r="2.7"/><circle cx="6" cy="17.5" r="2.7"/><path d="M8.3 8 20 17.5M8.3 16 20 6.5"/></symbol>
+  <symbol id="ic-restaurar" viewBox="0 0 24 24"><path d="M9 5 4.5 9.5 9 14"/><path d="M4.5 9.5H14a5.3 5.3 0 0 1 0 10.6H8"/></symbol>
+  <symbol id="ic-celular" viewBox="0 0 24 24"><rect x="7" y="2.8" width="10" height="18.4" rx="2.4"/><path d="M10.7 18.2h2.6"/><path d="M10.6 8.6v4.6l3.6-2.3z" class="cheio"/></symbol>
+  <symbol id="ic-lista" viewBox="0 0 24 24"><path d="M9 6.5h11M9 12h11M9 17.5h11"/><path d="M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01" stroke-width="2.6"/></symbol>
+  <symbol id="ic-estrela" viewBox="0 0 24 24"><path d="m12 3.6 2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/></symbol>
+  <symbol id="ic-pausa" viewBox="0 0 24 24"><path d="M8.5 6v12M15.5 6v12" stroke-width="3"/></symbol>
+  <symbol id="ic-avancar5" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.7 4.5v3.9h-3.9"/></symbol>
+  <symbol id="ic-aviso" viewBox="0 0 24 24"><path d="M12 4 21 19.5H3z"/><path d="M12 10v4.5M12 17.2h.01"/></symbol>
+  <symbol id="ic-certo" viewBox="0 0 24 24"><path d="m5 12.5 4.7 4.7L19.5 7.3"/></symbol>
+  <symbol id="ic-cima" viewBox="0 0 24 24"><path d="M12 19.5V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="ic-baixo" viewBox="0 0 24 24"><path d="M12 4.5V19M6 13l6 6 6-6"/></symbol>
+  <symbol id="ic-losango" viewBox="0 0 24 24"><path d="M12 5 19 12l-7 7-7-7z"/></symbol>
+  <symbol id="ic-ponto" viewBox="0 0 24 24"><path d="M12 5 19 12l-7 7-7-7z" class="cheio"/></symbol>
+  <symbol id="ic-anterior" viewBox="0 0 24 24"><path d="M15.5 6 9 12l6.5 6"/></symbol>
+  <symbol id="ic-proximo" viewBox="0 0 24 24"><path d="m8.5 6 6.5 6-6.5 6"/></symbol>
+  <symbol id="ic-nenhum" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><path d="m6.8 17.2 10.4-10.4"/></symbol>
+  <symbol id="ic-robo" viewBox="0 0 24 24"><rect x="5" y="8" width="14" height="11" rx="2.5"/><path d="M12 8V4.5M3 12.5v3M21 12.5v3M9.5 16h5"/><path d="M9.2 12h.01M14.8 12h.01" stroke-width="2.4"/><path d="M12 3.9h.01" stroke-width="2.4"/></symbol>
+  <symbol id="ic-grave" viewBox="0 0 24 24"><path d="M3 9c2.2-4 4.3-4 6 0s3.800 4 6 0 4-4 6 0"/><path d="M12 14v6M9 17.300 12 20l3-2.700"/></symbol>
+  <symbol id="ic-aguda" viewBox="0 0 24 24"><path d="M3 17c1.100-4 2.200-4 3 0s1.900 4 3 0 2.200-4 3 0 1.900 4 3 0 2.200-4 3 0 1.900 4 3 0"/><path d="M12 10V4M9 6.700 12 4l3 2.700"/></symbol>
+  <symbol id="ic-monstro" viewBox="0 0 24 24"><path d="M5 20V10.500a7 7 0 0 1 14 0V20l-2.800-2-2.100 2L12 18l-2.100 2-2.100-2z"/><path d="m8.500 9.500 2 1.300M15.500 9.500l-2 1.300M9.500 14.200h5"/></symbol>
+  <symbol id="ic-eco" viewBox="0 0 24 24"><path d="M6 8v8"/><path d="M10 6.500a9 9 0 0 1 0 11" /><path d="M14 5a12 12 0 0 1 0 14" opacity=".7"/><path d="M18 3.500a16 16 0 0 1 0 17" opacity=".4"/></symbol>
+  <symbol id="ic-salao" viewBox="0 0 24 24"><path d="M3.500 9.500 12 4l8.500 5.500M5 20h14M6.500 10v8M10.200 10v8M13.800 10v8M17.500 10v8"/></symbol>
+  <symbol id="ic-radio" viewBox="0 0 24 24"><rect x="3" y="8.500" width="18" height="11.500" rx="2"/><path d="m7 8.500 9.500-5M13 12.500h5M13 16h5"/><circle cx="8" cy="14.300" r="2.500"/></symbol>
+  <symbol id="ic-telefone" viewBox="0 0 24 24"><path d="M7.500 3.800 10 8.500 7.900 10.200a12.500 12.500 0 0 0 5.900 5.900l1.700-2.100 4.700 2.500c.2 2.100-1.300 3.800-3.400 3.700C9.900 19.800 4.200 14.100 3.800 7.200 3.700 5.100 5.400 3.600 7.500 3.800z"/></symbol>
+  <symbol id="ic-megafone" viewBox="0 0 24 24"><path d="M4 10v4h3l9.500 4.500v-13L7 10z"/><path d="M8 14.300 9.300 20h2.400l-1.200-4.500M19.500 10a3.500 3.500 0 0 1 0 4"/></symbol>
+  <symbol id="ic-coral" viewBox="0 0 24 24"><circle cx="12" cy="8" r="2.800"/><path d="M6.500 19.500c0-3.500 2.300-5.500 5.500-5.500s5.500 2 5.500 5.500"/><path d="M5.800 11.300a2.200 2.200 0 1 1 .8-4.200M2.500 17.500c.1-2 1-3.300 2.600-4M18.200 11.300a2.200 2.200 0 1 0-.8-4.200M21.500 17.500c-.1-2-1-3.300-2.600-4"/></symbol>
+  <symbol id="ic-pixel" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="1.500"/><path d="M4 9.300h16M4 14.700h16M9.300 4v16M14.700 4v16"/></symbol>
+  <symbol id="ic-desfoque" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500" stroke-dasharray="2.200 3"/><circle cx="12" cy="12" r="4"/></symbol>
+  <symbol id="ic-curva" viewBox="0 0 24 24"><path d="M3 17c4 0 4.500-10 9-10s5 10 9 10"/></symbol>
+  <symbol id="ic-inverter" viewBox="0 0 24 24"><path d="M4 8.500h15M15 4.500l4 4-4 4M20 15.500H5M9 11.500l-4 4 4 4"/></symbol>
+</svg>
   <div class="grao" aria-hidden="true"></div>
 
   <!-- ============ TELA DE ABERTURA ============ -->
@@ -289,7 +362,7 @@
       <span><kbd>←</kbd> <kbd>→</kbd> escolher · <kbd>Enter</kbd> abrir · <kbd>1</kbd> <kbd>2</kbd> atalho</span>
       <span id="menu-estado"></span>
       <span class="menu-links">
-        <button id="btn-apoiar" class="link link-apoiar" type="button" title="Ajude a GGPD a abrir uma super escola">♥ Apoiar</button> ·
+        <button id="btn-apoiar" class="link link-apoiar" type="button" title="Ajude a GGPD a abrir uma super escola"><svg class="ic" aria-hidden="true"><use href="#ic-coracao"/></svg> Apoiar</button> ·
         <button id="btn-sobre" class="link" type="button" title="Licença, privacidade e créditos">Sobre</button> ·
         <button id="btn-plugins" class="link" type="button">Plugins</button> ·
         <button id="btn-tutorial-menu" class="link" type="button">Tutorial</button> ·
@@ -303,7 +376,7 @@
        ============================================================ -->
   <section id="secao-video" class="secao-atelie atelie-video" hidden>
     <header class="av-topo">
-      <button id="av-voltar" class="av-voltar" type="button">← Ateliês</button>
+      <button id="av-voltar" class="av-voltar" type="button"><svg class="ic" aria-hidden="true"><use href="#ic-voltar"/></svg> Ateliês</button>
       <div class="av-marca">
         <img src="imagens/logo.png" alt="" class="av-logo">
         <div>
@@ -317,11 +390,12 @@
         <button id="av-trocar" class="botao-pequeno" type="button" title="Trocar o vídeo principal">Trocar<span class="rl"> vídeo</span></button>
       </div>
       <div class="av-projeto">
+        <button type="button" class="av-offline" id="av-offline" hidden></button>
         <span class="av-salvo-ancora">
           <button class="av-salvo" id="av-salvo" type="button" aria-haspopup="dialog" aria-expanded="false" data-estado="vazio">
             <i class="av-salvo-ponto" aria-hidden="true"></i><span class="av-projeto-nome" id="av-projeto-nome"></span></button>
           <div class="av-salvo-cartao" id="av-salvo-cartao" role="dialog" aria-label="Salvamento automático" hidden>
-            <p class="av-exp-titulo">Salvamento automático <button class="av-exp-fechar" id="av-salvo-fechar" type="button" aria-label="Fechar">×</button></p>
+            <p class="av-exp-titulo">Salvamento automático <button class="av-exp-fechar" id="av-salvo-fechar" type="button" aria-label="Fechar"><svg class="ic" aria-hidden="true"><use href="#ic-fechar"/></svg></button></p>
             <p class="av-salvo-situacao" id="av-salvo-situacao"></p>
             <label class="av-salvo-chave"><input type="checkbox" id="av-autosalvar" checked><span></span>
               Salvar sozinho a cada 20 segundos, quando algo mudar</label>
@@ -330,19 +404,23 @@
             <p class="av-salvo-acoes"><button class="link" id="av-salvo-alterar" type="button">alterar</button>
               <button class="link" id="av-salvo-padrao" type="button" hidden>voltar para a padrão</button>
               <button class="link" id="av-salvo-abrir" type="button">abrir a pasta</button></p>
+            <button class="botao-pequeno" id="av-fechar-trabalho" type="button" title="Volta para a tela de abrir um vídeo. O projeto salvo continua no computador.">Fechar este trabalho</button>
             <p class="av-salvo-nota">Um projeto que você já salvou em outro lugar continua sendo salvo lá. Ctrl+Shift+S salva uma cópia com outro nome.</p>
           </div>
         </span>
         <button id="av-abrir-projeto" class="botao-pequeno" type="button" title="Abrir um projeto salvo (Ctrl+O)">Abrir<span class="rl"> projeto</span></button>
-        <button id="av-versoes" class="botao-pequeno" type="button" title="Versões anteriores deste projeto">⟲<span class="rl"> Versões</span></button>
+        <button id="av-versoes" class="botao-pequeno" type="button" title="Versões anteriores deste projeto"><svg class="ic" aria-hidden="true"><use href="#ic-versoes"/></svg><span class="rl"> Versões</span></button>
         <button id="av-salvar" class="botao-pequeno" type="button" title="Salvar o projeto (Ctrl+S) · Salvar como: Ctrl+Shift+S">Salvar</button>
         <span class="av-exp-ancora">
-          <button id="av-abrir-exportar" class="botao-pequeno dourado av-btn-exportar" type="button" title="Exportar o vídeo final (Ctrl+E)" aria-haspopup="dialog" aria-expanded="false"><span id="av-btn-exportar-texto">Exportar</span> <i aria-hidden="true">▾</i><b class="av-btn-prog" id="av-btn-prog"></b></button>
+          <button id="av-abrir-exportar" class="botao-pequeno dourado av-btn-exportar" type="button" title="Exportar o vídeo final (Ctrl+E)" aria-haspopup="dialog" aria-expanded="false"><span id="av-btn-exportar-texto">Exportar</span> <i aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-seta-baixo"/></svg></i><b class="av-btn-prog" id="av-btn-prog"></b></button>
           <div class="av-exportar" id="av-cartao-exportar" role="dialog" aria-label="Exportar vídeo" hidden>
-          <p class="av-exp-titulo">Exportar vídeo <button class="av-exp-fechar" id="av-exp-fechar" type="button" title="Fechar (Esc)" aria-label="Fechar">×</button></p>
+          <p class="av-exp-titulo">Exportar vídeo <button class="av-exp-fechar" id="av-exp-fechar" type="button" title="Fechar (Esc)" aria-label="Fechar"><svg class="ic" aria-hidden="true"><use href="#ic-fechar"/></svg></button></p>
           <p class="av-resumo" id="av-resumo"></p>
+          <p class="av-destino av-nome-saida"><label for="av-nome-arquivo">Nome</label>
+            <input id="av-nome-arquivo" type="text" maxlength="120" spellcheck="false" autocomplete="off" title="Nome do arquivo final (Enter exporta)"><select id="av-tipo-arquivo" aria-label="Tipo de arquivo" title="Tipo de arquivo"></select></p>
+          <p class="av-tipo-nota" id="av-tipo-nota"></p>
           <p class="av-destino">Salvar em <b id="av-destino-nome"></b> <button class="link" id="av-destino" type="button">alterar</button></p>
-          <p class="av-destino"><button class="link" id="av-opcoes-exportar" type="button">⚙ Automático</button>
+          <p class="av-destino"><button class="link" id="av-opcoes-exportar" type="button"><svg class="ic" aria-hidden="true"><use href="#ic-engrenagem"/></svg> Automático</button>
             <span class="av-estimativa-curta" id="av-estimativa-curta"></span></p>
           <div class="av-progresso" id="av-progresso" hidden><i id="av-progresso-barra"></i></div>
           <p class="av-fila" id="av-fila" hidden></p>
@@ -360,12 +438,13 @@
           </div>
           </div>
         </span>
-        <button id="av-btn-atalhos" class="botao-pequeno" type="button" title="Mudar as teclas de atalho">⌨</button>
+        <button id="av-btn-atalhos" class="botao-pequeno" type="button" title="Mudar as teclas de atalho"><svg class="ic" aria-hidden="true"><use href="#ic-teclado"/></svg></button>
       </div>
       <span id="av-slot-recursos" class="slot-recursos"></span>
     </header>
 
     <!-- antes de abrir um vídeo -->
+    <div class="av-abrindo" id="av-abrindo" hidden><i aria-hidden="true"></i><span>Abrindo o seu trabalho…</span></div>
     <div class="av-vazio" id="av-vazio">
       <button class="av-abrir" id="av-abrir" type="button">
         <svg viewBox="0 0 400 150" aria-hidden="true" class="av-abrir-arte">
@@ -401,6 +480,7 @@
         <div class="av-rascunho" id="av-rascunho" hidden>
           <span><b>Continuar de onde parou</b><small id="av-rascunho-texto"></small></span>
           <button id="av-rascunho-abrir" class="botao-pequeno dourado" type="button">Continuar</button>
+          <button id="av-rascunho-dispensar" class="link" type="button" title="Não quero continuar: apaga este rascunho">dispensar</button>
         </div>
         <button id="av-abrir-projeto-2" class="link" type="button">ou abrir um projeto salvo (.ggtic)</button>
       </div>
@@ -431,11 +511,11 @@
         <div class="av-gravando" id="av-gravando" hidden role="status" aria-live="polite">
           <i class="av-grav-ponto"></i><b id="av-grav-tempo">00:00</b>
           <span class="av-grav-medidor"><i id="av-grav-nivel"></i></span>
-          <button type="button" id="av-grav-parar" title="Parar a gravação (Espaço ou Esc)">■ Parar</button>
+          <button type="button" id="av-grav-parar" title="Parar a gravação (Espaço ou Esc)"><svg class="ic" aria-hidden="true"><use href="#ic-parar"/></svg> Parar</button>
         </div>
         <p class="av-recado" id="av-recado" role="status" aria-live="polite"></p>
         <!-- lupa da prévia: aparece quando a vista está aproximada (roda do mouse) -->
-        <button type="button" class="av-lupa" id="av-lupa" hidden title="Vista aproximada só na prévia (o vídeo final não muda). Roda do mouse aproxima · Espaço + arrastar move · clique para voltar a 100%">⌕ <b id="av-lupa-valor">100%</b> · voltar</button>
+        <button type="button" class="av-lupa" id="av-lupa" hidden title="Vista aproximada só na prévia (o vídeo final não muda). Roda do mouse aproxima · Espaço + arrastar move · clique para voltar a 100%"><svg class="ic" aria-hidden="true"><use href="#ic-lupa"/></svg> <b id="av-lupa-valor">100%</b> · voltar</button>
         <!-- animar no palco: o clipe escolhido do Vídeo 1 ganha alças (mover, tamanho, girar) que criam os pontos ◆ -->
         <svg class="av-caminho" id="av-caminho" hidden aria-hidden="true"></svg>
         <div class="av-gizmo" id="av-gizmo" hidden>
@@ -460,6 +540,7 @@
           <div class="av-fx" id="av-fx"></div>
           <div class="av-textos" id="av-textos"></div>
           <img class="av-exato" id="av-exato" alt="" hidden><span class="av-exato-selo" id="av-exato-selo" hidden>prévia exata · FFmpeg</span>
+          <i class="av-guia x" id="av-guia-x" hidden></i><i class="av-guia y" id="av-guia-y" hidden></i>
           <div class="av-caixa" id="av-caixa" hidden><i class="av-alca"></i></div>
           <div class="av-tinta" id="av-tinta"></div>
           <div class="av-vinheta" id="av-vinheta"></div>
@@ -470,7 +551,7 @@
         <!-- medidores (Fase K) -->
         <div class="av-monitores" id="av-monitores" hidden>
           <!-- coluna estreita fixa no canto: o som (dB) sempre; as guias abrem o 2º medidor num cartão ao lado -->
-          <button type="button" class="av-mon-fechar" id="av-mon-fechar" title="Fechar os medidores" aria-label="Fechar">×</button>
+          <button type="button" class="av-mon-fechar" id="av-mon-fechar" title="Fechar os medidores" aria-label="Fechar"><svg class="ic" aria-hidden="true"><use href="#ic-fechar"/></svg></button>
           <div class="av-mon-escolha" role="tablist" aria-label="Segundo medidor">
             <button type="button" role="tab" data-escopo="hist" title="Histograma (RGB): quanto da imagem é escuro, médio ou claro. Clique de novo para esconder.">Histograma</button>
             <button type="button" role="tab" data-escopo="onda" title="Forma de onda: o brilho, da esquerda para a direita da imagem. Clique de novo para esconder.">Onda</button>
@@ -501,33 +582,38 @@
           <button type="button" class="av-passo" data-passo="5" title="Avançar 5 s (segure para repetir)"><svg viewBox="0 0 21 24" aria-hidden="true"><path d="M6 7 l5 5 l-5 5"/><path d="M11 7 l5 5 l-5 5"/></svg></button>
           <button type="button" class="av-passo rapido" data-passo="30" title="Avançar 30 s (segure para repetir)"><svg viewBox="0 0 26 24" aria-hidden="true"><path d="M6 7 l5 5 l-5 5"/><path d="M11 7 l5 5 l-5 5"/><path d="M16 7 l5 5 l-5 5"/></svg></button>
         </div>
-        <button class="av-botao-cheia" id="av-botao-cheia" type="button" title="Prévia em tela cheia (Esc sai)" aria-label="Tela cheia">⛶</button>
+        <button class="av-botao-cheia" id="av-botao-cheia" type="button" title="Prévia em tela cheia (Esc sai)" aria-label="Tela cheia"><svg class="ic" aria-hidden="true"><use href="#ic-tela-cheia"/></svg></button>
         <!-- controles da tela cheia (somem sozinhos quando o mouse para) -->
         <div class="av-cheia-controles" id="av-cheia-controles">
-          <button type="button" id="av-cheia-tocar" aria-label="Tocar">▶</button>
-          <button type="button" id="av-cheia-voltar" title="Voltar 5 s">⟲ 5</button>
-          <button type="button" id="av-cheia-avancar" title="Avançar 5 s">5 ⟳</button>
+          <button type="button" id="av-cheia-tocar" aria-label="Tocar"><svg class="ic" aria-hidden="true"><use href="#ic-tocar"/></svg></button>
+          <button type="button" id="av-cheia-voltar" title="Voltar 5 s"><svg class="ic" aria-hidden="true"><use href="#ic-voltar5"/></svg> 5</button>
+          <button type="button" id="av-cheia-avancar" title="Avançar 5 s">5 <svg class="ic" aria-hidden="true"><use href="#ic-avancar5"/></svg></button>
           <span id="av-cheia-tempo">00:00.0</span>
           <input type="range" id="av-cheia-barra" min="0" max="1000" value="0" step="1" aria-label="Posição">
           <span id="av-cheia-total">00:00</span>
-          <button type="button" id="av-cheia-sair" title="Sair da tela cheia (Esc)">✕</button>
+          <button type="button" id="av-cheia-sair" title="Sair da tela cheia (Esc)"><svg class="ic" aria-hidden="true"><use href="#ic-fechar"/></svg></button>
         </div>
       </div>
 
       <aside class="av-lateral">
         <nav class="av-abas" role="tablist">
-          <button class="av-aba" data-aba="midia" role="tab">Mídia</button>
-          <button class="av-aba" data-aba="clipe" role="tab">Clipe</button>
-          <button class="av-aba" data-aba="som" role="tab">Som</button>
-          <button class="av-aba" data-aba="falas" role="tab" title="Editar pelo texto: as falas do vídeo escritas; apague palavras para cortar o trecho">Falas</button>
-          <button class="av-aba ativa" data-aba="formato" role="tab">Formato</button>
-          <button class="av-aba" data-aba="cor" role="tab">Cor</button>
-          <button class="av-aba" data-aba="capa" role="tab">Capa</button>
+          <button class="av-aba" data-aba="midia" role="tab"><svg class="ic" aria-hidden="true"><use href="#ic-midia"/></svg><span>Mídia</span></button>
+          <button class="av-aba" data-aba="clipe" role="tab"><svg class="ic" aria-hidden="true"><use href="#ic-clipe"/></svg><span>Clipe</span></button>
+          <button class="av-aba" data-aba="som" role="tab"><svg class="ic" aria-hidden="true"><use href="#ic-som"/></svg><span>Som</span></button>
+          <button class="av-aba" data-aba="falas" role="tab" title="Editar pelo texto: as falas do vídeo escritas; apague palavras para cortar o trecho"><svg class="ic" aria-hidden="true"><use href="#ic-falas"/></svg><span>Falas</span></button>
+          <button class="av-aba ativa" data-aba="formato" role="tab"><svg class="ic" aria-hidden="true"><use href="#ic-formato"/></svg><span>Formato</span></button>
+          <button class="av-aba" data-aba="cor" role="tab"><svg class="ic" aria-hidden="true"><use href="#ic-cor"/></svg><span>Cor</span></button>
+          <button class="av-aba" data-aba="capa" role="tab"><svg class="ic" aria-hidden="true"><use href="#ic-capa"/></svg><span>Capa</span></button>
         </nav>
 
         <div class="av-painel" data-painel="midia" hidden>
-          <button class="botao-pequeno dourado av-importar" id="av-importar" type="button">＋ Adicionar vídeos, fotos, logos ou músicas</button>
-          <button class="botao-pequeno av-importar" id="av-novo-texto" type="button">Ｔ Novo texto na agulha</button>
+          <button class="botao-pequeno dourado av-importar" id="av-importar" type="button"><svg class="ic" aria-hidden="true"><use href="#ic-mais"/></svg> Importar vídeos, imagens ou áudios</button>
+          <div class="av-importar-tipos" role="group" aria-label="Importar só um tipo">
+            <button class="botao-pequeno" type="button" data-importar="video" title="MP4, MKV, MOV, AVI, WebM, WMV, GIF…"><svg class="ic" aria-hidden="true"><use href="#ic-video"/></svg> Vídeo</button>
+            <button class="botao-pequeno" type="button" data-importar="imagem" title="PNG, JPG/JPEG, WebP, BMP, TIFF"><svg class="ic" aria-hidden="true"><use href="#ic-capa"/></svg> Imagem</button>
+            <button class="botao-pequeno" type="button" data-importar="audio" title="MP3, WAV, M4A, OGG, FLAC, AAC, WMA…"><svg class="ic" aria-hidden="true"><use href="#ic-nota"/></svg> Áudio</button>
+          </div>
+          <button class="botao-pequeno av-importar" id="av-novo-texto" type="button"><svg class="ic" aria-hidden="true"><use href="#ic-texto"/></svg> Novo texto na agulha</button>
           <p class="av-nota-longa">Use <b>no fim</b> para continuar a sequência do Vídeo 1, ou <b>por cima</b> para
             pôr na faixa de sobreposição, na posição da agulha (logo, foto, outro vídeo pequeno). Músicas (mp3, wav…)
             vão para a faixa <b>Música</b>.</p>
@@ -549,9 +635,9 @@
         <div class="av-painel" data-painel="formato">
           <p class="rotulo" title="Formato + câmera sutil, de uma vez.">Ritmo</p>
           <div class="av-ritmos" id="av-ritmos">
-            <button type="button" data-ritmo="curto" title="9:16, cada clipe com um zoom lento alternando (aproxima / afasta), para prender a atenção"><b>⚡ Corte curto</b><span>9:16 · zoom alternado</span></button>
-            <button type="button" data-ritmo="tutorial" title="Formato original e câmera parada: nada distrai da tela ou do que é mostrado"><b>◧ Tutorial</b><span>original · câmera parada</span></button>
-            <button type="button" data-ritmo="ensaio" title="Formato original e uma aproximação bem lenta em cada clipe (respira, sem pressa)"><b>❦ Ensaio</b><span>original · aproximação lenta</span></button>
+            <button type="button" data-ritmo="curto" title="9:16, cada clipe com um zoom lento alternando (aproxima / afasta), para prender a atenção"><b><svg class="ic" aria-hidden="true"><use href="#ic-raio"/></svg> Corte curto</b><span>9:16 · zoom alternado</span></button>
+            <button type="button" data-ritmo="tutorial" title="Formato original e câmera parada: nada distrai da tela ou do que é mostrado"><b><svg class="ic" aria-hidden="true"><use href="#ic-quadro"/></svg> Tutorial</b><span>original · câmera parada</span></button>
+            <button type="button" data-ritmo="ensaio" title="Formato original e uma aproximação bem lenta em cada clipe (respira, sem pressa)"><b><svg class="ic" aria-hidden="true"><use href="#ic-pena"/></svg> Ensaio</b><span>original · aproximação lenta</span></button>
           </div>
           <p class="linha-kit"><span>Kit visual</span><button class="link" type="button" data-kit="salvar" title="Guardar num arquivo .ggkit o estilo da legenda, destaque, animação, altura e ritmo, e a cor e o ritmo do vídeo">salvar kit</button><button class="link" type="button" data-kit="usar" title="Abrir um .ggkit e aplicar tudo de uma vez">usar um kit</button></p>
           <p class="rotulo">Proporção</p>
@@ -621,6 +707,8 @@
           <div class="av-grupo" aria-label="Cortar">
             <button class="av-ferr" id="av-dividir" type="button" data-dica="Dividir na agulha" data-acao="dividir" aria-label="Dividir na agulha"><svg class="av-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2.6"/><circle cx="6" cy="18" r="2.6"/><path d="M8.2 7.4 20 17M8.2 16.6 20 7"/></svg><span class="av-rot">Dividir</span></button>
             <button class="av-ferr" id="av-remover" type="button" data-dica="Remover os clipes escolhidos" data-acao="remover" aria-label="Remover os clipes escolhidos"><svg class="av-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M9.5 7V4.8h5V7M6.5 7l1 12.2h9l1-12.2M10.3 10.5v5.5M13.7 10.5v5.5"/></svg></button>
+            <button class="av-ferr av-mais-menu" id="av-remover-mais" type="button" data-dica="Excluir só o vídeo ou só o áudio" aria-label="Mais opções de excluir" aria-haspopup="menu"><svg class="ic" aria-hidden="true"><use href="#ic-seta-baixo"/></svg></button>
+            <button class="av-ferr" id="av-separar" type="button" data-dica="Separar o som do vídeo (ou juntar de novo)" data-acao="separar" aria-label="Separar o som do vídeo"><svg class="av-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3.5" width="18" height="7" rx="1.8"/><path d="M7.5 3.5v7M16.5 3.5v7"/><path d="M3.5 17.500h2l1.500-3 2.500 6 2.500-6 2.500 6 1.500-3h4.500"/></svg></button>
             <button class="av-ferr" id="av-duplicar" type="button" data-dica="Duplicar os clipes escolhidos" data-acao="duplicar" aria-label="Duplicar os clipes escolhidos"><svg class="av-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5"/></svg></button>
           </div>
           <div class="av-grupo" aria-label="Aparar">
@@ -644,11 +732,12 @@
           <div class="av-grupo">
             <button class="av-ferr" id="av-btn-monitores" type="button" data-dica="Medidores de som e de cor (histograma, forma de onda, vetorscópio)" aria-label="Medidores de som e de cor (histograma, forma de onda, vetorscópio)"><svg class="av-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16"/><path d="M6.5 20v-5M10 20V8M13.5 20v-8M17 20V5"/></svg></button>
             <label class="av-ferr av-ima" data-dica="Ímã: encaixar nas bordas dos clipes, na agulha e nos marcadores" data-acao="ima"><input type="checkbox" id="av-encaixe" checked aria-label="Ímã (encaixar)"><svg class="av-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4.5h4v7.2a2 2 0 0 0 4 0V4.5h4v7.4a6 6 0 0 1-12 0z"/><path d="M6 8.3h4M14 8.3h4" class="pontas"/></svg></label>
+            <label class="av-ferr av-ima" data-dica="Espaços: deixar um corte longe do outro. Ligado, apagar ou mover um corte não puxa os outros" data-acao="espacos"><input type="checkbox" id="av-espacos" aria-label="Permitir espaços entre os cortes"><svg class="av-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.500" y="7" width="6" height="10" rx="1.500"/><rect x="15.500" y="7" width="6" height="10" rx="1.500"/><path d="M10.300 12h3.400M11.300 10.500 9.900 12l1.400 1.500M12.700 10.500l1.400 1.500-1.400 1.500" class="pontas"/></svg></label>
             <button class="av-ferr av-tam-faixas" id="av-tam-faixas" type="button" data-dica="Tamanho das miniaturas" aria-label="Tamanho das miniaturas"><svg class="av-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="5.2" rx="1.4"/><rect x="3.5" y="13.8" width="17" height="5.2" rx="1.4"/><path d="M9 5v5.2M15 5v5.2M9 13.8V19M15 13.8V19" opacity=".55"/></svg><span>M</span></button>
           </div>
           <div class="av-grupo av-zoom-linha">
             <button class="av-ferr" id="av-zoom-menos" type="button" data-dica="Afastar a linha do tempo" data-acao="afastar" aria-label="Afastar a linha do tempo"><svg class="av-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5M8 10.5h5"/></svg></button>
-            <input type="range" id="av-escala" min="1" max="20" step="0.1" value="1" aria-label="Zoom da linha do tempo" data-dica="Zoom da linha do tempo · Ctrl + roda do mouse">
+            <input type="range" id="av-escala" min="0.2" max="20" step="0.1" value="1" aria-label="Zoom da linha do tempo" data-dica="Zoom da linha do tempo · Ctrl + roda do mouse">
             <button class="av-ferr" id="av-zoom-mais" type="button" data-dica="Aproximar a linha do tempo" data-acao="aproximar" aria-label="Aproximar a linha do tempo"><svg class="av-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5M8 10.5h5M10.5 8v5"/></svg></button>
             <button class="av-ferr" id="av-zoom-ajustar" type="button" data-dica="Ver o vídeo inteiro na linha do tempo" aria-label="Ver o vídeo inteiro na linha do tempo"><svg class="av-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12h17M7 8.5 3.5 12 7 15.5M17 8.5l3.5 3.5-3.5 3.5"/><path d="M3.5 5v2M20.5 5v2M3.5 17v2M20.5 17v2" opacity=".55"/></svg></button>
           </div>
@@ -660,14 +749,15 @@
       <div class="av-linha" id="av-linha">
         <div class="av-trilha" id="av-trilha">
           <div class="av-faixa av-regua-faixa"><span class="av-nome-faixa"></span><div class="av-regua" id="av-regua"></div></div>
-          <div class="av-faixa" data-faixa="tx"><span class="av-nome-faixa">Texto</span><div class="av-conteudo" id="av-f-tx"></div></div>
-          <div class="av-faixa" data-faixa="v2"><span class="av-nome-faixa">Sobreposição</span><div class="av-conteudo" id="av-f-v2"></div></div>
-          <div class="av-faixa alta" data-faixa="v1"><span class="av-nome-faixa">Vídeo 1</span><div class="av-conteudo" id="av-f-v1"></div></div>
-          <div class="av-faixa baixa" data-faixa="a1"><span class="av-nome-faixa">Áudio</span><div class="av-conteudo" id="av-f-a1"></div></div>
-          <div class="av-faixa" data-faixa="a2"><span class="av-nome-faixa">Música</span><div class="av-conteudo" id="av-f-a2"></div></div>
+          <div class="av-faixa" data-faixa="tx"><span class="av-nome-faixa"></span><div class="av-conteudo" id="av-f-tx"></div></div>
+          <div class="av-faixa" data-faixa="v2"><span class="av-nome-faixa"></span><div class="av-conteudo" id="av-f-v2"></div></div>
+          <div class="av-faixa alta" data-faixa="v1"><span class="av-nome-faixa"></span><div class="av-conteudo" id="av-f-v1"></div></div>
+          <div class="av-faixa baixa" data-faixa="a1"><span class="av-nome-faixa"></span><div class="av-conteudo" id="av-f-a1"></div></div>
+          <div class="av-faixa" data-faixa="a2"><span class="av-nome-faixa"></span><div class="av-conteudo" id="av-f-a2"></div></div>
           <div class="av-agulha" id="av-agulha"><i></i></div>
           <div class="av-encaixe-linha" id="av-encaixe-linha" hidden></div>
           <div class="av-insercao" id="av-insercao" hidden></div>
+          <div class="av-nivel-alvo" id="av-nivel-alvo" hidden></div>
           <div class="av-laco" id="av-laco" hidden></div>
         </div>
       </div>
@@ -684,7 +774,7 @@
   </div>
 
   <!-- volta ao menu, de dentro do Ateliê de Legendas -->
-  <button id="btn-menu" class="voltar-menu" type="button" title="Voltar ao menu de ateliês">← Ateliês</button>
+  <button id="btn-menu" class="voltar-menu" type="button" title="Voltar ao menu de ateliês"><svg class="ic" aria-hidden="true"><use href="#ic-voltar"/></svg> Ateliês</button>
 
   <!-- ============ AVISO DE TAREFA FINALIZADA ============ -->
   <div id="aviso" class="aviso" role="status" hidden>
@@ -703,8 +793,8 @@
     <span data-r="cpu">CPU <b>—</b></span>
     <span data-r="gpu">GPU <b>—</b></span>
     <span data-r="ram">RAM <b>—</b></span>
-    <button id="btn-ajuda" type="button" title="Tutorial desta tela" aria-label="Tutorial">?</button>
-    <button id="btn-desempenho" type="button" title="Desempenho (modo leve, proxy)" aria-label="Desempenho">⚙</button>
+    <button id="btn-ajuda" type="button" title="Tutorial desta tela" aria-label="Tutorial"><svg class="ic" aria-hidden="true"><use href="#ic-ajuda"/></svg></button>
+    <button id="btn-desempenho" type="button" title="Desempenho (modo leve, proxy)" aria-label="Desempenho"><svg class="ic" aria-hidden="true"><use href="#ic-engrenagem"/></svg></button>
   </div>
 
   <div id="janela-desempenho" class="modal modal-desempenho" hidden>
@@ -729,8 +819,8 @@
       <label class="av-chave desempenho-chave"><input type="checkbox" id="desempenho-indicador"><span></span>Mostrar o uso de CPU, GPU e RAM</label>
       <p class="rotulo">Cursor do mouse</p>
       <div class="pilulas cursores-escolha" id="escolha-cursor">
-        <button class="pilula" type="button" data-valor="pena" title="A pena da logo: a ponta do bico é onde clica"><img src="cursores/atelie/pena-logo@2x.png" alt="" width="22" height="22"> Pena da logo</button>
-        <button class="pilula" type="button" data-valor="seta" title="Seta escura com filete dourado e um ponto de tinta verde"><img src="cursores/atelie/seta@2x.png" alt="" width="22" height="22"> Seta dourada</button>
+        <button class="pilula" type="button" data-valor="joias-pena" title="Pack Joias: pena dourada com pedra verde"><img src="cursores/joias/pena-logo@2x.png" alt="" width="22" height="22"> Joias · pena</button>
+        <button class="pilula" type="button" data-valor="joias-seta" title="Pack Joias: seta dourada com pedra verde"><img src="cursores/joias/seta@2x.png" alt="" width="22" height="22"> Joias · seta</button>
         <button class="pilula" type="button" data-valor="sistema" title="O cursor normal do Windows">Do sistema</button>
       </div>
       <p class="desempenho-nota">As setas de esticar, mover e pegar seguem o mesmo desenho dourado.</p>
@@ -835,15 +925,15 @@
           <h2 id="titulo-trabalhos">Seus trabalhos</h2>
           <p class="sub" id="bib-sub"></p>
         </div>
-        <button type="button" class="av-exp-fechar" id="bib-fechar" aria-label="Fechar (Esc)">×</button>
+        <button type="button" class="av-exp-fechar" id="bib-fechar" aria-label="Fechar (Esc)"><svg class="ic" aria-hidden="true"><use href="#ic-fechar"/></svg></button>
       </div>
       <div class="bib-barra">
         <input type="search" id="bib-busca" placeholder="Buscar pelo nome ou pela pasta…" autocomplete="off" aria-label="Buscar">
         <div class="bib-filtros" role="tablist" aria-label="Tipo">
           <button type="button" data-filtro="todos" aria-selected="true">Todos</button>
-          <button type="button" data-filtro="projeto">◆ Projetos</button>
-          <button type="button" data-filtro="legendas">❡ Legendas</button>
-          <button type="button" data-filtro="video">▶ Vídeos</button>
+          <button type="button" data-filtro="projeto"><svg class="ic" aria-hidden="true"><use href="#ic-projeto"/></svg> Projetos</button>
+          <button type="button" data-filtro="legendas"><svg class="ic" aria-hidden="true"><use href="#ic-legendas"/></svg> Legendas</button>
+          <button type="button" data-filtro="video"><svg class="ic" aria-hidden="true"><use href="#ic-video"/></svg> Vídeos</button>
         </div>
         <select id="bib-ordem" aria-label="Ordem">
           <option value="data">Mais recentes</option>
@@ -875,7 +965,7 @@
         <p>Uma escola que mistura diferentes artes, do domínio corporal das artes marciais à construção
           digital da arte de programar. O GG-TIC é e sempre será gratuito. Se ele ajudou você, uma doação
           de qualquer valor ajuda a tirar a escola do papel.</p>
-        <button id="sobre-doar" class="botao-pequeno dourado" type="button">♥ Apoiar pelo Mercado Pago</button>
+        <button id="sobre-doar" class="botao-pequeno dourado" type="button"><svg class="ic" aria-hidden="true"><use href="#ic-coracao"/></svg> Apoiar pelo Mercado Pago</button>
       </section>
 
       <div class="sobre-colunas">
@@ -917,7 +1007,7 @@
       <p id="tut-texto"></p>
       <div class="tut-botoes">
         <button id="tut-pular" class="link" type="button">sair do tutorial</button>
-        <span><button id="tut-voltar" class="botao-pequeno" type="button">← Voltar</button>
+        <span><button id="tut-voltar" class="botao-pequeno" type="button"><svg class="ic" aria-hidden="true"><use href="#ic-voltar"/></svg> Voltar</button>
         <button id="tut-proximo" class="botao-pequeno dourado" type="button">Próximo →</button></span>
       </div>
     </div>
@@ -1052,14 +1142,14 @@
       <h2><span class="numeral">I</span> O vídeo</h2>
       <!-- o programa fechou no meio da revisão? continua de onde parou -->
       <p id="rec-legendas" class="legenda-achada rec-legendas" hidden>
-        <span class="legenda-icone" aria-hidden="true">↺</span>
+        <span class="legenda-icone" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-restaurar"/></svg></span>
         <span><b>Continuar a revisão</b> <small id="rec-legendas-texto"></small></span>
         <button id="rec-legendas-abrir" class="botao-pequeno dourado" type="button">Continuar</button>
-        <button id="rec-legendas-descartar" class="rec-fechar" type="button" title="Descartar este rascunho" aria-label="Descartar">×</button>
+        <button id="rec-legendas-descartar" class="rec-fechar" type="button" title="Descartar este rascunho" aria-label="Descartar"><svg class="ic" aria-hidden="true"><use href="#ic-fechar"/></svg></button>
       </p>
       <div class="botoes-video">
         <button id="btn-video" class="escolher-video" type="button" title="Escolha o vídeo (ou o áudio) para legendar. Também dá para arrastar o arquivo para cá.">
-          <span class="escolher-icone" aria-hidden="true">＋</span>
+          <span class="escolher-icone" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-mais"/></svg></span>
           <span class="escolher-textos">
             <span id="video-nome" class="video-nome">Escolher um vídeo</span>
             <span id="video-caminho" class="video-caminho">.mp4 · .mkv · .mov · .avi · .webm</span>
@@ -1073,13 +1163,13 @@
       <!-- legenda pronta: retomar uma transcrição anterior ou corrigir um .srt de fora -->
       <div id="legenda-pronta" class="legenda-pronta" hidden>
         <p id="legenda-achada" class="legenda-achada" hidden>
-          <span class="legenda-icone" aria-hidden="true">❡</span>
+          <span class="legenda-icone" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-legendas"/></svg></span>
           <span>Já existe <b id="legenda-achada-nome"></b> ao lado deste vídeo.</span>
           <button id="btn-legenda-achada" class="botao-pequeno dourado" type="button">Abrir no editor</button>
         </p>
         <button id="btn-abrir-legenda" class="link" type="button"
                 title="Revisar, dar estilo e queimar uma legenda que você já tem, sem transcrever de novo">
-          Já tenho a legenda (.srt ou .vtt): abrir sem transcrever
+          Já tenho a legenda (.srt, .vtt ou .ass): abrir sem transcrever
         </button>
       </div>
 
@@ -1203,9 +1293,9 @@
       <div class="campo campo-plataformas campo-ritmo">
         <span class="rotulo" title="Quanto texto por vez, destaque e movimento da legenda.">Ritmo</span>
         <div id="grupo-ritmo" class="pilulas plataformas">
-          <button class="pilula" type="button" data-valor="curto" title="Corte curto (vertical): 2 a 3 palavras por vez, palavra em destaque, entrada com zoom, longe dos botões do app">⚡ Corte curto</button>
-          <button class="pilula" type="button" data-valor="tutorial" title="Tutorial: frases claras de até 2 linhas, letra sóbria, entrada suave, embaixo">◧ Tutorial</button>
-          <button class="pilula" type="button" data-valor="ensaio" title="Ensaio / narrativa: frases inteiras, letra serifada, entrada com desfoque, ritmo calmo">❦ Ensaio</button>
+          <button class="pilula" type="button" data-valor="curto" title="Corte curto (vertical): 2 a 3 palavras por vez, palavra em destaque, entrada com zoom, longe dos botões do app"><svg class="ic" aria-hidden="true"><use href="#ic-raio"/></svg> Corte curto</button>
+          <button class="pilula" type="button" data-valor="tutorial" title="Tutorial: frases claras de até 2 linhas, letra sóbria, entrada suave, embaixo"><svg class="ic" aria-hidden="true"><use href="#ic-quadro"/></svg> Tutorial</button>
+          <button class="pilula" type="button" data-valor="ensaio" title="Ensaio / narrativa: frases inteiras, letra serifada, entrada com desfoque, ritmo calmo"><svg class="ic" aria-hidden="true"><use href="#ic-pena"/></svg> Ensaio</button>
         </div>
         <p class="linha-kit"><span>Kit visual</span><button class="link" type="button" data-kit="salvar" title="Guardar num arquivo .ggkit o estilo da legenda, destaque, animação, altura e ritmo, e a cor e o ritmo do vídeo">salvar kit</button><button class="link" type="button" data-kit="usar" title="Abrir um .ggkit e aplicar tudo de uma vez">usar um kit</button></p>
       </div>
@@ -1213,8 +1303,8 @@
       <div class="campo campo-estilo">
         <span class="rotulo" title="Vale para o vídeo queimado e o .ass.">Estilo da legenda
           <span class="estilos-acoes">
-            <button id="btn-estilo-editar" class="link" type="button" title="Mudar cores, tamanho, contorno, caixa…">✎ personalizar</button>
-            <button id="btn-estilo-novo" class="link" type="button">+ novo</button>
+            <button id="btn-estilo-editar" class="link" type="button" title="Mudar cores, tamanho, contorno, caixa…"><svg class="ic" aria-hidden="true"><use href="#ic-lapis"/></svg> personalizar</button>
+            <button id="btn-estilo-novo" class="link" type="button"><svg class="ic" aria-hidden="true"><use href="#ic-mais"/></svg> novo</button>
             <button id="btn-biblioteca" class="link" type="button" title="Estilos prontos, os seus, importar e exportar">biblioteca</button>
           </span>
         </span>
@@ -1298,7 +1388,7 @@
         <button class="passo" type="button" data-delta="0.1" title="Todas as legendas 0,1 s mais tarde">+0,1</button>
         <button class="passo" type="button" data-delta="0.5" title="Todas as legendas meio segundo mais tarde">+0,5 s</button>
         <button id="btn-traduzir" class="botao-fantasma botao-traduzir" type="button"
-                title="Traduzir a legenda com IA, no seu computador">🌐 Traduzir</button>
+                title="Traduzir a legenda com IA, no seu computador"><svg class="ic" aria-hidden="true"><use href="#ic-globo"/></svg> Traduzir</button>
         <button id="btn-ortografia" class="botao-fantasma botao-orto" type="button" hidden
                 title="Palavras que não estão no dicionário: clique para ir até a próxima"></button>
         <span id="deslocamento" class="deslocamento"></span>
@@ -1326,9 +1416,11 @@
   <div id="selo-ensaio" class="selo-ensaio" hidden>modo de ensaio</div>
 
   <!-- ?v= = versão do programa (cache-busting; ver o comentário no <head>) -->
-  <script src="app.js?v=2.5.0"></script>
-  <script src="transicoes.js?v=2.5.0"></script>
-  <script src="video.js?v=2.5.0"></script>
-  <script src="tutorial.js?v=2.5.0"></script>
+  <script src="app.js?v=2.5.1"></script>
+  <!-- pré-carrega os cursores (cada um num pontinho invisível): o primeiro uso já sai com o desenho certo -->
+  <div id="precarga-cursores" aria-hidden="true"><i style="cursor:var(--cursor)"></i><i style="cursor:var(--cursor-clique)"></i><i style="cursor:var(--c-mao)"></i><i style="cursor:var(--c-pega)"></i><i style="cursor:var(--c-ew)"></i><i style="cursor:var(--c-ns)"></i><i style="cursor:var(--c-nwse)"></i><i style="cursor:var(--c-nesw)"></i><i style="cursor:var(--c-mover)"></i><i style="cursor:var(--c-mira)"></i><i style="cursor:var(--c-texto)"></i><i style="cursor:var(--c-linha)"></i></div>
+  <script src="transicoes.js?v=2.5.1"></script>
+  <script src="video.js?v=2.5.1"></script>
+  <script src="tutorial.js?v=2.5.1"></script>
 </body>
 </html>

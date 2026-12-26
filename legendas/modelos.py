@@ -7,6 +7,7 @@ registrar_velocidade) e guarda em preferencias.json. A partir daí, as
 estimativas de todos os modelos passam a se basear no seu PC.
 """
 
+import copy
 import logging
 import multiprocessing as mp
 import os
@@ -44,17 +45,40 @@ ARQUIVO_PREFS = diagnostico.PASTA / "preferencias.json"
 _trava_prefs = threading.RLock()     # várias threads (recentes, atalhos, salvamento automático) gravam aqui
 
 
+class _Prefs(dict):
+    """As preferências como foram lidas, lembrando como estavam (para gravar só o que mudou)."""
+    _origem: dict
+
+
 def _ler_prefs() -> dict:
     with _trava_prefs:
         dados = blindagem.ler_json_seguro(ARQUIVO_PREFS, {})
-    return dados if isinstance(dados, dict) else {}
+    p = _Prefs(dados if isinstance(dados, dict) else {})
+    p._origem = copy.deepcopy(dict(p))
+    return p
 
 
 def _gravar_prefs(prefs: dict) -> None:
-    # atômico + cópia .bak: queda de energia no meio não apaga as preferências
+    """Atômico + cópia .bak: queda de energia no meio não apaga as preferências.
+
+    v2.5.1: grava só o que ESTA leitura mudou, por cima do arquivo como ele está agora. Antes, quem lia
+    as preferências, demorava e gravava (ex.: os atalhos) apagava o que outra parte tinha mudado no meio
+    (ex.: o modelo padrão)."""
     try:
         with _trava_prefs:
-            blindagem.gravar_json(ARQUIVO_PREFS, prefs, copia=True)
+            if isinstance(prefs, _Prefs):
+                atual = blindagem.ler_json_seguro(ARQUIVO_PREFS, {})
+                atual = atual if isinstance(atual, dict) else {}
+                origem = prefs._origem
+                for k in set(prefs) | set(origem):
+                    if k not in prefs:
+                        atual.pop(k, None)
+                    elif k not in origem or prefs[k] != origem[k]:
+                        atual[k] = prefs[k]
+                blindagem.gravar_json(ARQUIVO_PREFS, atual, copia=True)
+                prefs._origem = copy.deepcopy(atual)
+            else:
+                blindagem.gravar_json(ARQUIVO_PREFS, prefs, copia=True)
     except OSError:
         registro.warning("Não consegui gravar as preferências")
 

@@ -16,6 +16,7 @@ gira e é ampliada o mínimo para não aparecer borda preta.
 
 from __future__ import annotations
 
+import itertools
 import math
 
 CAMPOS = ("x", "y", "escala", "opacidade", "rot")
@@ -241,6 +242,9 @@ def expressao_vol_v1(kf: list[dict]) -> str | None:
     return None if abs(kf[0]["vol"] - 1) < 1e-4 else f"{kf[0]['vol']:.4f}"
 
 
+_numero_op = itertools.count(1)                        # nome único de cada filtro de opacidade
+
+
 def filtros_sobre(o: dict, largura: int, altura: int, maior: float) -> tuple[list[str], str]:
     """Tamanho, giro e opacidade animados de uma sobreposição (depois de chroma/máscara/moldura).
     largura × altura = o tamanho no MAIOR zoom (`maior`). Devolve (filtros, rótulo do tamanho final)."""
@@ -259,7 +263,11 @@ def filtros_sobre(o: dict, largura: int, altura: int, maior: float) -> tuple[lis
         filtros.append(f"rotate=a='{a}':ow={d}:oh={d}:c=black@0")
     if varia(kf, "opacidade"):
         op = expressao(kf, "opacidade", "T")
-        filtros.append(f"geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='alpha(X,Y)*({op})'")
+        # v2.5.1: a opacidade é um número por quadro, trocado por "sendcmd". O "geq" de antes refazia a conta
+        # em cada pixel de cada quadro (medido em 1920x800: a exportação inteira ficava ~7x mais lenta).
+        nome = f"colorchannelmixer@op{next(_numero_op)}"
+        filtros.append(f"sendcmd=c='0-999999 [expr] {nome} aa " + op.replace(",", "\\\\,") + "'")
+        filtros.append(f"{nome}=aa={kf[0]['opacidade']:.3f}")
     else:
         op = kf[0]["opacidade"] if kf else o.get("opacidade", 1)
         filtros.append(f"colorchannelmixer=aa={op:.3f}")

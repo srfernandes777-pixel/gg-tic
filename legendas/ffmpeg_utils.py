@@ -1,13 +1,17 @@
 """Tudo que envolve FFmpeg / FFprobe: informações do vídeo, áudio, prévia e legenda embutida."""
 
+import collections
 import json
 import logging
 import os
+import queue
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import threading
+import time
 from pathlib import Path
 from typing import Callable
 
@@ -18,11 +22,15 @@ _SEM_JANELA = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
 _local = threading.local()
 
 
-def prioridade_baixa(ligar: bool = True) -> None:
+def prioridade_baixa(ligar: bool = True, ociosa: bool = False) -> None:
+    """ociosa: só usa o processador que sobrar (a cópia leve da prévia não atrapalha a exportação)."""
     _local.baixa = ligar
+    _local.ociosa = ociosa
 
 
 def _flags() -> int:
+    if sys.platform == "win32" and getattr(_local, "ociosa", False):
+        return _SEM_JANELA | 0x00000040                 # IDLE_PRIORITY_CLASS
     if sys.platform == "win32" and getattr(_local, "baixa", False):
         return _SEM_JANELA | 0x00004000                 # BELOW_NORMAL_PRIORITY_CLASS
     return _SEM_JANELA
@@ -31,7 +39,7 @@ def _flags() -> int:
 registro = logging.getLogger("gg-tic.ffmpeg")
 
 
-EXTENSOES_IMAGEM = (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff")
+EXTENSOES_IMAGEM = (".png", ".jpg", ".jpeg", ".jfif", ".webp", ".bmp", ".tif", ".tiff")
 
 
 class Interrompido(Exception):
@@ -104,6 +112,8 @@ def _info_do_ffprobe(dados: dict, info: dict) -> None:
     info["duracao"] = float(dados.get("format", {}).get("duration") or 0)
     for s in dados.get("streams", []):
         if s.get("codec_type") == "audio":
+            if not info["tem_audio"]:
+                info["codec_audio"] = s.get("codec_name")
             info["tem_audio"] = True
         elif s.get("codec_type") == "video" and not info["largura"]:
             if s.get("disposition", {}).get("attached_pic"):
@@ -185,6 +195,31 @@ def extrair_audio_wav(
                         apagar_se_cancelar=audio_wav)
 
 
+LIMITE_COMANDO = 30_000                                # o Windows recusa comandos com mais de 32.767 letras
+
+
+def _filtro_por_arquivo() -> str:
+    """O nome da opção que lê o filtro de um arquivo: mudou no FFmpeg 7 (e a antiga saiu depois)."""
+    try:
+        r = subprocess.run(["ffmpeg", "-version"], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           creationflags=_SEM_JANELA, timeout=20)
+        m = re.match(r"ffmpeg version n?(\d+)\.", r.stdout)
+        return "-filter_complex_script" if m and int(m[1]) < 7 else "-/filter_complex"
+    except Exception:                                       # noqa: BLE001
+        return "-/filter_complex"
+
+
+def encurtar_comando(cmd: list[str]) -> tuple[list[str], Path | None]:
+    """v2.5.1: com muitos cortes, o filtro vai num arquivo temporário (devolvido, para apagar no fim)."""
+    if len(subprocess.list2cmdline(cmd)) <= LIMITE_COMANDO or "-filter_complex" not in cmd:
+        return cmd, None
+    i = cmd.index("-filter_complex")
+    fd, nome = tempfile.mkstemp(prefix="ggtic_filtro_", suffix=".txt")
+    with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
+        f.write(cmd[i + 1])
+    return [*cmd[:i], _filtro_por_arquivo(), nome, *cmd[i + 2:]], Path(nome)
+
+
 # ============================================ FFmpeg com barra de progresso
 def rodar_com_progresso(
     cmd: list[str],
@@ -193,8 +228,12 @@ def rodar_com_progresso(
     ao_progresso: Callable[[float], None] | None = None,
     foi_cancelado: Callable[[], bool] | None = None,
     apagar_se_cancelar: Path | None = None,
+    fps: float = 0.0,
 ) -> None:
     """Roda um comando do FFmpeg lendo o progresso dele (precisa de -progress pipe:1).
+
+    fps (opcional): se o FFmpeg demorar a informar o tempo de saída (out_time fica em 0 enquanto ele
+    junta som e imagem), o progresso passa a ser contado pelos quadros prontos (frame=N).
 
     Popen (em vez de run) permite ler o progresso enquanto o FFmpeg trabalha.
     Os erros vão para um arquivo temporário (ler duas saídas ao mesmo tempo pode travar).
@@ -202,32 +241,109 @@ def rodar_com_progresso(
     from . import hardware                     # (aqui dentro: evita import circular)
     cmd = hardware.preparar_vaapi(cmd)         # Linux + AMD/Intel: a placa precisa de ajustes no comando
     registro.info("FFmpeg: %s", " ".join(f'"{c}"' if " " in c else c for c in cmd))
+    cmd, arquivo_filtro = encurtar_comando(cmd)
+    try:
+        _rodar_com_progresso(cmd, duracao, cwd, ao_progresso, foi_cancelado, apagar_se_cancelar, fps)
+    finally:
+        if arquivo_filtro:
+            arquivo_filtro.unlink(missing_ok=True)
+
+
+def _rodar_com_progresso(cmd, duracao, cwd, ao_progresso, foi_cancelado, apagar_se_cancelar, fps) -> None:
     with tempfile.TemporaryFile(mode="w+", encoding="utf-8", errors="replace") as log_erro:
         extra = {}
         if sys.platform != "win32" and getattr(_local, "baixa", False):
-            extra["preexec_fn"] = lambda: os.nice(10)    # Linux: o equivalente do "abaixo do normal"
+            nivel = 19 if getattr(_local, "ociosa", False) else 10
+            extra["preexec_fn"] = lambda: os.nice(nivel)    # Linux: o equivalente do "abaixo do normal"
         proc = subprocess.Popen(
-            cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=log_erro,
+            cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             text=True, encoding="utf-8", errors="replace", creationflags=_flags(), **extra,
         )
-        try:
-            for linha in proc.stdout:
-                if foi_cancelado and foi_cancelado():
-                    registro.info("FFmpeg interrompido pelo usuário")
-                    proc.terminate()
+        # as mensagens do FFmpeg (stderr) são lidas por outra thread: as últimas ficam na memória (para
+        # o diagnóstico quando ele para de avançar) e todas vão para o arquivo temporário (para o erro)
+        recentes: collections.deque = collections.deque(maxlen=40)
+
+        def ler_erros():
+            for l in proc.stderr:
+                recentes.append(l.rstrip())
+                try:
+                    log_erro.write(l)
+                except (OSError, ValueError):
+                    pass
+        leitor_erros = threading.Thread(target=ler_erros, daemon=True)
+        leitor_erros.start()
+        def interromper():
+            registro.info("FFmpeg interrompido pelo usuário")
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
                     proc.wait()
-                    if apagar_se_cancelar:
-                        apagar_se_cancelar.unlink(missing_ok=True)
-                    raise Interrompido()
-                # O FFmpeg escreve linhas como "out_time_us=12345678"
-                if linha.startswith("out_time_us=") and duracao > 0 and ao_progresso:
-                    try:
+            if apagar_se_cancelar:
+                apagar_se_cancelar.unlink(missing_ok=True)
+            raise Interrompido()
+
+        # v2.5.1: a saída é lida em outra thread e o "cancelar" é conferido a cada 0,2 s. Antes ele só era
+        # visto quando o FFmpeg escrevia uma linha: um passo calado (uma análise longa) ignorava o cancelamento
+        # e ainda terminava como se tivesse dado certo.
+        linhas: queue.Queue = queue.Queue()
+
+        def ler():
+            try:
+                for linha in proc.stdout:
+                    linhas.put(linha)
+            finally:
+                linhas.put(None)
+        threading.Thread(target=ler, daemon=True).start()
+        melhor = 0.0
+        parado_desde = comeco = time.monotonic()
+        ritmo = {"fps": "?", "speed": "?"}             # o FFmpeg informa: quadros por segundo e velocidade (1x = tempo real)
+        try:
+            while True:
+                if foi_cancelado and foi_cancelado():
+                    interromper()
+                try:
+                    linha = linhas.get(timeout=0.2)
+                except queue.Empty:
+                    linha = ""
+                # sem avançar há 30 s: guarda no diagnóstico o que o FFmpeg anda dizendo (para achar a causa)
+                if time.monotonic() - parado_desde > 30:
+                    parado_desde = time.monotonic()
+                    fim_log = "\n".join(list(recentes)[-12:])
+                    registro.warning("FFmpeg sem avançar há 30 s (%.0f%%, %s qps, %s). Últimas mensagens:\n%s",
+                                     melhor * 100, ritmo["fps"], ritmo["speed"], fim_log)
+                if linha is None:
+                    break
+                if not linha:
+                    continue
+                if linha.startswith(("fps=", "speed=")):
+                    k, _, v = linha.strip().partition("=")
+                    ritmo[k] = v
+                # O FFmpeg escreve linhas como "out_time_us=12345678" e "frame=1234"
+                segundos = None
+                try:
+                    if linha.startswith("out_time_us="):
                         segundos = int(linha.split("=")[1]) / 1_000_000
-                        ao_progresso(max(0.0, min(1.0, segundos / duracao)))
-                    except ValueError:
-                        pass
+                    elif linha.startswith("frame=") and fps > 0:
+                        segundos = int(linha.split("=")[1]) / fps
+                except ValueError:
+                    segundos = None
+                if segundos is not None and duracao > 0 and ao_progresso:
+                    f = max(0.0, min(1.0, segundos / duracao))
+                    if f > melhor:                       # (o maior dos dois: nunca anda para trás)
+                        melhor = f
+                        parado_desde = time.monotonic()
+                        ao_progresso(f)
             proc.wait()
+            if foi_cancelado and foi_cancelado():       # pediu para cancelar enquanto terminava: vale o pedido
+                interromper()
+            if duracao > 5:
+                registro.info("FFmpeg terminou em %.0f s para %.0f s de vídeo (últimos: %s qps, velocidade %s)",
+                              time.monotonic() - comeco, duracao, ritmo["fps"], ritmo["speed"])
             if proc.returncode != 0:
+                leitor_erros.join(timeout=5)
                 log_erro.seek(0)
                 erro = log_erro.read()
                 registro.error("FFmpeg falhou (código %s):\n%s", proc.returncode, erro[-2000:])
@@ -270,6 +386,7 @@ def embutir_legenda(
     ao_progresso: Callable[[float], None] | None = None,
     foi_cancelado: Callable[[], bool] | None = None,
     filtro_antes: str = "",
+    audio: list[str] | None = None,
 ) -> None:
     """Queima a legenda (.ass, já com fonte, cores e posição) no vídeo.
 
@@ -281,6 +398,8 @@ def embutir_legenda(
     e a fonte com nomes simples na pasta do vídeo e rodamos o FFmpeg lá dentro.
     """
     pasta = video_saida.parent
+    # grava num ".parcial" e só troca no fim: se falhar no meio, o legendado anterior continua inteiro
+    parcial = video_saida.with_name(f"{video_saida.stem}.parcial{video_saida.suffix}")
     ass_temp = pasta / "_legenda_temp.ass"
     fontes_temp = pasta / "_fontes_temp"
     ass_temp.write_text(conteudo_ass, encoding="utf-8")
@@ -292,13 +411,15 @@ def embutir_legenda(
         "-i", str(video_entrada.resolve()),
         "-vf", f"{filtro_antes}ass={ass_temp.name}:fontsdir={fontes_temp.name}",
         *codec,
-        "-c:a", "copy",
-        str(video_saida.resolve()),
+        *(audio or ["-c:a", "copy"]),
+        str(parcial.resolve()),
     ]
     try:
         rodar_com_progresso(cmd, duracao, cwd=pasta, ao_progresso=ao_progresso,
-                            foi_cancelado=foi_cancelado, apagar_se_cancelar=video_saida)
+                            foi_cancelado=foi_cancelado, apagar_se_cancelar=parcial)
+        os.replace(parcial, video_saida)
     finally:
+        parcial.unlink(missing_ok=True)
         ass_temp.unlink(missing_ok=True)
         shutil.rmtree(fontes_temp, ignore_errors=True)
 

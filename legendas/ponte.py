@@ -40,7 +40,7 @@ from pathlib import Path
 import webview
 import webview.util
 
-from . import blindagem, batidas, reverso, config, falas, diagnostico, kit, momentos, erros, estilos, ffmpeg_utils, hardware, modelos, pipeline, servidor_video, texto, trabalhador, vocabulario, importar, edicao, projeto, recentes, rascunho_legendas, recursos, ortografia, ia, plugins, atualizacao
+from . import blindagem, batidas, reverso, troca_som, config, falas, diagnostico, kit, momentos, erros, estilos, ffmpeg_utils, hardware, modelos, pipeline, servidor_video, texto, trabalhador, vocabulario, importar, edicao, projeto, recentes, rascunho_legendas, recursos, ortografia, ia, plugins, atualizacao
 
 registro = logging.getLogger("gg-tic.ponte")
 
@@ -292,7 +292,7 @@ class Ponte:
             registro.warning("Sem forma de onda (%s): %s", video.name, exc)
 
     def abrir_legenda(self, vizinha: bool = False) -> dict | None:
-        """Abre um .srt/.vtt pronto para revisar no editor (sem transcrever).
+        """Abre um .srt/.vtt/.ass pronto para revisar no editor (sem transcrever).
 
         vizinha=True: a legenda com o mesmo nome do vídeo (oferecida pela tela).
         """
@@ -426,6 +426,7 @@ class Ponte:
 
     def _abrir_video_edicao(self, video: Path) -> dict:
         self._fontes = {}
+        self._faltando = {}
         self._proxies = {}
         fonte = self._nova_fonte(video)
         if not fonte or fonte["info"].get("imagem"):
@@ -442,13 +443,16 @@ class Ponte:
         registro.info("Ateliê de Vídeo: %s | %s", video, fonte["info"])
         return fonte
 
-    def edicao_importar(self) -> list[dict]:
-        """Adicionar mais vídeos, fotos ou logos à aba Mídia."""
+    def edicao_importar(self, tipo: str | None = None) -> list[dict]:
+        """Adicionar arquivos à aba Mídia. tipo: "video", "imagem", "audio" ou nada (todos juntos)."""
         if self._ocupado or self._janela is None or not getattr(self, "_edicao_principal", None):
             return []
         imagens = ";".join(f"*{e}" for e in ffmpeg_utils.EXTENSOES_IMAGEM)
-        sons = config.EXTENSOES_AUDIO
-        tipos = (filtro("Vídeos imagens e músicas", config.EXTENSOES_VIDEO + ";" + imagens + ";" + sons), TODOS)
+        grupos = {"video": ("Vídeos", config.EXTENSOES_VIDEO), "imagem": ("Imagens", imagens), "audio": ("Áudios e músicas", config.EXTENSOES_AUDIO)}
+        if tipo in grupos:
+            tipos = (filtro(*grupos[tipo]), TODOS)
+        else:
+            tipos = (filtro("Vídeos imagens e músicas", ";".join(g[1] for g in grupos.values())), *(filtro(*g) for g in grupos.values()), TODOS)
         resultado = self._janela.create_file_dialog(webview.FileDialog.OPEN, allow_multiple=True,
                                                     directory=str(self._edicao_principal.parent), file_types=tipos)
         return self._importar_caminhos(resultado or [])
@@ -508,6 +512,7 @@ class Ponte:
         threading.Thread(target=self._trabalho_proxy, daemon=True).start()
 
     def _trabalho_proxy(self) -> None:
+        ffmpeg_utils.prioridade_baixa(True, ociosa=True)      # v2.5.1: nunca disputa o processador com a exportação
         while True:
             with self._trava_proxy:
                 if not self._fila_proxy:
@@ -565,7 +570,8 @@ class Ponte:
     # ------------------------------------------- exportação em segundo plano (Fase K)
     # Cada "Exportar" entra numa fila e o FFmpeg roda com prioridade baixa: dá para continuar
     # editando (e até abrir outro projeto) enquanto exporta. A fila guarda uma cópia do projeto.
-    def edicao_exportar(self, projeto: dict, destino: str | None = None, sufixo: str | None = None) -> str | None:
+    def edicao_exportar(self, projeto: dict, destino: str | None = None, sufixo: str | None = None,
+                        nome: str | None = None) -> str | None:
         principal = getattr(self, "_edicao_principal", None)
         if not principal:
             return None
@@ -575,7 +581,10 @@ class Ponte:
             self._n_exp += 1
             # sufixo: o fim do nome do arquivo (ex.: " - short 2"); sem ele, "_editado"
             sufixo = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", str(sufixo))[:60] if sufixo else "_editado"
-            tarefa = {"id": f"e{self._n_exp}", "projeto": projeto, "destino": destino, "fontes": dict(self._fontes), "sufixo": sufixo,
+            # nome: o nome escolhido para o arquivo final (sem a extensão); vazio = "<vídeo>_editado"
+            nome = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", str(nome or ""))
+            nome = re.sub(rf"\.({'|'.join(edicao.RECIPIENTES)})$", "", nome.strip(), flags=re.I).rstrip(". ")[:120] or None
+            tarefa = {"id": f"e{self._n_exp}", "projeto": projeto, "destino": destino, "fontes": dict(self._fontes), "sufixo": sufixo, "nome": nome,
                       "principal": principal, "cancelar": False, "estado": "na fila", "valor": 0.0}
             self._fila_exp.append(tarefa)
             iniciar = not self._exp_ativo
@@ -596,7 +605,7 @@ class Ponte:
         self._enviar_fila()
 
     def _enviar_fila(self) -> None:
-        fila = [{"id": t["id"], "estado": t["estado"], "valor": round(t["valor"], 3), "nome": t["principal"].stem}
+        fila = [{"id": t["id"], "estado": t["estado"], "valor": round(t["valor"], 3), "nome": t.get("nome") or t["principal"].stem}
                 for t in getattr(self, "_fila_exp", []) if t["estado"] in ("na fila", "exportando")]
         self._enviar("edicao_fila", fila=fila)
 
@@ -628,16 +637,17 @@ class Ponte:
             entradas = [principal] + [c for fid, (c, _i) in tarefa["fontes"].items() if fid in usados and c != principal]
             blindagem.conferir_tarefa(entradas, pasta, espaco_bytes=blindagem.tamanho(principal))
             saida = edicao.exportar(
-                projeto_, tarefa["fontes"], pasta, principal.stem,
-                sufixo=tarefa.get("sufixo", "_editado"),
+                projeto_, tarefa["fontes"], pasta, tarefa.get("nome") or principal.stem,
+                sufixo="" if tarefa.get("nome") else tarefa.get("sufixo", "_editado"),
                 ao_progresso=progresso,
                 foi_cancelado=lambda: tarefa["cancelar"] or getattr(self, "_fechada", False),
                 log=lambda t: registro.info(t),
-                ao_etapa=lambda t: self._enviar("edicao_etapa", texto=t, tarefa=job))
+                ao_etapa=lambda t: self._enviar("edicao_etapa", texto=t, tarefa=job),
+                ao_codificador=lambda t: tarefa.__setitem__("codificador", t))
             self._ultimos_salvos = [saida]
             plugins.chamar("ao_exportar_video", str(saida))
             self._enviar("edicao_fim", ok=True, nome=saida.name, caminho=str(saida),
-                         segundos=round(time.monotonic() - inicio), tarefa=job)
+                         segundos=round(time.monotonic() - inicio), tarefa=job, codificador=tarefa.get("codificador"))
             self._avisar_windows()
         except ffmpeg_utils.Interrompido:
             self._enviar("edicao_fim", ok=False, cancelado=True, tarefa=job)
@@ -770,7 +780,8 @@ class Ponte:
             if destino.suffix.lower() != projeto.EXTENSAO:
                 destino = destino.with_suffix(projeto.EXTENSAO)
         try:
-            projeto.salvar(destino, tela, self._fontes, self._id_principal())
+            destino.parent.mkdir(parents=True, exist_ok=True)      # a pasta pode ter sido apagada junto
+            projeto.salvar(destino, tela, self._fontes, self._id_principal(), getattr(self, "_faltando", None))
         except OSError as exc:
             registro.warning("Não salvei o projeto %s: %s", destino, exc)
             return {"problema": {"titulo": "Não consegui salvar", "mensagem": str(exc),
@@ -814,7 +825,8 @@ class Ponte:
         if info.get("imagem") or not info.get("tem_audio"):
             return {"problema": {"titulo": "Sem falas", "mensagem": "Este clipe não tem som para transcrever."}}
         modelo = modelo or modelos.modelo_padrao()
-        pronto = falas.em_cache(caminho, modelo)
+        termos = vocabulario.termos(vocabulario.carregar().get("atual"))
+        pronto = falas.em_cache(caminho, modelo, None, termos, aceitar_antigo=so_cache)
         if pronto and isinstance(pronto.get("palavras"), list):
             return {"pronto": True, "fonte": fid, **pronto}
         if so_cache:
@@ -835,7 +847,6 @@ class Ponte:
 
         def rodar() -> None:
             try:
-                termos = vocabulario.termos(vocabulario.carregar().get("atual"))
                 r = falas.transcrever(caminho, info.get("duracao", 0), modelo, None, progresso,
                                       lambda: self._falas_cancelar, termos)
                 self._enviar("edicao_falas", etapa="fim", fonte=fid, ok=True, **r)
@@ -892,6 +903,64 @@ class Ponte:
 
     def edicao_reverso_cancelar(self) -> None:
         self._reverso_cancelar = True
+
+    # ------------------------------------------- trocar o som pelo de outro vídeo
+    def edicao_trocar_som(self, fid: str, som: str, a: float | None = None, b: float = 0.0) -> dict:
+        """Sem "a": ouve os dois arquivos e avisa o encaixe. Com "a" e "b": grava a cópia com o som novo.
+        Tudo chega pelo evento "edicao_troca_som" (etapas ouvindo, encaixe, gravando, fim, erro)."""
+        if fid not in self._fontes or som not in self._fontes:
+            return {"problema": {"titulo": "Arquivo não encontrado", "mensagem": "Um dos vídeos não está mais na Mídia."}}
+        video, info = self._fontes[fid]
+        outro, info_som = self._fontes[som]
+        if info.get("imagem") or not info.get("largura") or not info_som.get("tem_audio"):
+            return {"problema": {"titulo": "Não dá para trocar", "mensagem": "Escolha um vídeo e um arquivo que tenha som."}}
+        if getattr(self, "_troca_ocupada", False):
+            return {"problema": {"titulo": "Já estou trocando outro som", "mensagem": "Espere terminar."}}
+        if a is not None and not (0.5 <= float(a) <= 2.0 and abs(float(b)) < 1e6):
+            return {"problema": {"titulo": "Ajuste inválido", "mensagem": "O ajuste do som está fora do possível."}}
+        video, outro = Path(video), Path(outro)
+        self._troca_ocupada, self._troca_cancelar = True, False
+        ultimo = [-1.0]
+
+        def progresso(etapa: str):
+            def avisa(v: float) -> None:
+                if v - ultimo[0] >= 0.01 or v < ultimo[0]:
+                    ultimo[0] = v
+                    self._enviar("edicao_troca_som", etapa=etapa, valor=round(v, 3))
+            return avisa
+
+        def rodar() -> None:
+            try:
+                fim = None
+                if a is None:
+                    if info.get("tem_audio"):
+                        r = troca_som.analisar(video, outro, info.get("duracao") or 0, info_som.get("duracao") or 0,
+                                               progresso("ouvindo"), lambda: self._troca_cancelar)
+                    else:                                    # vídeo mudo: não há com o que comparar
+                        r = {"achou": False, "a": 1.0, "b": 0.0, "mudo": True}
+                    fim = {"etapa": "encaixe", **r}
+                else:
+                    novo = troca_som.gravar(video, outro, info, float(a), float(b),
+                                            progresso("gravando"), lambda: self._troca_cancelar)
+                    if info.get("matte"):                    # a imagem é a mesma: o fundo já tirado continua valendo
+                        ia.copiar_recorte(video, info, novo)
+                    f = self._nova_fonte(novo)
+                    if not f:
+                        raise RuntimeError("a cópia com o som novo não abriu")
+                    fim = {"etapa": "fim", "fonte": f}
+            except troca_som.Cancelado:
+                fim = {"etapa": "cancelado"}
+            except Exception as exc:                          # noqa: BLE001
+                registro.exception("Trocar o som de %s falhou", video.name)
+                fim = {"etapa": "erro", "problema": erros.traduzir(exc).para_tela()}
+            finally:
+                self._troca_ocupada = False                  # antes do aviso: a tela pode pedir a próxima etapa na hora
+            self._enviar("edicao_troca_som", **fim)
+        threading.Thread(target=rodar, daemon=True).start()
+        return {"ok": True}
+
+    def edicao_trocar_som_cancelar(self) -> None:
+        self._troca_cancelar = True
 
     # ------------------------------------------- batidas da música (cortar no ritmo)
     def edicao_batidas(self, fid: str) -> dict:
@@ -963,12 +1032,14 @@ class Ponte:
             return None
         destino = getattr(self, "_projeto_arquivo", None)
         novo = destino is None
+        if destino and projeto.apagado(destino):        # você apagou o projeto: não ressuscita sozinho
+            return {"apagado": True, "nome": destino.name}
         try:
             if novo:
                 pasta = Path(self._prefs_autosalvar()["pasta"])
                 pasta.mkdir(parents=True, exist_ok=True)
                 destino = projeto.destino_livre(pasta, self._edicao_principal.stem)
-            projeto.salvar(destino, tela, self._fontes, self._id_principal())
+            projeto.salvar(destino, tela, self._fontes, self._id_principal(), getattr(self, "_faltando", None))
         except OSError as exc:
             registro.warning("Salvamento automático falhou (%s): %s", destino, exc)
             return {"problema": {"titulo": "O salvamento automático falhou", "mensagem": str(exc),
@@ -990,7 +1061,9 @@ class Ponte:
         if not getattr(self, "_edicao_principal", None):
             return False
         try:
-            projeto.salvar(projeto.RASCUNHO, tela, self._fontes, self._id_principal())
+            dono = getattr(self, "_projeto_arquivo", None)
+            projeto.salvar(projeto.RASCUNHO, tela, self._fontes, self._id_principal(), getattr(self, "_faltando", None),
+                           None if dono and projeto.apagado(dono) else dono)
             chave = self._chave_versoes()
             if chave:
                 projeto.guardar_versao(chave, projeto.RASCUNHO, "auto")
@@ -998,8 +1071,33 @@ class Ponte:
         except OSError:
             return False
 
+    def edicao_situacao(self) -> dict | None:
+        """O trabalho aberto ainda existe? (projeto salvo: o .ggtic; sem projeto: o próprio vídeo)"""
+        video = getattr(self, "_edicao_principal", None)
+        if not video:
+            return None
+        arquivo = getattr(self, "_projeto_arquivo", None)
+        alvo = Path(arquivo or video)
+        return {"nome": alvo.name, "projeto": str(arquivo) if arquivo else None, "video": str(video),
+                "apagado": projeto.apagado(alvo)}
+
+    def edicao_fechar(self) -> None:
+        """O ateliê de Vídeo volta para "Abrir um vídeo". Nenhum arquivo é tocado."""
+        if self._ocupado:
+            return
+        registro.info("Ateliê de Vídeo: trabalho fechado (%s)", getattr(self, "_edicao_principal", None))
+        self._fontes, self._faltando, self._proxies = {}, {}, {}
+        self._edicao_principal = self._projeto_arquivo = None
+
     def edicao_rascunho_info(self) -> dict | None:
         return projeto.info_rascunho()
+
+    def edicao_rascunho_descartar(self) -> None:
+        """O trabalho já está salvo num projeto de verdade (ou você dispensou): o rascunho não serve mais."""
+        try:
+            projeto.RASCUNHO.unlink(missing_ok=True)
+        except OSError:
+            pass
 
     def edicao_abrir_projeto(self, rascunho: bool = False) -> dict | None:
         """Abrir um .ggtic (ou o rascunho automático). Devolve a tela e as fontes; avisa as que sumiram."""
@@ -1022,6 +1120,7 @@ class Ponte:
             registro.warning("Projeto ilegível %s: %s", caminho, exc)
             return {"problema": {"titulo": "Não consegui abrir o projeto", "mensagem": str(exc), "dica": ""}}
         self._fontes, faltando = {}, []
+        self._faltando = {}
         self._proxies = {}
         maior = 0
         for fid, f in dados["fontes"].items():
@@ -1037,6 +1136,7 @@ class Ponte:
                 threading.Thread(target=self._trabalho_midia, args=(fid, c, info), daemon=True).start()
             else:
                 faltando.append({"id": fid, "nome": f.get("nome") or c.name, "caminho": str(c)})
+                self._faltando[fid] = {"caminho": str(c), "nome": f.get("nome") or c.name}
         self._fontes_n = maior
         principal = dados.get("principal")
         self._principal_do_projeto = principal
@@ -1064,6 +1164,7 @@ class Ponte:
             return {"problema": {"titulo": "Arquivo não serve", "mensagem": f"Não encontrei imagem nem som em {c.name}.", "dica": ""}}
         info["so_audio"] = not info["largura"]
         self._fontes[fid] = (c, info)
+        getattr(self, "_faltando", {}).pop(fid, None)
         self._proxies.pop(fid, None)
         if fid == getattr(self, "_principal_do_projeto", None) or (
                 not getattr(self, "_edicao_principal", None) and info["largura"]):
